@@ -13,6 +13,9 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as EmployeeRouteImport } from './routes/employee'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as TestDocRecognitionRouteImport } from './routes/test-doc-recognition'
+import { Route as TestNlpEntityExtractionRouteImport } from './routes/test-nlp-entity-extraction'
+import { Route as TestNlpPreprocessingRouteImport } from './routes/test-nlp-preprocessing'
+import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
 import { Route as LandingAboutRouteImport } from './routes/_landing/about'
 import { Route as LandingContactRouteImport } from './routes/_landing/contact'
@@ -85,6 +88,21 @@ const SuperadminRoute = SuperadminRouteImport.update({
 const TestDocRecognitionRoute = TestDocRecognitionRouteImport.update({
   id: '/test-doc-recognition',
   path: '/test-doc-recognition',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpEntityExtractionRoute = TestNlpEntityExtractionRouteImport.update({
+  id: '/test-nlp-entity-extraction',
+  path: '/test-nlp-entity-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpPreprocessingRoute = TestNlpPreprocessingRouteImport.update({
+  id: '/test-nlp-preprocessing',
+  path: '/test-nlp-preprocessing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpTextExtractionRoute = TestNlpTextExtractionRouteImport.update({
+  id: '/test-nlp-text-extraction',
+  path: '/test-nlp-text-extraction',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LandingIndexRoute = LandingIndexRouteImport.update({
@@ -385,6 +403,9 @@ export interface FileRoutesByFullPath {
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -441,6 +462,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -501,6 +525,9 @@ export interface FileRoutesById {
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/_landing/about': typeof LandingAboutRoute
   '/_landing/contact': typeof LandingContactRoute
   '/_landing/cookies': typeof LandingCookiesRoute
@@ -562,6 +589,9 @@ export interface FileRouteTypes {
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-text-extraction'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -618,6 +648,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/test-doc-recognition'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-text-extraction'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -677,6 +710,9 @@ export interface FileRouteTypes {
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-text-extraction'
     | '/_landing/about'
     | '/_landing/contact'
     | '/_landing/cookies'
@@ -737,6 +773,9 @@ export interface RootRouteChildren {
   EmployeeRoute: typeof EmployeeRouteWithChildren
   SuperadminRoute: typeof SuperadminRouteWithChildren
   TestDocRecognitionRoute: typeof TestDocRecognitionRoute
+  TestNlpEntityExtractionRoute: typeof TestNlpEntityExtractionRoute
+  TestNlpPreprocessingRoute: typeof TestNlpPreprocessingRoute
+  TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
   LandingAboutRoute: typeof LandingAboutRoute
   LandingContactRoute: typeof LandingContactRoute
   LandingCookiesRoute: typeof LandingCookiesRoute
@@ -782,6 +821,27 @@ declare module '@tanstack/react-router' {
       path: '/test-doc-recognition'
       fullPath: '/test-doc-recognition'
       preLoaderRoute: typeof TestDocRecognitionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-entity-extraction': {
+      id: '/test-nlp-entity-extraction'
+      path: '/test-nlp-entity-extraction'
+      fullPath: '/test-nlp-entity-extraction'
+      preLoaderRoute: typeof TestNlpEntityExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-preprocessing': {
+      id: '/test-nlp-preprocessing'
+      path: '/test-nlp-preprocessing'
+      fullPath: '/test-nlp-preprocessing'
+      preLoaderRoute: typeof TestNlpPreprocessingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-text-extraction': {
+      id: '/test-nlp-text-extraction'
+      path: '/test-nlp-text-extraction'
+      fullPath: '/test-nlp-text-extraction'
+      preLoaderRoute: typeof TestNlpTextExtractionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_landing/': {
@@ -1277,6 +1337,9 @@ const rootRouteChildren: RootRouteChildren = {
   EmployeeRoute: EmployeeRouteWithChildren,
   SuperadminRoute: SuperadminRouteWithChildren,
   TestDocRecognitionRoute: TestDocRecognitionRoute,
+  TestNlpEntityExtractionRoute: TestNlpEntityExtractionRoute,
+  TestNlpPreprocessingRoute: TestNlpPreprocessingRoute,
+  TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
   LandingAboutRoute: LandingAboutRoute,
   LandingContactRoute: LandingContactRoute,
   LandingCookiesRoute: LandingCookiesRoute,
