@@ -16,8 +16,10 @@ import { Route as TestDocRecognitionRouteImport } from './routes/test-doc-recogn
 import { Route as TestNlpCredentialVerificationRouteImport } from './routes/test-nlp-credential-verification'
 import { Route as TestNlpEntityExtractionRouteImport } from './routes/test-nlp-entity-extraction'
 import { Route as TestNlpMatchingRouteImport } from './routes/test-nlp-matching'
+import { Route as TestNlpPipelineRouteImport } from './routes/test-nlp-pipeline'
 import { Route as TestNlpPreprocessingRouteImport } from './routes/test-nlp-preprocessing'
 import { Route as TestNlpProfileBuilderRouteImport } from './routes/test-nlp-profile-builder'
+import { Route as TestNlpScreeningRouteImport } from './routes/test-nlp-screening'
 import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
 import { Route as TestNlpVerificationScoringRouteImport } from './routes/test-nlp-verification-scoring'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
@@ -110,6 +112,11 @@ const TestNlpMatchingRoute = TestNlpMatchingRouteImport.update({
   path: '/test-nlp-matching',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestNlpPipelineRoute = TestNlpPipelineRouteImport.update({
+  id: '/test-nlp-pipeline',
+  path: '/test-nlp-pipeline',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TestNlpPreprocessingRoute = TestNlpPreprocessingRouteImport.update({
   id: '/test-nlp-preprocessing',
   path: '/test-nlp-preprocessing',
@@ -118,6 +125,11 @@ const TestNlpPreprocessingRoute = TestNlpPreprocessingRouteImport.update({
 const TestNlpProfileBuilderRoute = TestNlpProfileBuilderRouteImport.update({
   id: '/test-nlp-profile-builder',
   path: '/test-nlp-profile-builder',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpScreeningRoute = TestNlpScreeningRouteImport.update({
+  id: '/test-nlp-screening',
+  path: '/test-nlp-screening',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TestNlpTextExtractionRoute = TestNlpTextExtractionRouteImport.update({
@@ -432,8 +444,10 @@ export interface FileRoutesByFullPath {
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
   '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
@@ -495,8 +509,10 @@ export interface FileRoutesByTo {
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
   '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
@@ -562,8 +578,10 @@ export interface FileRoutesById {
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
   '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/_landing/about': typeof LandingAboutRoute
@@ -630,8 +648,10 @@ export interface FileRouteTypes {
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
     | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
     | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
     | '/about'
@@ -693,8 +713,10 @@ export interface FileRouteTypes {
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
     | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
     | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
     | '/about'
@@ -759,8 +781,10 @@ export interface FileRouteTypes {
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
     | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
     | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
     | '/_landing/about'
@@ -826,8 +850,10 @@ export interface RootRouteChildren {
   TestNlpCredentialVerificationRoute: typeof TestNlpCredentialVerificationRoute
   TestNlpEntityExtractionRoute: typeof TestNlpEntityExtractionRoute
   TestNlpMatchingRoute: typeof TestNlpMatchingRoute
+  TestNlpPipelineRoute: typeof TestNlpPipelineRoute
   TestNlpPreprocessingRoute: typeof TestNlpPreprocessingRoute
   TestNlpProfileBuilderRoute: typeof TestNlpProfileBuilderRoute
+  TestNlpScreeningRoute: typeof TestNlpScreeningRoute
   TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
   TestNlpVerificationScoringRoute: typeof TestNlpVerificationScoringRoute
   LandingAboutRoute: typeof LandingAboutRoute
@@ -898,6 +924,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TestNlpMatchingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/test-nlp-pipeline': {
+      id: '/test-nlp-pipeline'
+      path: '/test-nlp-pipeline'
+      fullPath: '/test-nlp-pipeline'
+      preLoaderRoute: typeof TestNlpPipelineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/test-nlp-preprocessing': {
       id: '/test-nlp-preprocessing'
       path: '/test-nlp-preprocessing'
@@ -910,6 +943,13 @@ declare module '@tanstack/react-router' {
       path: '/test-nlp-profile-builder'
       fullPath: '/test-nlp-profile-builder'
       preLoaderRoute: typeof TestNlpProfileBuilderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-screening': {
+      id: '/test-nlp-screening'
+      path: '/test-nlp-screening'
+      fullPath: '/test-nlp-screening'
+      preLoaderRoute: typeof TestNlpScreeningRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/test-nlp-text-extraction': {
@@ -1422,8 +1462,10 @@ const rootRouteChildren: RootRouteChildren = {
   TestNlpCredentialVerificationRoute: TestNlpCredentialVerificationRoute,
   TestNlpEntityExtractionRoute: TestNlpEntityExtractionRoute,
   TestNlpMatchingRoute: TestNlpMatchingRoute,
+  TestNlpPipelineRoute: TestNlpPipelineRoute,
   TestNlpPreprocessingRoute: TestNlpPreprocessingRoute,
   TestNlpProfileBuilderRoute: TestNlpProfileBuilderRoute,
+  TestNlpScreeningRoute: TestNlpScreeningRoute,
   TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
   TestNlpVerificationScoringRoute: TestNlpVerificationScoringRoute,
   LandingAboutRoute: LandingAboutRoute,
