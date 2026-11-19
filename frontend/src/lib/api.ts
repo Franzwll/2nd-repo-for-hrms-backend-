@@ -13,6 +13,10 @@ const BASE_URL =
   (RAW_BASE_URL.replace(/\/+$/, "").endsWith("/v1") ? "" : "/v1");
 export const API_BASE_URL = BASE_URL;
 
+/** Python NLP service root. Its routes are mounted at "/" (no /v1 prefix). */
+export const NLP_BASE_URL =
+  (import.meta.env["VITE_NLP_BASE_URL"] as string) || "http://127.0.0.1:8001";
+
 function fileApiUrl(path: string): string {
   const suffix = path.replace(/^\/api\/v1(?=\/|$)/, "");
   return `${BASE_URL}${suffix.startsWith("/") ? suffix : `/${suffix}`}`;
