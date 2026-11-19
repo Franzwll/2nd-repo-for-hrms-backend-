@@ -92,6 +92,27 @@ class DebugRoutesTest(unittest.TestCase):
         self.assertTrue(body["success"])
         self.assertIn("warning_count", body["verification"])
 
+    def test_verification_score_keeps_zero_match_score(self):
+        response = self.client.post(
+            "/debug/verification-score",
+            json={
+                "document_verifications": [
+                    {
+                        "applicant_document_id": 1,
+                        "doc_type": "COE",
+                        "verification_status": "VERIFIED",
+                        "verification_result": {"checks": {}},
+                    }
+                ],
+                "match_score": 0,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["resume_score"], 0.0)
+        self.assertGreaterEqual(body["final_score"], 0.0)
+
     def test_verification_score_aggregates_documents(self):
         response = self.client.post(
             "/debug/verification-score",
