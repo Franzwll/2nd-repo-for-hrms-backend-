@@ -133,3 +133,30 @@ class DebugRoutesTest(unittest.TestCase):
         self.assertTrue(body["success"])
         self.assertEqual(body["resume_score"], 80.0)
         self.assertIn("per_document", body["aggregate"])
+
+    def test_extract_returns_full_extraction(self):
+        response = self.client.post(
+            "/debug/extract",
+            json={"text": "JUAN DELA CRUZ\njuan@example.com\n09171234567\nSkills: Customer Service"},
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertIn("skills_raw", body)
+        self.assertIn("emails", body)
+
+    def test_document_verification_compares_claims(self):
+        response = self.client.post(
+            "/debug/document-verification",
+            json={
+                "text": "CERTIFICATE OF EMPLOYMENT\nJuan Dela Cruz\nFront Desk Agent\nOxford Suites\nJune 2022 - Present",
+                "doc_type": "COE",
+                "profile": PROFILE,
+                "reference_data": None,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertTrue(body["success"])
+        self.assertIn("verification_status", body)
+        self.assertIn("checks", body)

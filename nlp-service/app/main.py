@@ -28,6 +28,9 @@ Endpoints:
                                      verification stage only
     POST /debug/verification-score -> JSON {document_verifications, match_score?}; supporting-
                                      document evidence aggregation and score blending only
+    POST /debug/extract           -> JSON {text}; full entity extraction dict (profile-ready)
+    POST /debug/document-verification -> JSON {text, doc_type, profile, reference_data?};
+                                     compares extracted document text against a resume profile
 """
 import json
 import logging
@@ -459,6 +462,38 @@ def debug_verification_score(request: VerificationScoreRequest):
         }
 
     return _safe(run)
+
+
+class ExtractRequest(BaseModel):
+    text: str
+
+
+@app.post("/debug/extract")
+def debug_extract(request: ExtractRequest):
+    """Returns the full extraction dict, for the guided flow page."""
+    return _safe(
+        lambda: {
+            "success": True,
+            **entity_extraction.get_extractor().extract(request.text),
+        }
+    )
+
+
+class DocumentVerificationRequest(BaseModel):
+    text: str
+    doc_type: str
+    profile: dict
+    reference_data: dict | None = None
+
+
+@app.post("/debug/document-verification")
+def debug_document_verification(request: DocumentVerificationRequest):
+    """Compares already-extracted document text against a resume profile."""
+    return _safe(
+        lambda: document_verification.verify_supporting_document(
+            request.text, request.doc_type, request.profile, request.reference_data
+        )
+    )
 
 
 @app.post("/verification/supporting-document")
