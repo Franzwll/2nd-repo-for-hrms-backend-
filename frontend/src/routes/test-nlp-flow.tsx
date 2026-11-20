@@ -74,6 +74,10 @@ function initialStages(defs: Omit<FlowStage, "status">[]): FlowStage[] {
   return defs.map((d) => ({ ...d, status: "pending" }));
 }
 
+function fileSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`;
+}
+
 function number(value: unknown, fallback = 0): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
@@ -125,7 +129,7 @@ function Page() {
       ...stages[0]!,
       status: "done",
       ms: 0,
-      summary: `${file.name} · ${Math.round(file.size / 1024)} KB`,
+      summary: `${file.name} · ${fileSize(file.size)}`,
     };
     stages[1] = { ...stages[1]!, status: "running" };
     setDocumentStages(stages);
@@ -192,7 +196,7 @@ function Page() {
     mark(0, {
       status: "done",
       ms: 0,
-      summary: `${resumeFile.name} · ${Math.round(resumeFile.size / 1024)} KB`,
+      summary: `${resumeFile.name} · ${fileSize(resumeFile.size)}`,
     });
 
     let started = performance.now();
@@ -319,7 +323,7 @@ function Page() {
     mark(0, {
       status: "done",
       ms: 0,
-      summary: `${documentFile.name} · ${Math.round(documentFile.size / 1024)} KB`,
+      summary: `${documentFile.name} · ${fileSize(documentFile.size)}`,
     });
 
     let started = performance.now();
@@ -806,7 +810,7 @@ function FileDrop({
     >
       {file ? (
         <span className="font-mono text-foreground">
-          {file.name} · {Math.round(file.size / 1024)} KB
+          {file.name} · {fileSize(file.size)}
         </span>
       ) : (
         <span>Drop a file here, or click to choose one.</span>
