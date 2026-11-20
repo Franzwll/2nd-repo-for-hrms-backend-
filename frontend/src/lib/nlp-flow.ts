@@ -6,7 +6,8 @@
 
 import { NLP_BASE_URL } from "@/lib/api";
 
-export type Json = Record<string, any>;
+/** No response schema: new service fields must not break the page. */
+export type Json = any;
 export type DocType = "COE" | "Certificate" | "Credential" | "Others";
 
 async function send(path: string, init: RequestInit): Promise<Json> {

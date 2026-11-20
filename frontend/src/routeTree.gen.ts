@@ -15,6 +15,7 @@ import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as TestDocRecognitionRouteImport } from './routes/test-doc-recognition'
 import { Route as TestNlpCredentialVerificationRouteImport } from './routes/test-nlp-credential-verification'
 import { Route as TestNlpEntityExtractionRouteImport } from './routes/test-nlp-entity-extraction'
+import { Route as TestNlpFlowRouteImport } from './routes/test-nlp-flow'
 import { Route as TestNlpMatchingRouteImport } from './routes/test-nlp-matching'
 import { Route as TestNlpPipelineRouteImport } from './routes/test-nlp-pipeline'
 import { Route as TestNlpPreprocessingRouteImport } from './routes/test-nlp-preprocessing'
@@ -105,6 +106,11 @@ const TestNlpCredentialVerificationRoute =
 const TestNlpEntityExtractionRoute = TestNlpEntityExtractionRouteImport.update({
   id: '/test-nlp-entity-extraction',
   path: '/test-nlp-entity-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpFlowRoute = TestNlpFlowRouteImport.update({
+  id: '/test-nlp-flow',
+  path: '/test-nlp-flow',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TestNlpMatchingRoute = TestNlpMatchingRouteImport.update({
@@ -443,6 +449,7 @@ export interface FileRoutesByFullPath {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
   '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
@@ -508,6 +515,7 @@ export interface FileRoutesByTo {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
   '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
@@ -577,6 +585,7 @@ export interface FileRoutesById {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
   '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
   '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
   '/test-nlp-matching': typeof TestNlpMatchingRoute
   '/test-nlp-pipeline': typeof TestNlpPipelineRoute
   '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
@@ -647,6 +656,7 @@ export interface FileRouteTypes {
     | '/test-doc-recognition'
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
     | '/test-nlp-matching'
     | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
@@ -712,6 +722,7 @@ export interface FileRouteTypes {
     | '/test-doc-recognition'
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
     | '/test-nlp-matching'
     | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
@@ -780,6 +791,7 @@ export interface FileRouteTypes {
     | '/test-doc-recognition'
     | '/test-nlp-credential-verification'
     | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
     | '/test-nlp-matching'
     | '/test-nlp-pipeline'
     | '/test-nlp-preprocessing'
@@ -849,6 +861,7 @@ export interface RootRouteChildren {
   TestDocRecognitionRoute: typeof TestDocRecognitionRoute
   TestNlpCredentialVerificationRoute: typeof TestNlpCredentialVerificationRoute
   TestNlpEntityExtractionRoute: typeof TestNlpEntityExtractionRoute
+  TestNlpFlowRoute: typeof TestNlpFlowRoute
   TestNlpMatchingRoute: typeof TestNlpMatchingRoute
   TestNlpPipelineRoute: typeof TestNlpPipelineRoute
   TestNlpPreprocessingRoute: typeof TestNlpPreprocessingRoute
@@ -915,6 +928,13 @@ declare module '@tanstack/react-router' {
       path: '/test-nlp-entity-extraction'
       fullPath: '/test-nlp-entity-extraction'
       preLoaderRoute: typeof TestNlpEntityExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-flow': {
+      id: '/test-nlp-flow'
+      path: '/test-nlp-flow'
+      fullPath: '/test-nlp-flow'
+      preLoaderRoute: typeof TestNlpFlowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/test-nlp-matching': {
@@ -1461,6 +1481,7 @@ const rootRouteChildren: RootRouteChildren = {
   TestDocRecognitionRoute: TestDocRecognitionRoute,
   TestNlpCredentialVerificationRoute: TestNlpCredentialVerificationRoute,
   TestNlpEntityExtractionRoute: TestNlpEntityExtractionRoute,
+  TestNlpFlowRoute: TestNlpFlowRoute,
   TestNlpMatchingRoute: TestNlpMatchingRoute,
   TestNlpPipelineRoute: TestNlpPipelineRoute,
   TestNlpPreprocessingRoute: TestNlpPreprocessingRoute,
