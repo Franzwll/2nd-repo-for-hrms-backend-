@@ -97,6 +97,7 @@ export type Applicant = {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"
@@ -556,6 +557,7 @@ export type Interview = {
   mode: "On-site" | "Virtual";
   interviewer: string;
   status: "Scheduled" | "Completed" | "Cancelled" | "No Show";
+  round?: "Initial" | "Final";
   /** Reserved facility for this schedule (request facility feature). */
   facilityName?: string | null;
   facilityStatus?: FacilityStatus;

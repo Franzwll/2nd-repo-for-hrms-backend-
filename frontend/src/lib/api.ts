@@ -187,6 +187,7 @@ export interface ApiApplicant {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"

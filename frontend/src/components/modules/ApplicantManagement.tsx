@@ -166,6 +166,7 @@ import {
   getFacilityById,
   requiresAssessment,
   requiresPractical,
+  requiresFinalInterview,
   topCandidateTierMeta,
   type AssessmentTestRow,
   type Facility,
@@ -297,6 +298,7 @@ function transformApiApplicant(raw: ApiApplicant): Applicant {
     // applicant for a flagged position (e.g. Front Desk) must undergo it.
     requiresPractical: requiresPractical(position, a.job_post?.requires_practical),
     requiresAssessment: requiresAssessment(position, a.job_post?.requires_assessment),
+    requiresFinalInterview: requiresFinalInterview(position, a.job_post?.requires_final_interview),
     // Offer workflow (7-day response window) — drives the Final Evaluation
     // modal's offer banner and the Accept / Decline applicant buttons.
     offerStatus: a.offer_status ?? null,
@@ -339,6 +341,7 @@ type ReturnTargetStage =
   | "Assessed"
   | "Assessment Test"
   | "Practical Test"
+  | "Final Interview"
   | "Final Evaluation"
   | "Offer";
 
@@ -349,6 +352,7 @@ const RETURN_TARGET_STAGES: { value: ReturnTargetStage; label: string }[] = [
   { value: "Assessed", label: "Assessed — interview completed" },
   { value: "Assessment Test", label: "Assessment Test" },
   { value: "Practical Test", label: "Practical Test" },
+  { value: "Final Interview", label: "Final Interview" },
   { value: "Final Evaluation", label: "Final Evaluation" },
   { value: "Offer", label: "Offer" },
 ];
@@ -361,9 +365,10 @@ const APPLICANT_STAGE_ORDER: Record<string, number> = {
   Assessed: 3,
   "Assessment Test": 4,
   "Practical Test": 5,
-  "Final Evaluation": 6,
-  Offer: 7,
-  Hired: 8,
+  "Final Interview": 6,
+  "Final Evaluation": 7,
+  Offer: 8,
+  Hired: 9,
 };
 
 /** Normalized offer state for the final-evaluation decision (null when no
@@ -937,6 +942,7 @@ function transformApiInterview(i: ApiInterview): Interview {
     interviewer: i.interviewer_name || "HR Officer",
     mode: i.mode,
     status: i.status,
+    round: i.round ?? "Initial",
     // Request facility feature — reserved facility + approval status
     facilityName: i.facility?.name ?? null,
     facilityStatus: (i.facility_status ?? "Not Required") as FacilityStatus,
@@ -1142,7 +1148,15 @@ const APPLICANT_PROFILE_STEPS: { label: string; icon: typeof Users }[] = [
   { label: "Final Evaluation", icon: Award },
 ];
 
-/** Shared four-stage pipeline rail: Screening → Interview → Assessment →
+const APPLICANT_PROFILE_STEPS_WITH_FINAL: { label: string; icon: typeof Users }[] = [
+  { label: "Screening", icon: ScanLine },
+  { label: "Interview", icon: Users },
+  { label: "Assessment", icon: ClipboardCheck },
+  { label: "Final Interview", icon: Users },
+  { label: "Final Evaluation", icon: Award },
+];
+
+/** Shared pipeline rail: Screening → Interview → Assessment → [Final Interview] →
  *  Final Evaluation. Completed stages show a green check, the current stage is
  *  maroon, future stages stay outlined. Every stage is clickable. */
 function ProfileStageRail({
@@ -1150,22 +1164,25 @@ function ProfileStageRail({
   activeStage,
   onSelect,
   className,
+  showFinalInterview = false,
 }: {
   stageIndex: number;
   activeStage: number | null;
   onSelect: (index: number) => void;
   className?: string;
+  showFinalInterview?: boolean;
 }) {
+  const steps = showFinalInterview ? APPLICANT_PROFILE_STEPS_WITH_FINAL : APPLICANT_PROFILE_STEPS;
   return (
     <div className={cn("flex w-full items-start", className)}>
-      {APPLICANT_PROFILE_STEPS.map((step, index) => {
+      {steps.map((step, index) => {
         const Icon = step.icon;
         const done = index < stageIndex;
         const current = index === stageIndex;
         const selected = index === activeStage;
         return (
           <div key={step.label} className="relative flex min-w-0 flex-1 flex-col items-center">
-            {index < APPLICANT_PROFILE_STEPS.length - 1 && (
+            {index < steps.length - 1 && (
               <span
                 aria-hidden
                 className={cn(
@@ -1219,7 +1236,7 @@ function ProfileStageRail({
   );
 }
 
-function applicantProfileStageIndex(a: Applicant): number {
+function applicantProfileStageIndex(a: Applicant, showFinalInterview?: boolean): number {
   switch (a.stage) {
     case "Screened":
       return 0;
@@ -1230,10 +1247,12 @@ function applicantProfileStageIndex(a: Applicant): number {
     case "Practical Test":
     case "Assessed":
       return 2;
+    case "Final Interview":
+      return showFinalInterview ? 3 : 2;
     case "Final Evaluation":
     case "Offer":
     case "Hired":
-      return 3;
+      return showFinalInterview ? 4 : 3;
     case "Rejected":
       return 0;
     default:
@@ -1276,7 +1295,13 @@ function applicantNextStep(a: Applicant, hasInterview: boolean): string {
 /* Recruitment pipeline tracker — the always-visible stage rail above the tabs */
 /* -------------------------------------------------------------------------- */
 
-type PipelineStageKey = "application" | "screening" | "interview" | "assessment" | "final";
+type PipelineStageKey =
+  | "application"
+  | "screening"
+  | "interview"
+  | "assessment"
+  | "finalInterview"
+  | "final";
 
 const PIPELINE_STAGE_STEPS: {
   key: PipelineStageKey;
@@ -1312,6 +1337,13 @@ const PIPELINE_STAGE_STEPS: {
     label: "Assessment",
     hint: "Test & practical",
     icon: ClipboardCheck,
+  },
+  {
+    key: "finalInterview",
+    tab: "final",
+    label: "Final Interview",
+    hint: "Panel round",
+    icon: Users,
   },
   {
     key: "final",
@@ -1506,6 +1538,7 @@ type AssessmentResult = {
   remarks: string;
   date: string;
   outcome: "Recommended" | "Hold" | "Not Recommended";
+  round?: "Initial" | "Final";
 };
 
 const initials = (name: string) =>
@@ -5954,7 +5987,14 @@ export function ScreeningResumeDocsMatchDetail({
    ============================================================================ */
 
 type ViewPanel =
-  "current" | "screening" | "interview" | "test" | "practical" | "final" | "activity";
+  | "current"
+  | "screening"
+  | "interview"
+  | "test"
+  | "practical"
+  | "finalInterview"
+  | "final"
+  | "activity";
 
 type ViewScreenDoc = {
   docType: VerificationDocType;
@@ -5981,7 +6021,7 @@ type ApplicantViewScreenProps = {
   /** True while the recompute request is in flight. */
   recomputingRanking?: boolean;
   onSchedule?: () => void;
-  onStartInterview: () => void;
+  onStartInterview: (round?: "Initial" | "Final") => void;
   /** Slot length in minutes driving the interview start window
    *  ([start, start + duration) is startable). Falls back to 30. */
   slotDurationMinutes?: number;
@@ -5993,6 +6033,7 @@ type ApplicantViewScreenProps = {
   showAcceptInterview?: boolean;
   showScheduleInterview?: boolean;
   showRescheduleInterview?: boolean;
+  onScheduleFinalInterview?: () => void;
   onStartTest: () => void;
   onStartPractical: () => void;
   /** Generates a no-login link the APPLICANT opens to answer the assessment
@@ -6027,27 +6068,34 @@ type ApplicantViewScreenProps = {
 };
 
 /** Humanized hiring milestones for the stage stepper (maps internal stages). */
-const VIEW_MILESTONES: { key: ViewPanel; label: string }[] = [
-  /* Screening owns the resume screening result. Resume & Documents only holds
-     the uploaded files. */
-  { key: "screening", label: "Screening" },
-  { key: "interview", label: "Interview" },
-  { key: "test", label: "Assessment Test" },
-  { key: "practical", label: "Practical Assessment" },
-  { key: "final", label: "Final Evaluation" },
-];
+function viewMilestones(requiresFinalInterview: boolean): { key: ViewPanel; label: string }[] {
+  const milestones: { key: ViewPanel; label: string }[] = [
+    { key: "screening", label: "Screening" },
+    { key: "interview", label: "Interview" },
+    { key: "test", label: "Assessment Test" },
+    { key: "practical", label: "Practical Assessment" },
+  ];
+  if (requiresFinalInterview) {
+    milestones.push({ key: "finalInterview", label: "Final Interview" });
+  }
+  milestones.push({ key: "final", label: "Final Evaluation" });
+  return milestones;
+}
+
+const VIEW_MILESTONES: { key: ViewPanel; label: string }[] = viewMilestones(false);
 
 /** Colour state of one node on the applicant progress bar. */
 type StageProgressState = "done" | "current" | "pending";
 
 /** Index (0-based) of the milestone the applicant currently sits on. */
-const milestoneIndexOf = (a: Applicant) => {
+const milestoneIndexOf = (a: Applicant, requiresFinalInterview = false) => {
   // The pipeline is behind the applicant (final evaluation recorded, offer,
   // hired or rejected) — every milestone counts as reached.
   // "Accepted" is NOT one of these: it means "accepted for interview", so the
   // screening stage is done and the interview is next.
   if (["Final Evaluation", "Offer", "Hired", "Rejected"].includes(a.stage))
-    return VIEW_MILESTONES.length;
+    return viewMilestones(requiresFinalInterview).length;
+  if (a.stage === "Final Interview") return requiresFinalInterview ? 4 : 3;
   if (a.stage === "Practical Test") return 3;
   if (["Assessment Test", "Assessed"].includes(a.stage)) return 2;
   if (a.stage === "Interview Scheduled") return 1;
@@ -6083,6 +6131,7 @@ function ApplicantViewScreen({
   showAcceptInterview,
   showScheduleInterview,
   showRescheduleInterview,
+  onScheduleFinalInterview,
   onStartTest,
   onStartPractical,
   onCopyTestLink,
@@ -6135,10 +6184,24 @@ function ApplicantViewScreen({
      a flagged position (e.g. Front Desk) must undergo the required stages. */
   const requiresPrac = requiresPractical(a.position, a.requiresPractical);
   const requiresTest = requiresAssessment(a.position, a.requiresAssessment);
-  // Live (non-cancelled) booking first — mirrors the Pipeline Overview row.
-  const liveInterview = interviews.find((i) => i.status !== "Cancelled");
-  const interview = liveInterview ?? interviews[0];
-  const assessment = assessments[0];
+  const requiresFinal = requiresFinalInterview(a.position, a.requiresFinalInterview);
+
+  const initialInterviews = interviews.filter((i) => (i.round ?? "Initial") === "Initial");
+  const finalInterviews = interviews.filter((i) => i.round === "Final");
+  const initialAssessments = assessments.filter((asm) => (asm.round ?? "Initial") === "Initial");
+  const finalAssessments = assessments.filter((asm) => asm.round === "Final");
+
+  const liveInitialInterview = initialInterviews.find((i) => i.status !== "Cancelled");
+  const liveFinalInterview = finalInterviews.find((i) => i.status !== "Cancelled");
+
+  const initialInterview = liveInitialInterview ?? initialInterviews[0];
+  const finalInterview = liveFinalInterview ?? finalInterviews[0];
+  const initialAssessment = initialAssessments[0];
+  const finalAssessment = finalAssessments[0];
+
+  const liveInterview = liveInitialInterview;
+  const interview = initialInterview;
+  const assessment = initialAssessment;
   const test = assessmentTests[0];
   const practical = practicalTests[0];
   const final = finalEvaluations[0];
@@ -6152,19 +6215,27 @@ function ApplicantViewScreen({
       (requiresTest
         ? (a.stage === "Assessment Test" || a.stage === "Assessed") && test?.result === "Passed"
         : a.stage === "Assessed" && assessment?.result === "Passed"));
+  const finalInterviewPassed = !requiresFinal || finalAssessment?.result === "Passed";
   const readyForFinal =
-    ((requiresTest
+    finalInterviewPassed &&
+    (((requiresTest
       ? (a.stage === "Practical Test" ||
           a.stage === "Assessment Test" ||
           a.stage === "Assessed" ||
+          a.stage === "Final Interview" ||
           a.stage === "Final Evaluation") &&
         test?.result === "Passed"
-      : (a.stage === "Assessed" || a.stage === "Final Evaluation") &&
+      : (a.stage === "Assessed" ||
+          a.stage === "Final Interview" ||
+          a.stage === "Final Evaluation") &&
         assessment?.result === "Passed") &&
       (!requiresPrac || practical?.result === "Passed")) ||
     (!requiresTest &&
-      (a.stage === "Practical Test" || a.stage === "Assessed" || a.stage === "Final Evaluation") &&
-      (!requiresPrac || practical?.result === "Passed"));
+      (a.stage === "Practical Test" ||
+        a.stage === "Assessed" ||
+        a.stage === "Final Interview" ||
+        a.stage === "Final Evaluation") &&
+      (!requiresPrac || practical?.result === "Passed")));
 
   const tier = computeTopCandidateTier(
     a.status,
@@ -6193,12 +6264,22 @@ function ApplicantViewScreen({
       /* 1 Interview */ isOfferOrHired || !!assessment,
       /* 2 Test      */ requiresTest ? isOfferOrHired || !!test : false,
       /* 3 Practical */ requiresPrac ? isOfferOrHired || !!practical : false,
-      /* 4 Final     */ isOfferOrHired || !!final || a.stage === "Final Evaluation",
     ];
+    if (requiresFinal) {
+      /* 4 Final Interview */
+      staged.push(isOfferOrHired || !!finalAssessment);
+    }
+    /* Final Evaluation */
+    staged.push(isOfferOrHired || !!final || a.stage === "Final Evaluation");
+
     const states: StageProgressState[] = staged.map((s) => (s ? "done" : "pending"));
     // A stage the role skips is never "worked on": leave it out when locating
     // the current stage, then show it green once the applicant is past it.
-    const applicable = (i: number) => (requiresTest || i !== 2) && (requiresPrac || i !== 3);
+    const applicable = (i: number) => {
+      if (i === 2 && !requiresTest) return false;
+      if (i === 3 && !requiresPrac) return false;
+      return true;
+    };
     const currentIdx = states.findIndex((s, i) => applicable(i) && s === "pending");
     if (!requiresTest && (currentIdx === -1 || currentIdx > 2)) states[2] = "done";
     if (!requiresPrac && (currentIdx === -1 || currentIdx > 3)) states[3] = "done";
@@ -6219,6 +6300,7 @@ function ApplicantViewScreen({
     assessment?.result ?? "-",
     requiresTest ? (test?.result ?? "-") : "skip",
     requiresPrac ? (practical?.result ?? "-") : "skip",
+    requiresFinal ? (finalAssessment?.result ?? "-") : "skip",
     final ? (final.recommendation ?? "final") : "-",
   ].join("|");
   const lastFlowKey = useRef(flowKey);
@@ -6229,18 +6311,21 @@ function ApplicantViewScreen({
     if (panel === "current" || panel === "activity") return;
     // Open the stage being worked on now (the first stage that is not finished).
     const nextIdx = stepStates.findIndex((s) => s === "current");
+    const milestones = viewMilestones(requiresFinal);
     // A closed pipeline (offer extended / hired) opens the final evaluation.
-    const target = nextIdx === -1 ? "final" : VIEW_MILESTONES[nextIdx]!.key;
+    const target = nextIdx === -1 ? "final" : (milestones[nextIdx]?.key ?? "final");
     // Skipped stages never open — jump past them to the final evaluation.
     const resolved =
-      (target === "test" && !requiresTest) || (target === "practical" && !requiresPrac)
+      (target === "test" && !requiresTest) ||
+      (target === "practical" && !requiresPrac) ||
+      (target === "finalInterview" && !requiresFinal)
         ? "final"
         : target;
     setPanel(resolved);
     // `stepStates` is rebuilt from the same inputs as `flowKey`, so the flow key
     // is enough to know when the progress changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowKey, a, panel, requiresPrac, requiresTest]);
+  }, [flowKey, a, panel, requiresPrac, requiresTest, requiresFinal]);
 
   /** Server-side verification documents for this applicant (the source of
    *  truth — the `docs` prop only holds uploads staged in this session).
@@ -6311,7 +6396,11 @@ function ApplicantViewScreen({
   /** Stepper click — jumps straight to the clicked milestone's section. Skipped
    *  stages (test/practical not required) jump to the final evaluation. */
   const openMilestone = (key: ViewPanel) => {
-    if ((key === "test" && !requiresTest) || (key === "practical" && !requiresPrac))
+    if (
+      (key === "test" && !requiresTest) ||
+      (key === "practical" && !requiresPrac) ||
+      (key === "finalInterview" && !requiresFinal)
+    )
       setPanel("final");
     else setPanel(key);
   };
@@ -6330,18 +6419,21 @@ function ApplicantViewScreen({
         ? 1
         : panel === "test" || panel === "practical"
           ? 2
-          : panel === "final"
-            ? 3
-            : panel === "current"
-              ? Math.min(applicantProfileStageIndex(a), 3)
-              : null;
+          : panel === "finalInterview"
+            ? (requiresFinal ? 3 : 2)
+            : panel === "final"
+              ? (requiresFinal ? 4 : 3)
+              : panel === "current"
+                ? Math.min(applicantProfileStageIndex(a, requiresFinal), requiresFinal ? 4 : 3)
+                : null;
 
   /** Rail click → the section that stage owns. Assessment opens the written
    *  test when required, otherwise the practical (or the final evaluation). */
   const openRailStage = (index: number) => {
     if (index === 0) setPanel("screening");
     else if (index === 1) setPanel("interview");
-    else if (index === 2) setPanel(requiresTest ? "test" : requiresPrac ? "practical" : "final");
+    else if (index === 2) setPanel(requiresTest ? "test" : requiresPrac ? "practical" : requiresFinal ? "finalInterview" : "final");
+    else if (index === 3) setPanel(requiresFinal ? "finalInterview" : "final");
     else setPanel("final");
   };
 
@@ -6593,9 +6685,10 @@ function ApplicantViewScreen({
         {/* Shared pipeline rail — every stage opens its record. */}
         <div className="border-b border-border/60 bg-muted/15 px-4 py-4 sm:px-6">
           <ProfileStageRail
-            stageIndex={Math.min(applicantProfileStageIndex(a), 3)}
+            stageIndex={Math.min(applicantProfileStageIndex(a, requiresFinal), requiresFinal ? 4 : 3)}
             activeStage={railActiveIndex}
             onSelect={openRailStage}
+            showFinalInterview={requiresFinal}
           />
         </div>
 
@@ -6615,7 +6708,7 @@ function ApplicantViewScreen({
                 onClick={() => {
                   if (t.key === "stage") {
                     if (activeViewTab !== "stage")
-                      openRailStage(Math.min(applicantProfileStageIndex(a), 3));
+                      openRailStage(Math.min(applicantProfileStageIndex(a, requiresFinal), requiresFinal ? 4 : 3));
                   } else if (t.key === "profile") setPanel("current");
                   else setPanel("activity");
                 }}
@@ -7067,263 +7160,307 @@ function ApplicantViewScreen({
                     </Card>
                   );
                 case "interview":
+                case "finalInterview": {
+                  const isFinalRound = panel === "finalInterview";
+                  const currentInterview = isFinalRound ? finalInterview : initialInterview;
+                  const currentAssessment = isFinalRound ? finalAssessment : initialAssessment;
+                  const currentLiveInterview = isFinalRound ? liveFinalInterview : liveInitialInterview;
+
                   return (
                     <Card className="border-border/70 min-h-full shadow-xs">
                       <CardContent className="p-6 space-y-4">
                         <div className="border-b border-border/60 pb-4">
                           <h3 className="flex items-center gap-2 font-display text-xl font-bold tracking-tight">
-                            <ClipboardCheck className="h-4 w-4 text-primary" /> Interview
+                            <ClipboardCheck className="h-4 w-4 text-primary" /> {isFinalRound ? "Final Interview" : "Interview"}
                           </h3>
                         </div>
 
-                        {(showAcceptInterview ||
-                          showScheduleInterview ||
-                          showRescheduleInterview) && (
-                          <div className="flex flex-wrap gap-2">
-                            {showAcceptInterview && (
-                              <Button size="sm" onClick={onAcceptAndSchedule}>
-                                <CalendarPlus className="mr-1.5 h-3.5 w-3.5" /> Accept &amp;
-                                Schedule
-                              </Button>
+                        {isFinalRound && !requiresFinal ? (
+                          <div className="mt-2">
+                            {emptyNote(
+                              "This position does not require a final interview (Core HCM).",
                             )}
-                            {showScheduleInterview && (
-                              <Button size="sm" onClick={onAcceptAndSchedule}>
-                                <CalendarPlus className="mr-1.5 h-3.5 w-3.5" /> Schedule Interview
-                              </Button>
-                            )}
-                            {showRescheduleInterview && liveInterview && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => onRescheduleInterview?.(liveInterview)}
-                              >
-                                <Repeat2 className="mr-1.5 h-3.5 w-3.5" /> Reschedule Interview
-                              </Button>
-                            )}
-                          </div>
-                        )}
-
-                        {assessment ? (
-                          <div className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border">
-                              <div className="min-w-0">
-                                <p className="text-sm font-semibold text-foreground">
-                                  Interview completed {assessment.date}
-                                </p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  {assessment.remarks || "No overall evaluation notes recorded."}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-display text-2xl font-bold text-primary">
-                                  {assessment.total}%
-                                </span>
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    assessment.result === "Passed"
-                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                      : "border-destructive/30 bg-destructive/10 text-destructive",
-                                  )}
-                                >
-                                  {assessment.result}
-                                </Badge>
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    assessment.outcome === "Recommended"
-                                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                                      : assessment.outcome === "Hold"
-                                        ? "border-warning/40 bg-warning/10 text-warning"
-                                        : "border-destructive/30 bg-destructive/10 text-destructive",
-                                  )}
-                                >
-                                  {assessment.outcome}
-                                </Badge>
-                              </div>
-                            </div>
-
-                            <div className="rounded-xl border border-border/70 bg-card p-4">
-                              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                Criteria
-                              </p>
-                              <div className="mt-1 divide-y divide-border/60">
-                                {Object.keys(assessment.scores).map((criterion) => (
-                                  <div
-                                    key={criterion}
-                                    className="flex items-start justify-between gap-3 py-2"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="text-xs font-medium text-foreground">
-                                        {criterion}
-                                      </p>
-                                      {assessment.comments?.[criterion] && (
-                                        <p className="mt-0.5 text-[0.7rem] leading-relaxed text-muted-foreground">
-                                          {assessment.comments[criterion]}
-                                        </p>
-                                      )}
-                                    </div>
-                                    <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
-                                      {assessment.scores[criterion]} / 5
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-                        ) : interview ? (
-                          <div className="space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border">
-                              <div className="min-w-0">
-                                <p className="text-sm font-medium">
-                                  {interview.date} · {interview.time}
-                                </p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  {interview.mode}
-                                  {interview.facilityName ? ` · ${interview.facilityName}` : ""}
-                                  {interview.facilityStatus &&
-                                  interview.facilityStatus !== "Not Required"
-                                    ? ` · ${interview.facilityStatus}`
-                                    : ""}
-                                  {interview.interviewer ? ` · ${interview.interviewer}` : ""}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Badge
-                                  variant="outline"
-                                  className="border-gold/40 bg-gold-soft text-gold-foreground dark:bg-gold/15 dark:text-gold"
-                                >
-                                  {interview.status}
-                                </Badge>
-                                {(() => {
-                                  // Startable only inside the slot window
-                                  // ([start, start + duration)) — not the whole day.
-                                  const windowState = interview
-                                    ? getInterviewWindow(
-                                        interview.date,
-                                        interview.time,
-                                        interviewDurationMinutes(
-                                          interview.time,
-                                          interview.endTime,
-                                          slotDurationMinutes,
-                                        ),
-                                        new Date(),
-                                      )
-                                    : "past-day";
-                                  if (windowState === "live") {
-                                    return interview.mode === "Virtual" ? (
-                                      <Button size="sm" onClick={onStartInterview}>
-                                        <Video className="mr-1.5 h-3.5 w-3.5" /> Start Zoom
-                                        Interview
-                                      </Button>
-                                    ) : (
-                                      <Button size="sm" onClick={onStartInterview}>
-                                        <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" /> Start
-                                        Interview
-                                      </Button>
-                                    );
-                                  }
-                                  if (
-                                    !assessment &&
-                                    interview.status !== "Cancelled" &&
-                                    (windowState === "ended" || windowState === "past-day")
-                                  ) {
-                                    return (
-                                      <Button size="sm" onClick={onStartInterview}>
-                                        <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" /> Record
-                                        Evaluation
-                                      </Button>
-                                    );
-                                  }
-                                  return (
-                                    <span className="text-xs text-muted-foreground">
-                                      {windowState === "upcoming"
-                                        ? `Starts at ${interview.time} (${slotDurationMinutes} min)`
-                                        : windowState === "future-day"
-                                          ? "Available on interview day"
-                                          : "Interview window has passed"}
-                                    </span>
-                                  );
-                                })()}
-                              </div>
-                            </div>
-                            {interview.mode === "Virtual" &&
-                              (interview.zoomJoinUrl ||
-                                interview.zoomContinueUrl ||
-                                interview.zoomPassword) && (
-                                <div className="mt-3 rounded-md border border-blue-200 bg-blue-50/60 p-3 text-xs dark:border-blue-900/40 dark:bg-blue-950/20">
-                                  <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-blue-800 dark:text-blue-200">
-                                    <Video className="h-3.5 w-3.5" /> Zoom details emailed to
-                                    applicant
-                                  </p>
-                                  {interview.zoomJoinUrl && (
-                                    <p className="mb-1 break-all text-blue-700 dark:text-blue-300">
-                                      1st link — Join:{" "}
-                                      <a
-                                        href={interview.zoomJoinUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="underline"
-                                      >
-                                        {interview.zoomJoinUrl}
-                                      </a>
-                                    </p>
-                                  )}
-                                  {interview.zoomContinueUrl && (
-                                    <p className="mb-1 break-all text-blue-700 dark:text-blue-300">
-                                      2nd link — Continue:{" "}
-                                      <a
-                                        href={interview.zoomContinueUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="underline"
-                                      >
-                                        {interview.zoomContinueUrl}
-                                      </a>
-                                    </p>
-                                  )}
-                                  <p className="text-blue-700 dark:text-blue-300">
-                                    {interview.zoomPassword
-                                      ? `Password: ${interview.zoomPassword} · `
-                                      : ""}
-                                    Interviewer: {interview.interviewer}
-                                  </p>
-                                </div>
-                              )}
-                            {interview.interview_notes &&
-                              interview.interview_notes.trim() !== "" && (
-                                <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
-                                  <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                                    <FileText className="h-3.5 w-3.5 text-primary" /> Interviewer
-                                    notes
-                                  </p>
-                                  <p className="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
-                                    {interview.interview_notes}
-                                  </p>
-                                </div>
-                              )}
                           </div>
                         ) : (
-                          <div className="mt-4">
-                            {emptyNote(
-                              "No interview yet. Book a slot from the Interview Pipeline tab in the main list.",
+                          <>
+                            {!isFinalRound && (showAcceptInterview ||
+                              showScheduleInterview ||
+                              showRescheduleInterview) && (
+                              <div className="flex flex-wrap gap-2">
+                                {showAcceptInterview && (
+                                  <Button size="sm" onClick={onAcceptAndSchedule}>
+                                    <CalendarPlus className="mr-1.5 h-3.5 w-3.5" /> Accept &amp;
+                                    Schedule
+                                  </Button>
+                                )}
+                                {showScheduleInterview && (
+                                  <Button size="sm" onClick={onAcceptAndSchedule}>
+                                    <CalendarPlus className="mr-1.5 h-3.5 w-3.5" /> Schedule Interview
+                                  </Button>
+                                )}
+                                {showRescheduleInterview && liveInterview && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => onRescheduleInterview?.(liveInterview)}
+                                  >
+                                    <Repeat2 className="mr-1.5 h-3.5 w-3.5" /> Reschedule Interview
+                                  </Button>
+                                )}
+                              </div>
                             )}
-                          </div>
-                        )}
 
-                        {!assessment && (
-                          <p className="mt-4 flex w-full items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
-                            <Info className="h-4 w-4 shrink-0" />
-                            <span>
-                              Booking and rescheduling stay in the{" "}
-                              <b className="font-semibold text-foreground">Interview Pipeline</b>{" "}
-                              tab. This section shows this applicant&apos;s interview record only.
-                            </span>
-                          </p>
+                            {isFinalRound && !currentAssessment && (
+                              <div className="flex flex-wrap gap-2">
+                                {!currentInterview && (
+                                  <Button size="sm" onClick={() => onScheduleFinalInterview?.()}>
+                                    <CalendarPlus className="mr-1.5 h-3.5 w-3.5" /> Schedule Final Interview
+                                  </Button>
+                                )}
+                                {currentLiveInterview && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => onRescheduleInterview?.(currentLiveInterview)}
+                                  >
+                                    <Repeat2 className="mr-1.5 h-3.5 w-3.5" /> Reschedule Final Interview
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+
+                            {currentAssessment ? (
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-foreground">
+                                      Interview completed {currentAssessment.date}
+                                    </p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      {currentAssessment.remarks || "No overall evaluation notes recorded."}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-display text-2xl font-bold text-primary">
+                                      {currentAssessment.total}%
+                                    </span>
+                                    <Badge
+                                      variant="outline"
+                                      className={cn(
+                                        currentAssessment.result === "Passed"
+                                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                          : "border-destructive/30 bg-destructive/10 text-destructive",
+                                      )}
+                                    >
+                                      {currentAssessment.result}
+                                    </Badge>
+                                    <Badge
+                                      variant="outline"
+                                      className={cn(
+                                        currentAssessment.outcome === "Recommended"
+                                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                                          : currentAssessment.outcome === "Hold"
+                                            ? "border-warning/40 bg-warning/10 text-warning"
+                                            : "border-destructive/30 bg-destructive/10 text-destructive",
+                                      )}
+                                    >
+                                      {currentAssessment.outcome}
+                                    </Badge>
+                                  </div>
+                                </div>
+
+                                <div className="rounded-xl border border-border/70 bg-card p-4">
+                                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Criteria
+                                  </p>
+                                  <div className="mt-1 divide-y divide-border/60">
+                                    {Object.keys(currentAssessment.scores).map((criterion) => (
+                                      <div
+                                        key={criterion}
+                                        className="flex items-start justify-between gap-3 py-2"
+                                      >
+                                        <div className="min-w-0">
+                                          <p className="text-xs font-medium text-foreground">
+                                            {criterion}
+                                          </p>
+                                          {currentAssessment.comments?.[criterion] && (
+                                            <p className="mt-0.5 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                              {currentAssessment.comments[criterion]}
+                                            </p>
+                                          )}
+                                        </div>
+                                        <span className="shrink-0 text-xs font-semibold tabular-nums text-foreground">
+                                          {currentAssessment.scores[criterion]} / 5
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            ) : currentInterview ? (
+                              <div className="space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-medium">
+                                      {currentInterview.date} · {currentInterview.time}
+                                    </p>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      {currentInterview.mode}
+                                      {currentInterview.facilityName ? ` · ${currentInterview.facilityName}` : ""}
+                                      {currentInterview.facilityStatus &&
+                                      currentInterview.facilityStatus !== "Not Required"
+                                        ? ` · ${currentInterview.facilityStatus}`
+                                        : ""}
+                                      {currentInterview.interviewer ? ` · ${currentInterview.interviewer}` : ""}
+                                    </p>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Badge
+                                      variant="outline"
+                                      className="border-gold/40 bg-gold-soft text-gold-foreground dark:bg-gold/15 dark:text-gold"
+                                    >
+                                      {currentInterview.status}
+                                    </Badge>
+                                    {(() => {
+                                      // Startable only inside the slot window
+                                      // ([start, start + duration)) — not the whole day.
+                                      const windowState = currentInterview
+                                        ? getInterviewWindow(
+                                            currentInterview.date,
+                                            currentInterview.time,
+                                            interviewDurationMinutes(
+                                              currentInterview.time,
+                                              currentInterview.endTime,
+                                              slotDurationMinutes,
+                                            ),
+                                            new Date(),
+                                          )
+                                        : "past-day";
+                                      if (windowState === "live") {
+                                        return currentInterview.mode === "Virtual" ? (
+                                          <Button size="sm" onClick={() => onStartInterview(isFinalRound ? "Final" : "Initial")}>
+                                            <Video className="mr-1.5 h-3.5 w-3.5" /> Start Zoom
+                                            Interview
+                                          </Button>
+                                        ) : (
+                                          <Button size="sm" onClick={() => onStartInterview(isFinalRound ? "Final" : "Initial")}>
+                                            <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" /> Start
+                                            Interview
+                                          </Button>
+                                        );
+                                      }
+                                      if (
+                                        !currentAssessment &&
+                                        currentInterview.status !== "Cancelled" &&
+                                        (windowState === "ended" || windowState === "past-day")
+                                      ) {
+                                        return (
+                                          <Button size="sm" onClick={() => onStartInterview(isFinalRound ? "Final" : "Initial")}>
+                                            <ClipboardCheck className="mr-1.5 h-3.5 w-3.5" /> Record
+                                            Evaluation
+                                          </Button>
+                                        );
+                                      }
+                                      return (
+                                        <span className="text-xs text-muted-foreground">
+                                          {windowState === "upcoming"
+                                            ? `Starts at ${currentInterview.time} (${slotDurationMinutes} min)`
+                                            : windowState === "future-day"
+                                              ? "Available on interview day"
+                                              : "Interview window has passed"}
+                                        </span>
+                                      );
+                                    })()}
+                                  </div>
+                                </div>
+                                {currentInterview.mode === "Virtual" &&
+                                  (currentInterview.zoomJoinUrl ||
+                                    currentInterview.zoomContinueUrl ||
+                                    currentInterview.zoomPassword) && (
+                                    <div className="mt-3 rounded-md border border-blue-200 bg-blue-50/60 p-3 text-xs dark:border-blue-900/40 dark:bg-blue-950/20">
+                                      <p className="mb-1.5 flex items-center gap-1.5 font-semibold text-blue-800 dark:text-blue-200">
+                                        <Video className="h-3.5 w-3.5" /> Zoom details emailed to
+                                        applicant
+                                      </p>
+                                      {currentInterview.zoomJoinUrl && (
+                                        <p className="mb-1 break-all text-blue-700 dark:text-blue-300">
+                                          1st link — Join:{" "}
+                                          <a
+                                            href={currentInterview.zoomJoinUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="underline"
+                                          >
+                                            {currentInterview.zoomJoinUrl}
+                                          </a>
+                                        </p>
+                                      )}
+                                      {currentInterview.zoomContinueUrl && (
+                                        <p className="mb-1 break-all text-blue-700 dark:text-blue-300">
+                                          2nd link — Continue:{" "}
+                                          <a
+                                            href={currentInterview.zoomContinueUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="underline"
+                                          >
+                                            {currentInterview.zoomContinueUrl}
+                                          </a>
+                                        </p>
+                                      )}
+                                      <p className="text-blue-700 dark:text-blue-300">
+                                        {currentInterview.zoomPassword
+                                          ? `Password: ${currentInterview.zoomPassword} · `
+                                          : ""}
+                                        Interviewer: {currentInterview.interviewer}
+                                      </p>
+                                    </div>
+                                  )}
+                                {currentInterview.interview_notes &&
+                                  currentInterview.interview_notes.trim() !== "" && (
+                                    <div className="mt-3 rounded-md border border-border bg-muted/30 p-3">
+                                      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                        <FileText className="h-3.5 w-3.5 text-primary" /> Interviewer
+                                        notes
+                                      </p>
+                                      <p className="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
+                                        {currentInterview.interview_notes}
+                                      </p>
+                                    </div>
+                                  )}
+                              </div>
+                            ) : (
+                              <div className="mt-4">
+                                {emptyNote(
+                                  isFinalRound
+                                    ? "No final interview scheduled yet."
+                                    : "No interview yet. Book a slot from the Interview Pipeline tab in the main list.",
+                                )}
+                              </div>
+                            )}
+
+                            {!currentAssessment && (
+                              <p className="mt-4 flex w-full items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+                                <Info className="h-4 w-4 shrink-0" />
+                                <span>
+                                  {isFinalRound
+                                    ? "Final interview panel round."
+                                    : (
+                                      <>
+                                        Booking and rescheduling stay in the{" "}
+                                        <b className="font-semibold text-foreground">Interview Pipeline</b>{" "}
+                                        tab. This section shows this applicant&apos;s interview record only.
+                                      </>
+                                    )}
+                                </span>
+                              </p>
+                            )}
+                          </>
                         )}
                       </CardContent>
                     </Card>
                   );
+                }
                 case "test":
                   return (
                     <Card className="border-border/70 min-h-full shadow-xs">
@@ -7815,6 +7952,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             remarks: a.remarks ?? "",
             date: a.assessment_date,
             outcome: a.outcome,
+            round: (a.round ?? "Initial") as "Initial" | "Final",
             result: (a.result ??
               (a.outcome === "Recommended"
                 ? "Passed"
@@ -8098,6 +8236,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [evalRemarks, setEvalRemarks] = useState("");
   const [evalAssessor, setEvalAssessor] = useState("");
   const [evalDateTime, setEvalDateTime] = useState(() => isoOf(new Date()));
+  const [evalRound, setEvalRound] = useState<"Initial" | "Final">("Initial");
 
   /* --- Zoom virtual-interview room (landscape: eval left, video right, transcription bottom) --- */
   const [zoomRoom, setZoomRoom] = useState<{ applicant: Applicant; interview: Interview } | null>(
@@ -8387,6 +8526,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       interviewer: "",
       /** Required facility reservation for the schedule (request facility feature). */
       facilityId: "",
+      round: "Initial" as "Initial" | "Final",
     };
   });
   /** Facility request tracker: schedule id -> facility approval status. */
@@ -9279,6 +9419,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
           jobId: String(api.job_post_id || a.jobId),
           requiresPractical: requiresPractical(position, api.job_post?.requires_practical),
           requiresAssessment: requiresAssessment(position, api.job_post?.requires_assessment),
+          requiresFinalInterview: requiresFinalInterview(position, api.job_post?.requires_final_interview),
           offerStatus: api.offer_status ?? null,
           offerSentAt: api.offer_sent_at ?? null,
           offerExpiresAt: api.offer_expires_at ?? null,
@@ -9784,6 +9925,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       // Carry the reserved facility over when rescheduling (mock tracker).
       facilityId:
         i.mode === "Virtual" ? "" : (facilities.find((f) => f.name === i.facilityName)?.id ?? ""),
+      round: i.round ?? "Initial",
     });
     // Point the interview calendar at the month of the scheduled date so the
     // booked day is immediately visible/highlighted.
@@ -9847,15 +9989,25 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
    *  The Interviewer is pre-filled with the logged-in staff member (the person
    *  processing the interview); when the booking names a different interviewer
    *  that person is used instead. Required to save the interview. */
-  const startInterviewFor = (a: Applicant) => {
+  const startInterviewFor = (a: Applicant, round: "Initial" | "Final" = "Initial") => {
+    setEvalRound(round);
     setEvaluating(a);
     setEvalScores(Object.fromEntries(assessmentCriteria.map((c) => [c, 4])));
     setEvalComments({});
     setEvalResult(null);
     setEvalRemarks("");
     const iv =
-      interviews.find((x) => matchesInterviewApplicant(x, a) && x.status !== "Cancelled") ??
-      interviews.find((x) => matchesInterviewApplicant(x, a));
+      interviews.find(
+        (x) =>
+          matchesInterviewApplicant(x, a) &&
+          (x.round ?? "Initial") === round &&
+          x.status !== "Cancelled",
+      ) ??
+      interviews.find(
+        (x) =>
+          matchesInterviewApplicant(x, a) &&
+          (x.round ?? "Initial") === round,
+      );
     setEvalAssessor(loggedInAssessorId || assessorIdForInterviewer(iv?.interviewer));
     setEvalDateTime(isoOf(new Date()));
   };
@@ -9889,15 +10041,24 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   /** Opens the landscape Zoom room (Virtual, scheduled today): inits the same
    *  eval state as Start Interview, then shows video + scorecard with a
    *  collapsible interview-notes drawer (persisted to the interview record). */
-  const openZoomRoom = (a: Applicant) => {
+  const openZoomRoom = (a: Applicant, round: "Initial" | "Final" = "Initial") => {
     const iv =
-      interviews.find((x) => matchesInterviewApplicant(x, a) && x.status !== "Cancelled") ??
-      interviews.find((x) => matchesInterviewApplicant(x, a));
+      interviews.find(
+        (x) =>
+          matchesInterviewApplicant(x, a) &&
+          (x.round ?? "Initial") === round &&
+          x.status !== "Cancelled",
+      ) ??
+      interviews.find(
+        (x) =>
+          matchesInterviewApplicant(x, a) &&
+          (x.round ?? "Initial") === round,
+      );
     if (!iv) {
       toast.error("No interview found for this applicant");
       return;
     }
-    startInterviewFor(a);
+    startInterviewFor(a, round);
     setZoomMicOn(true);
     setZoomCamOn(true);
     setZoomEmbed({ status: "idle" });
@@ -10229,6 +10390,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         : (scheduleInterviewers[0]?.name ?? i.interviewer),
       facilityId:
         i.mode === "Virtual" ? "" : (facilities.find((f) => f.name === i.facilityName)?.id ?? ""),
+      round: i.round ?? "Initial",
     });
     const d = new Date(`${i.date}T00:00:00`);
     if (!Number.isNaN(d.getTime())) {
@@ -10484,6 +10646,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       mode: schedule.mode as "On-site" | "Virtual",
       interviewer: schedule.interviewer,
       status: "Scheduled" as const,
+      round: (schedule.round ?? "Initial") as "Initial" | "Final",
       // Request facility: reserve the chosen facility for this schedule — the
       // schedule is only confirmed once the facility request is approved.
       // Virtual interviews run over Zoom and never reserve a facility.
@@ -10502,12 +10665,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     if (facilityId && facilityId !== "none") {
       setFacilityStatuses((prev) => ({ ...prev, [newInt.id]: "Waiting for Facility Approval" }));
     }
-    if (src) setStage(src.id, "Interview Scheduled");
+    if (src) setStage(src.id, schedule.round === "Final" ? "Final Interview" : "Interview Scheduled");
     addAudit({
       actionType: "Interview Scheduled",
       target: schedule.applicant,
       module: "Interview Scheduling",
-      details: `${schedule.mode} interview booked for ${schedule.date} · ${schedule.time} with ${schedule.interviewer}.${
+      details: `${schedule.mode} ${schedule.round === "Final" ? "final " : ""}interview booked for ${schedule.date} · ${schedule.time} with ${schedule.interviewer}.${
         facilityId && facilityId !== "none"
           ? ` Facility request submitted for ${facilities.find((f) => f.id === facilityId)?.name} — awaiting approval.`
           : ""
@@ -10515,8 +10678,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     });
     toast.success(
       facilityId && facilityId !== "none"
-        ? `Interview scheduled for ${schedule.applicant} — awaiting facility approval`
-        : `Interview confirmed for ${schedule.applicant}`,
+        ? `${schedule.round === "Final" ? "Final interview" : "Interview"} scheduled for ${schedule.applicant} — awaiting facility approval`
+        : `${schedule.round === "Final" ? "Final interview" : "Interview"} confirmed for ${schedule.applicant}`,
       {
         description: `${schedule.date} · ${schedule.time} · ${schedule.mode}${
           facilityId && facilityId !== "none"
@@ -10540,6 +10703,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         interviewer_name: schedule.interviewer,
         status: "Scheduled",
         facility_id: chosenFacility?.dbId ?? null,
+        round: schedule.round ?? "Initial",
       });
       // Merge backend Zoom links (1st join + 2nd continue + password) into the row.
       if (createdInterview) {
@@ -10764,7 +10928,18 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     const stampedTime = `${String(nowHour % 12 === 0 ? 12 : nowHour % 12).padStart(2, "0")}:${String(
       now.getMinutes(),
     ).padStart(2, "0")} ${nowHour >= 12 ? "PM" : "AM"}`;
-    const completedInterview = interviews.find((i) => matchesInterviewApplicant(i, evaluating));
+    const completedInterview =
+      interviews.find(
+        (i) =>
+          matchesInterviewApplicant(i, evaluating) &&
+          (i.round ?? "Initial") === evalRound &&
+          i.status !== "Cancelled",
+      ) ??
+      interviews.find(
+        (i) =>
+          matchesInterviewApplicant(i, evaluating) &&
+          (i.round ?? "Initial") === evalRound,
+      );
 
     // Persist FIRST: a refused save must never be reported as saved.
     if (evaluating.dbId) {
@@ -10779,13 +10954,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
           total_score: total,
           outcome,
           result,
+          round: evalRound,
           remarks: evalRemarks || "No overall evaluation recorded.",
         });
         // Secondary stage sync — the assessment row is already saved and the
         // backend advances the stage in the same request, so a refusal here
         // must not make the recorded interview look like it was lost.
         const isFailed = result === "Failed";
-        const nextStage = isFailed ? "Rejected" : "Assessed";
+        const nextStage = isFailed ? "Rejected" : evalRound === "Final" ? "Final Interview" : "Assessed";
         await applicantsApi
           .update(evaluating.dbId, { stage: nextStage })
           .catch((e) => console.warn("Stage sync deferred for interview assessment:", e));
@@ -10821,11 +10997,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         date: isoOf(new Date()),
         outcome,
         result,
+        round: evalRound,
       },
       ...prev,
     ]);
     const isFailedEval = result === "Failed";
-    const nextStageEval = isFailedEval ? "Rejected" : "Assessed";
+    const nextStageEval = isFailedEval ? "Rejected" : evalRound === "Final" ? "Final Interview" : "Assessed";
     setStage(evaluating.id, nextStageEval);
     if (isFailedEval) {
       setRows((prev) =>
@@ -12433,6 +12610,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       ).length,
       assessment: rows.filter((a) => ["Assessment Test", "Practical Test"].includes(a.stage))
         .length,
+      finalInterview: rows.filter((a) => a.stage === "Final Interview").length,
       final: rows.filter((a) => ["Final Evaluation", "Offer"].includes(a.stage)).length,
     }),
     [rows],
@@ -12860,13 +13038,27 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             setViewingApplicant(null);
             setTab("scheduling");
           }}
-          onStartInterview={() => {
+          onStartInterview={(round = "Initial") => {
             const iv =
               interviews.find(
-                (x) => matchesInterviewApplicant(x, viewedApplicant) && x.status !== "Cancelled",
-              ) ?? interviews.find((x) => matchesInterviewApplicant(x, viewedApplicant));
-            if (iv?.mode === "Virtual") openZoomRoom(viewedApplicant);
-            else startInterviewFor(viewedApplicant);
+                (x) =>
+                  matchesInterviewApplicant(x, viewedApplicant) &&
+                  (x.round ?? "Initial") === round &&
+                  x.status !== "Cancelled",
+              ) ??
+              interviews.find(
+                (x) =>
+                  matchesInterviewApplicant(x, viewedApplicant) &&
+                  (x.round ?? "Initial") === round,
+              );
+            if (iv?.mode === "Virtual") openZoomRoom(viewedApplicant, round);
+            else startInterviewFor(viewedApplicant, round);
+          }}
+          onScheduleFinalInterview={() => {
+            setViewingApplicant(null);
+            setSchedule((s) => ({ ...s, applicant: viewedApplicant.name, round: "Final" }));
+            setBookingFocus(true);
+            setTab("scheduling");
           }}
           onAcceptAndSchedule={() => {
             // Show the resume screening result first — the review dialog's
