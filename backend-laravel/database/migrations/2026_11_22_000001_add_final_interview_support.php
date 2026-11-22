@@ -45,6 +45,14 @@ return new class extends Migration
         // 5. Extend stage CHECK to include 'Final Interview'
         $this->dropStageCheck();
         DB::statement("ALTER TABLE `applicants` ADD CONSTRAINT `chk_applicants_stage` CHECK (`stage` IN ('Screened', 'Interview Scheduled', 'Assessed', 'Offer', 'Hired', 'Rejected', 'Accepted', 'Assessment Test', 'Practical Test', 'Final Evaluation', 'Final Interview'))");
+
+        // 6. Extend interviews status CHECK to include 'Cancelled'
+        $version = (string) DB::selectOne('SELECT VERSION() AS v')->v;
+        $syntax = str_contains($version, 'MariaDB') ? 'DROP CONSTRAINT' : 'DROP CHECK';
+        try {
+            DB::statement("ALTER TABLE `interviews` {$syntax} `chk_interviews_status`");
+        } catch (\Throwable) {}
+        DB::statement("ALTER TABLE `interviews` ADD CONSTRAINT `chk_interviews_status` CHECK (`status` IN ('Scheduled', 'Completed', 'No Show', 'Cancelled'))");
     }
 
     public function down(): void

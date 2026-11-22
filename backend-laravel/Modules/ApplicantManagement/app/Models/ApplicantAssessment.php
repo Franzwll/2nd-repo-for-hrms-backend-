@@ -31,6 +31,7 @@ class ApplicantAssessment extends Model
         'outcome',
         'result',
         'remarks',
+        'round',
     ];
 
     protected $casts = [
