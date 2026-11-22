@@ -240,6 +240,7 @@ export interface ApiApplicant {
     /** Whether this position takes a practical assessment — Core HCM position
      *  flag (owner); legacy job-post flag is the fallback. */
     requires_practical?: boolean;
+    requires_final_interview?: boolean;
   };
   screening_entities?: { entity_id: number; label: string; value: string }[];
   screening_scores?: { score_id: number; criterion: string; score: number }[];
@@ -411,6 +412,7 @@ export interface ApiInterview {
   zoom_password: string | null;
   interview_notes?: string | null;
   status: "Scheduled" | "Completed" | "No Show";
+  round?: "Initial" | "Final";
   applicant?: {
     applicant_id: number;
     applicant_code: string;
@@ -434,6 +436,7 @@ export interface ApiAssessment {
   total_score: number | null;
   outcome: "Recommended" | "Hold" | "Not Recommended";
   result: "Passed" | "Failed" | null;
+  round?: "Initial" | "Final";
   remarks: string | null;
   applicant?: {
     applicant_id: number;
@@ -1307,6 +1310,7 @@ export interface ApiJobPost {
    *  owner; legacy job-post columns are fallback). Read-only in Recruitment. */
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiRequisition {
@@ -1516,6 +1520,7 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 /** Core HCM lookups — departments & positions live in the database. */
@@ -2193,6 +2198,7 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiSalaryGrade {

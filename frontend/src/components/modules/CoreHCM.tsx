@@ -574,6 +574,7 @@ function toUiPosition(p: ApiPosition, sGrades: ApiSalaryGrade[]): Position {
       : p.salary_grade || "",
     requires_assessment: p.requires_assessment ?? false,
     requires_practical: p.requires_practical ?? false,
+    requires_final_interview: p.requires_final_interview ?? false,
   };
 }
 
@@ -4088,6 +4089,7 @@ function DepartmentAndPositionManager({
   const [posSGrade, setPosSGrade] = useState("SG-05");
   const [posRequiresAssessment, setPosRequiresAssessment] = useState(false);
   const [posRequiresPractical, setPosRequiresPractical] = useState(false);
+  const [posRequiresFinalInterview, setPosRequiresFinalInterview] = useState(false);
 
   const [pendingConfirmSave, setPendingConfirmSave] = useState<{ type: "dept" | "pos" } | null>(
     null,
@@ -4201,6 +4203,7 @@ function DepartmentAndPositionManager({
   const [origPosSGrade, setOrigPosSGrade] = useState("");
   const [origPosRequiresAssessment, setOrigPosRequiresAssessment] = useState(false);
   const [origPosRequiresPractical, setOrigPosRequiresPractical] = useState(false);
+  const [origPosRequiresFinalInterview, setOrigPosRequiresFinalInterview] = useState(false);
 
   const deptHasChanges =
     deptCode !== origDeptCode || deptName !== origDeptName || deptHead !== origDeptHead;
@@ -4211,7 +4214,8 @@ function DepartmentAndPositionManager({
     posTarget !== origPosTarget ||
     posSGrade !== origPosSGrade ||
     posRequiresAssessment !== origPosRequiresAssessment ||
-    posRequiresPractical !== origPosRequiresPractical;
+    posRequiresPractical !== origPosRequiresPractical ||
+    posRequiresFinalInterview !== origPosRequiresFinalInterview;
 
   const getDerivedStaffCount = (deptName: string) => {
     return posList
@@ -4308,6 +4312,7 @@ function DepartmentAndPositionManager({
           headcount: Number(posTarget) || 1,
           requires_assessment: posRequiresAssessment,
           requires_practical: posRequiresPractical,
+          requires_final_interview: posRequiresFinalInterview,
         });
         toast.success(`Position ${posTitle} added to ${posDept}.`);
       } else if (editingPos) {
@@ -4327,6 +4332,7 @@ function DepartmentAndPositionManager({
           headcount: Number(posTarget),
           requires_assessment: posRequiresAssessment,
           requires_practical: posRequiresPractical,
+          requires_final_interview: posRequiresFinalInterview,
         });
         toast.success(`Position ${posTitle} updated.`);
       }
@@ -4608,6 +4614,7 @@ function DepartmentAndPositionManager({
                         setPosSGrade("SG-05");
                         setPosRequiresAssessment(false);
                         setPosRequiresPractical(false);
+                        setPosRequiresFinalInterview(false);
                         setIsNewPos(true);
                         setEditingPos({
                           id: "",
@@ -4736,6 +4743,7 @@ function DepartmentAndPositionManager({
                                     setPosSGrade(p.salaryBand.split(" ")[0] || "SG-05");
                                     setPosRequiresAssessment(p.requires_assessment ?? false);
                                     setPosRequiresPractical(p.requires_practical ?? false);
+                                    setPosRequiresFinalInterview(p.requires_final_interview ?? false);
                                     setOrigPosTitle(p.title);
                                     setOrigPosDept(p.department);
                                     setOrigPosLevel(p.level);
@@ -4743,6 +4751,7 @@ function DepartmentAndPositionManager({
                                     setOrigPosSGrade(p.salaryBand.split(" ")[0] || "SG-05");
                                     setOrigPosRequiresAssessment(p.requires_assessment ?? false);
                                     setOrigPosRequiresPractical(p.requires_practical ?? false);
+                                    setOrigPosRequiresFinalInterview(p.requires_final_interview ?? false);
                                     setIsNewPos(false);
                                   }}
                                 >
@@ -5054,6 +5063,21 @@ function DepartmentAndPositionManager({
                 <Switch
                   checked={posRequiresPractical}
                   onCheckedChange={(v) => setPosRequiresPractical(v)}
+                />
+              </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" />
+                  <div>
+                    <p className="text-xs font-medium">Final Interview</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Second-round panel for high-level roles.
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={posRequiresFinalInterview}
+                  onCheckedChange={(v) => setPosRequiresFinalInterview(v)}
                 />
               </div>
             </div>

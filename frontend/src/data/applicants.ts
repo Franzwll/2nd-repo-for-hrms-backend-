@@ -119,6 +119,9 @@ export type Applicant = {
   /** Whether this position takes an assessment test — Core HCM position flag
    *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
   requiresAssessment?: boolean;
+  /** Whether this position takes a final interview — Core HCM position flag
+   *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
+  requiresFinalInterview?: boolean;
   /** Offer workflow — set when the final evaluation decision emails the
    *  applicant an offer (7-day response window) and HR records their reply. */
   offerStatus?: "Pending" | "Accepted" | "Declined" | null;
@@ -827,6 +830,16 @@ export const requiresPractical = (
     PRACTICAL_POSITIONS.includes(position) ||
     Boolean(_titleFallback && PRACTICAL_POSITIONS.includes(_titleFallback))
   );
+};
+
+export const requiresFinalInterview = (
+  _position?: string,
+  dbFlag?: boolean | null,
+) => {
+  if (typeof dbFlag === 'boolean') {
+    return dbFlag;
+  }
+  return false;
 };
 
 /** Top-candidate tiers per the ranking rules:
