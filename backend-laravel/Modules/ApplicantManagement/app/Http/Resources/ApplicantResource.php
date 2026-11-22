@@ -85,6 +85,12 @@ class ApplicantResource extends JsonResource
                     null,
                     $this->jobPost->position,
                 ),
+                /* Whether this position requires a Final Interview round — Core HCM owner. */
+                'requires_final_interview' => \Modules\ApplicantManagement\Services\FinalInterviewRequirement::required(
+                    $this->jobPost,
+                    null,
+                    $this->jobPost->position,
+                ),
             ]),
             'screening_entities'  => ScreeningEntityResource::collection($this->screeningEntities),
             'screening_scores'    => ScreeningScoreResource::collection($this->screeningScores),

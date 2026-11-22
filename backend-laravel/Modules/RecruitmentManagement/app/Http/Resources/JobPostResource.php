@@ -41,6 +41,12 @@ class JobPostResource extends JsonResource
                 $this->title,
                 $this->resource instanceof JobPost ? $this->resource->position : null,
             ),
+            /* Final interview requirement — Core HCM position flag owner. */
+            'requires_final_interview' => \Modules\ApplicantManagement\Services\FinalInterviewRequirement::required(
+                $this->resource instanceof JobPost ? $this->resource : null,
+                $this->title,
+                $this->resource instanceof JobPost ? $this->resource->position : null,
+            ),
             'experience_level'      => $this->experience_level,
             'education_level'       => $this->education_level,
             /* Accepted level chips ("any of these"). Posts saved before the

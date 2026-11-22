@@ -21,6 +21,7 @@ class Position extends Model
         'filled_count',
         'requires_assessment',
         'requires_practical',
+        'requires_final_interview',
     ];
 
     public function department(): BelongsTo
@@ -41,5 +42,6 @@ class Position extends Model
     protected $casts = [
         'requires_assessment' => 'boolean',
         'requires_practical' => 'boolean',
+        'requires_final_interview' => 'boolean',
     ];
 }
