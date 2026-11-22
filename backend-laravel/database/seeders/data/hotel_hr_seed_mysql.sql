@@ -470,7 +470,7 @@ INSERT INTO `checklist_requests` (`checklist_request_id`, `request_code`, `emplo
 -- ---------------------------------------------------------------------------
 
 -- ess_categories (ids 1-9)
-INSERT INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, `is_open`, `sort_order`) VALUES
+INSERT IGNORE INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, `is_open`, `sort_order`) VALUES
 (1, 'ESS-LEAVE',  'Leave',          'Vacation, sick, emergency and other leave filings.', 1, 1),
 (2, 'ESS-ATT',    'Attendance',     'Time in/out corrections, overtime and shift changes.', 1, 2),
 (3, 'ESS-PAY',    'Payroll',        'Payslips, payroll inquiries and salary certificates.', 1, 3),
@@ -701,5 +701,8 @@ INSERT INTO `system_settings` (`setting_key`, `setting_value`, `updated_by_user_
 -- IGNORE keeps the rows written by the consolidation migration on migrate:fresh.
 INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `updated_by_user_id`) VALUES
 ('interview.facilities', '[{"facility_id":1,"name":"Room 1","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":1,"icon":"room","description":"Primary on-site interview room with guest-facing setup.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":2,"name":"Room 2","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":1,"icon":"room","description":"Secondary on-site interview room for panel interviews.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":3,"name":"Room 3","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":2,"icon":"room","description":"Practical demonstration room for hands-on assessments.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":4,"name":"Online Interview","type":"Virtual","location":"meet.oxfordsuites.ph/interview-room","capacity":5,"icon":"online","description":"Virtual interview room hosted on the company meeting platform.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"}]', 1);
+
+-- Backfill round for interview_assessment rows inserted by pre-migration seed data
+UPDATE `applicant_evaluations` SET `round` = 'Initial' WHERE `eval_type` = 'interview_assessment' AND `round` IS NULL;
 
 SET FOREIGN_KEY_CHECKS=1;
