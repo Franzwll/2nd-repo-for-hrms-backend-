@@ -316,6 +316,11 @@ class Applicant extends Model
             return 'Final Evaluation';
         }
 
+        if ($this->assessments()->where('round', 'Final')->exists()
+            || $this->interviews()->where('round', 'Final')->exists()) {
+            return 'Final Interview';
+        }
+
         if ($this->practicalTests()->exists()) {
             return 'Practical Test';
         }
@@ -344,12 +349,13 @@ class Applicant extends Model
             'Assessed'            => 3,
             'Assessment Test'     => 4,
             'Practical Test'      => 5,
-            'Final Evaluation'    => 6,
-            'Offer'               => 7,
-            'Hired'               => 8,
+            'Final Interview'     => 6,
+            'Final Evaluation'    => 7,
+            'Offer'               => 8,
+            'Hired'               => 9,
         ];
 
-        $active = ['Screened', 'Accepted', 'Interview Scheduled', 'Assessed', 'Assessment Test', 'Practical Test', 'Final Evaluation'];
+        $active = ['Screened', 'Accepted', 'Interview Scheduled', 'Assessed', 'Assessment Test', 'Practical Test', 'Final Interview', 'Final Evaluation'];
 
         if ($this->stage === 'Rejected') {
             $failedStage = $this->rejectedAtStage();

@@ -23,6 +23,7 @@ use Modules\ApplicantManagement\Http\Requests\StoreApplicantRequest;
 use Modules\ApplicantManagement\Http\Requests\UpdateApplicantRequest;
 use Modules\ApplicantManagement\Http\Resources\ApplicantResource;
 use Modules\ApplicantManagement\Models\Applicant;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Models\ApplicantBlockHistory;
 use Modules\ApplicantManagement\Models\AssessmentInvite;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
@@ -1023,9 +1024,10 @@ class ApplicantManagementController extends Controller
         'Assessed'            => 3,
         'Assessment Test'     => 4,
         'Practical Test'      => 5,
-        'Final Evaluation'    => 6,
-        'Offer'               => 7,
-        'Hired'               => 8,
+        'Final Interview'     => 6,
+        'Final Evaluation'    => 7,
+        'Offer'               => 8,
+        'Hired'               => 9,
     ];
 
     /**
@@ -1042,6 +1044,11 @@ class ApplicantManagementController extends Controller
 
         if (FinalEvaluation::where('applicant_id', $model->applicant_id)->exists()) {
             return 'Final Evaluation';
+        }
+
+        if (ApplicantAssessment::where('applicant_id', $model->applicant_id)->where('round', 'Final')->exists()
+            || $model->interviews()->where('round', 'Final')->exists()) {
+            return 'Final Interview';
         }
 
         if ($model->practicalTests()->exists()) {
@@ -1242,14 +1249,24 @@ class ApplicantManagementController extends Controller
 
         // Deleting the record of the target stage itself clears the result that
         // sent the applicant back, so that stage can be retaken.
-        // Stages <= 6 (returning to Final Evaluation or earlier): clean up Final Evaluation.
-        if ($targetIndex <= 6) {
+        // Stages <= 7 (returning to Final Evaluation or earlier): clean up Final Evaluation.
+        if ($targetIndex <= 7) {
             FinalEvaluation::where('applicant_id', $model->applicant_id)->delete();
+        }
+
+        // Stages <= 6 (returning to Final Interview or earlier): clean up Final Interview assessment.
+        if ($targetIndex <= 6) {
+            ApplicantAssessment::where('applicant_id', $model->applicant_id)->where('round', 'Final')->delete();
+            if ($targetIndex === 6) {
+                // When returning to Final Interview, reset completed Final interview back to Scheduled
+                $model->interviews()->where('round', 'Final')->where('status', 'Completed')->update(['status' => 'Scheduled']);
+            }
         }
 
         // Stages <= 5 (returning to Practical Test or earlier): clean up Practical Test.
         if ($targetIndex <= 5) {
             $model->practicalTests()->delete();
+            $model->interviews()->where('round', 'Final')->delete();
         }
 
         // Stages <= 4 (returning to Assessment Test or earlier): clean up Assessment Test & Invites.
@@ -1320,7 +1337,7 @@ class ApplicantManagementController extends Controller
         }
 
         $validated = $request->validate([
-            'target_stage' => ['required', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation,Offer'],
+            'target_stage' => ['required', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation,Offer'],
             'reason'       => ['required', 'string', 'max:1000'],
         ]);
 
