@@ -1,6 +1,6 @@
 # Final Interview Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Add a per-position Final Interview round that reuses interview scheduling, appears in the applicant profile and pipeline tracker, and replaces the Initial interview score in the Final Evaluation when required.
 
@@ -42,7 +42,7 @@
 **Interfaces:**
 - Produces: columns `interviews.round`, `applicant_evaluations.round`, `positions.requires_final_interview`, `job_posts.requires_final_interview`; stage CHECK accepts `Final Interview`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -79,12 +79,12 @@ class FinalInterviewSchemaTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewSchemaTest`
 Expected: FAIL — columns missing.
 
-- [ ] **Step 3: Write the migration**
+- [x] **Step 3: Write the migration**
 
 Copy the drop/recreate pattern from
 `Modules/ApplicantManagement/database/migrations/2026_09_05_000008_extend_applicants_stage_check.php`,
@@ -98,12 +98,12 @@ including the MariaDB/MySQL `DROP CHECK` vs `DROP CONSTRAINT` branch. In `up()`:
 
 `down()` drops the columns, drops both new CHECKs, and restores the previous stage CHECK.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewSchemaTest`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend-laravel/database/migrations/2026_11_22_000001_add_final_interview_support.php backend-laravel/tests/Feature/FinalInterviewSchemaTest.php
@@ -130,7 +130,7 @@ git commit -m "feat(recruitment): add final interview schema"
 - Produces: `FinalInterviewRequirement::required(?JobPost $jobPost, ?string $position = null, ?CorePosition $corePosition = null): bool`
 - Produces: `positions.requires_final_interview` in `PositionResource`, `job_posts.requires_final_interview` in `JobPostResource`, `requires_final_interview` in `ApplicantResource`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -186,12 +186,12 @@ class FinalInterviewRequirementTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewRequirementTest`
 Expected: FAIL — class not found.
 
-- [ ] **Step 3: Implement the service and wiring**
+- [x] **Step 3: Implement the service and wiring**
 
 `FinalInterviewRequirement::required()` resolves in this order: Core HCM position flag, then legacy `job_posts.requires_final_interview`, then `false`. No global switch, no title list.
 
@@ -199,12 +199,12 @@ Add `requires_final_interview` to the Position and JobPost `$fillable` and `$cas
 
 `PositionController::update()` already copies flags to job posts — add the new flag to that copy.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewRequirementTest`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend-laravel/Modules/ApplicantManagement/app/Services/FinalInterviewRequirement.php backend-laravel/app/Models/Position.php backend-laravel/Modules/CoreHCM backend-laravel/Modules/RecruitmentManagement backend-laravel/Modules/ApplicantManagement/app/Http/Resources/ApplicantResource.php backend-laravel/tests/Feature/FinalInterviewRequirementTest.php
@@ -226,7 +226,7 @@ git commit -m "feat(recruitment): add final interview position requirement"
 - Consumes: `FinalInterviewRequirement` from Task 2 (not required for the booking gate).
 - Produces: `Interview::scopeRound($query, string $round)`; `round` accepted by `POST /api/v1/interviews` and `PUT /api/v1/interviews/{id}`; Final booking sets stage `Final Interview`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -330,12 +330,12 @@ class FinalInterviewBookingTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewBookingTest`
 Expected: FAIL — `round` ignored, stage not set.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `Interview`: `round` in `$fillable`, `scopeRound`.
 - `StoreInterviewRequest`: `'round' => ['sometimes', 'string', 'in:Initial,Final']`.
@@ -344,12 +344,12 @@ Expected: FAIL — `round` ignored, stage not set.
 - `destroy()`: return to `Screened` only for `Initial`; `Final` keeps the stage.
 - `InterviewResource`: expose `round`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewBookingTest`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend-laravel/Modules/ApplicantManagement/app/Models/Interview.php backend-laravel/Modules/ApplicantManagement/app/Http/Requests/StoreInterviewRequest.php backend-laravel/Modules/ApplicantManagement/app/Http/Controllers/InterviewController.php backend-laravel/Modules/ApplicantManagement/app/Http/Resources/InterviewResource.php backend-laravel/tests/Feature/FinalInterviewBookingTest.php
@@ -371,7 +371,7 @@ git commit -m "feat(recruitment): book final interview round"
 - Consumes: `applicant_evaluations.round` from Task 1.
 - Produces: `ApplicantAssessment` defaults `round = 'Initial'` on create; `round` accepted by `POST /api/v1/applicants/{id}/assessments` and exposed in `AssessmentResource`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -463,24 +463,24 @@ class FinalInterviewAssessmentTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewAssessmentTest`
 Expected: FAIL — `round` not accepted.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `ApplicantAssessment`: add `round` to `$fillable`; in the `creating` hook set `round = $model->round ?: 'Initial'`.
 - `StoreAssessmentRequest`: `'round' => ['sometimes', 'string', 'in:Initial,Final']`.
 - `ApplicantAssessmentController::store()`: when `round === 'Final'`, require an existing `round = 'Initial'` assessment for the applicant, else 422 `'Complete the initial interview assessment before the final interview.'`. Keep the `Failed` rejection for both rounds. Only advance to `Assessed` for `Initial` and only from `Screened`/`Interview Scheduled`. Keep `fit_score` syncing from the Initial round only.
 - `AssessmentResource`: expose `round`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewAssessmentTest`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend-laravel/Modules/ApplicantManagement/app/Models/ApplicantAssessment.php backend-laravel/Modules/ApplicantManagement/app/Http/Requests/StoreAssessmentRequest.php backend-laravel/Modules/ApplicantManagement/app/Http/Controllers/ApplicantAssessmentController.php backend-laravel/Modules/ApplicantManagement/app/Http/Resources/AssessmentResource.php backend-laravel/tests/Feature/FinalInterviewAssessmentTest.php
@@ -499,7 +499,7 @@ git commit -m "feat(recruitment): record final interview assessment round"
 - Consumes: `FinalInterviewRequirement::required()` (Task 2), `applicant_evaluations.round` (Task 4).
 - Produces: `score_breakdown_json.interview_round` = `Initial` or `Final`; preview payload `requirements.final_interview_passed` and `scores.interview_round`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -600,12 +600,12 @@ class FinalEvaluationRoundTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalEvaluationRoundTest`
 Expected: FAIL — gate missing, score still Initial.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `store()` and `buildPreview()`:
 
@@ -616,12 +616,12 @@ In `store()` and `buildPreview()`:
 - Add `'interview_round' => $requiresFinalInterview ? 'Final' : 'Initial'` to `score_breakdown_json`.
 - Mirror all of it in `buildPreview()`, including `requirements.final_interview_required` and `requirements.final_interview_passed`.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalEvaluationRoundTest`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add backend-laravel/Modules/ApplicantManagement/app/Http/Controllers/FinalEvaluationController.php backend-laravel/tests/Feature/FinalEvaluationRoundTest.php
@@ -642,7 +642,7 @@ git commit -m "feat(recruitment): score final evaluation from final interview ro
 **Interfaces:**
 - Produces: `Final Interview` at index 6 in every backend stage map; `performReturnCleanup()` thresholds shifted.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```php
 namespace Tests\Feature;
@@ -717,12 +717,12 @@ class FinalInterviewReturnTest extends TestCase
 }
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewReturnTest`
 Expected: FAIL — `Final Interview` not an allowed stage.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `Applicant` stage order map and active list: insert `Final Interview` at 6, shift Final Evaluation/Offer/Hired to 7/8/9.
 - `ApplicantManagementController::RETURN_STAGE_ORDER`: same shift.
@@ -731,17 +731,17 @@ Expected: FAIL — `Final Interview` not an allowed stage.
 - `rejectedAtStage()`: before the generic interview check, return `Final Interview` when a `round = 'Final'` assessment exists.
 - Both applicant request validators: add `Final Interview` to the stage `in:` list.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `cd backend-laravel && php artisan test --filter=FinalInterviewReturnTest`
 Expected: PASS.
 
-- [ ] **Step 5: Run the existing pipeline suite**
+- [x] **Step 5: Run the existing pipeline suite**
 
 Run: `cd backend-laravel && php artisan test --filter=ReturnToPipelineTest`
 Expected: PASS — no regression from the index shift.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add backend-laravel/Modules/ApplicantManagement/app/Models/Applicant.php backend-laravel/Modules/ApplicantManagement/app/Http/Controllers/ApplicantManagementController.php backend-laravel/Modules/ApplicantManagement/app/Http/Requests/StoreApplicantRequest.php backend-laravel/Modules/ApplicantManagement/app/Http/Requests/UpdateApplicantRequest.php backend-laravel/tests/Feature/FinalInterviewReturnTest.php
@@ -762,11 +762,11 @@ git commit -m "feat(recruitment): add final interview to stage order and return 
 - Consumes: API fields from Tasks 1, 2, 3, 4.
 - Produces: `requires_final_interview` in frontend types; `requiresFinalInterview` boolean on the UI position; third toggle in Edit Position.
 
-- [ ] **Step 1: Add the types**
+- [x] **Step 1: Add the types**
 
 Add `requires_final_interview?: boolean` beside the two existing flags in every position/job-post/applicant type in `api.ts` and `data/applicants.ts`. Add `round?: "Initial" | "Final"` to the interview and assessment API types. Add `requiresFinalInterview?: boolean` to the UI `Applicant` and position types.
 
-- [ ] **Step 2: Wire Edit Position**
+- [x] **Step 2: Wire Edit Position**
 
 Mirror the Assessment toggle exactly:
 
@@ -778,16 +778,16 @@ Mirror the Assessment toggle exactly:
 - `toUiPosition` maps `requiresFinalInterview`
 - add a third switch row in the block at `CoreHCM.tsx:5026-5059`, label `Final Interview`, description `Second-round panel for high-level roles.`
 
-- [ ] **Step 3: Show read-only badges**
+- [x] **Step 3: Show read-only badges**
 
 In `RecruitmentManagement.tsx:8393-8424`, add a `Final Interview required / not required` badge beside the other two.
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: no errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/lib/api.ts frontend/src/data/applicants.ts frontend/src/components/modules/CoreHCM.tsx frontend/src/components/modules/RecruitmentManagement.tsx
@@ -805,11 +805,11 @@ git commit -m "feat(recruitment): add final interview toggle to edit position"
 - Consumes: `round` on interviews and assessments (Tasks 3, 4); `requiresFinalInterview` flag (Task 7).
 - Produces: `finalInterview` ViewPanel, `Final Interview` milestone, Final round scheduling and assessment.
 
-- [ ] **Step 1: Extend the data mapping**
+- [x] **Step 1: Extend the data mapping**
 
 Map `round` into the UI `Interview` and `Assessment` rows. Compute four values in the view screen: `initialInterview`, `finalInterview`, `initialAssessment`, `finalAssessment`, each filtered by round. Keep existing `interview`/`assessment` names bound to the Initial round so current logic does not change.
 
-- [ ] **Step 2: Extend the rail and milestones**
+- [x] **Step 2: Extend the rail and milestones**
 
 - `ViewPanel` union: add `"finalInterview"`.
 - `VIEW_MILESTONES`: insert `{ key: "finalInterview", label: "Final Interview" }` before `final` only when required. Convert to a function `viewMilestones(requiresFinalInterview)` and update both call sites.
@@ -817,14 +817,14 @@ Map `round` into the UI `Interview` and `Assessment` rows. Compute four values i
 - `APPLICANT_PROFILE_STEPS`: add `{ label: "Final Interview", icon: Users }`; `ProfileStageRail` takes `showFinalInterview` and builds its steps array locally.
 - `applicantProfileStageIndex(a, showFinalInterview)`: `Final Interview` → index 3, Final Evaluation/Offer/Hired → 4 when shown, else current values.
 
-- [ ] **Step 3: Readiness and gating**
+- [x] **Step 3: Readiness and gating**
 
 - `readyForFinal`: add `a.stage === "Final Interview"` to the accepted stages unconditionally, so an applicant is never stranded when the flag is turned off. When `requiresFinalInterview`, also require `finalAssessment?.result === "Passed"`.
 - `stepStates`: insert the Final Interview node when required, driven by `finalAssessment`.
 - Auto-advance: `flowKey` includes `finalAssessment?.result`; skipped-stage resolution maps `finalInterview` → `final` when not required.
 - `openMilestone`: redirect a non-required `finalInterview` to `final`.
 
-- [ ] **Step 4: Panel and forms**
+- [x] **Step 4: Panel and forms**
 
 - `case "interview": case "finalInterview":` share one JSX branch. Derive `const isFinalRound = panel === "finalInterview"` and use `finalInterview` / `finalAssessment` for display when true, `initial*` otherwise.
 - Scheduling create call: send `round: isFinalRound ? "Final" : "Initial"`.
@@ -832,12 +832,12 @@ Map `round` into the UI `Interview` and `Assessment` rows. Compute four values i
 - Titles and empty states read `Final Interview` when `isFinalRound`.
 - Hide the schedule action for the Final panel when `!requiresFinalInterview`.
 
-- [ ] **Step 5: Verify**
+- [x] **Step 5: Verify**
 
 Run: `cd frontend && npx tsc --noEmit`
 Expected: no errors.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add frontend/src/components/modules/ApplicantManagement.tsx
@@ -855,29 +855,29 @@ git commit -m "feat(recruitment): add final interview to applicant profile"
 - Consumes: `finalInterview` milestone and `requiresFinalInterview` from Task 8.
 - Produces: tracker step and counts, row action, drawer readiness, final tab inclusion.
 
-- [ ] **Step 1: Stage order**
+- [x] **Step 1: Stage order**
 
 Add `Final Interview: 6` and shift Final Evaluation/Offer/Hired to 7/8/9 in `APPLICANT_STAGE_ORDER` and `RETURN_TARGET_STAGES`.
 
-- [ ] **Step 2: Tracker**
+- [x] **Step 2: Tracker**
 
 - `PipelineStageKey`: add `"finalInterview"`.
 - `PIPELINE_STAGE_STEPS`: insert `{ key: "finalInterview", tab: "final", label: "Final Interview", hint: "Panel round", icon: Users }` before `final`.
 - `pipelineStageCounts`: add `finalInterview: rows.filter((a) => a.stage === "Final Interview").length`; remove `Final Interview` from any other bucket.
 - Final tab list: include `a.stage === "Final Interview"` and show a `Final interview` badge on those rows.
 
-- [ ] **Step 3: Row actions and drawer**
+- [x] **Step 3: Row actions and drawer**
 
 - Row actions: show `Schedule final interview` when `a.requiresFinalInterview && a.stage` is `Assessed`/`Assessment Test`/`Practical Test`/`Final Interview` and no Final assessment; show `View final result` when `finalAssessment` exists.
 - Right-drawer profile (`15975-16008`): same requirement and readiness computation as the main view screen.
 - Final Evaluation queue (`12672-12704`): `ready` requires a passed Final-round assessment when required.
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 Run: `cd frontend && npx tsc --noEmit && npm run lint`
 Expected: no errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add frontend/src/components/modules/ApplicantManagement.tsx
@@ -888,6 +888,6 @@ git commit -m "feat(recruitment): surface final interview in tracker and actions
 
 ## Final verification
 
-- [ ] Run the full backend suite: `cd backend-laravel && php artisan test`
-- [ ] Run frontend checks: `cd frontend && npx tsc --noEmit && npm run lint`
-- [ ] Manual smoke: create a position with the toggle on, run an applicant through Initial → tests → Final interview → Final evaluation, confirm the overall score uses the Final score and the tracker shows the stage.
+- [x] Run the full backend suite: `cd backend-laravel && php artisan test`
+- [x] Run frontend checks: `cd frontend && npx tsc --noEmit && npm run lint`
+- [x] Manual smoke: create a position with the toggle on, run an applicant through Initial → tests → Final interview → Final evaluation, confirm the overall score uses the Final score and the tracker shows the stage.
