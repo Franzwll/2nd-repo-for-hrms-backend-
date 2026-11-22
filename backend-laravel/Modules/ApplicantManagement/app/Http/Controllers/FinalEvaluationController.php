@@ -15,8 +15,10 @@ use Modules\ApplicantManagement\Http\Resources\FinalEvaluationResource;
 use Modules\ApplicantManagement\Models\Applicant;
 use Modules\ApplicantManagement\Models\ApplicantDocument;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Services\AssessmentRequirement;
 use Modules\ApplicantManagement\Services\FinalEvaluationScoreService;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
 use Modules\ApplicantManagement\Services\PracticalRequirement;
 use Modules\NewHireOnboarding\Services\NewHireIntakeService;
@@ -79,15 +81,36 @@ class FinalEvaluationController extends Controller
         // are fallbacks for old rows.
         $requiresAssessment = AssessmentRequirement::required($model->jobPost, null, $model->jobPost?->position);
         $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
+        $requiresFinalInterview = FinalInterviewRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
 
         // Workflow gates (mirror the frontend pipeline order):
-        // 1) Interview assessment — Passed
-        $assessment = $model->assessment()->first();
+        // 1) Interview assessment (Initial round) — Passed
+        $assessment = ApplicantAssessment::where('applicant_id', $applicant)
+            ->whereIn('round', ['Initial', null])
+            ->latest('evaluation_id')
+            ->first();
         if (! $assessment || $assessment->result !== 'Passed') {
             return response()->json([
                 'message' => 'Complete the interview assessment (Passed) before the final evaluation.',
             ], 422);
         }
+
+        // 1b) Final interview assessment — required when position toggle is on
+        $finalAssessment = null;
+        if ($requiresFinalInterview) {
+            $finalAssessment = ApplicantAssessment::where('applicant_id', $applicant)
+                ->where('round', 'Final')
+                ->latest('evaluation_id')
+                ->first();
+            if (! $finalAssessment || $finalAssessment->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'Complete the final interview assessment (Passed) before the final evaluation.',
+                ], 422);
+            }
+        }
+
+        // The scored assessment drives interview_score: Final when required, else Initial
+        $scoredAssessment = $requiresFinalInterview ? $finalAssessment : $assessment;
 
         // 2) Assessment test — Passed, but only when the Core HCM position
         // requires it. Non-required positions skip straight to practical/final.
@@ -126,7 +149,7 @@ class FinalEvaluationController extends Controller
         // normalize, rather than blocking the Overall Score. A resume that
         // exists but failed to screen still leaves this true → incomplete.
         $screeningApplicable = $model->latestScreening !== null;
-        $interviewScore = $assessment->total_score !== null ? (float) $assessment->total_score : null;
+        $interviewScore = $scoredAssessment->total_score !== null ? (float) $scoredAssessment->total_score : null;
         // Assessment score only counts when the Core HCM position requires it —
         // non-required positions skip the stage (weight normalized, never zero).
         $assessmentScore = ($requiresAssessment && $test && $test->total_score !== null)
@@ -204,7 +227,7 @@ class FinalEvaluationController extends Controller
             'screening_score' => $screeningScore,
             'screening_status' => $model->latestScreening?->screening_result,
             'interview_score' => $interviewScore,
-            'interview_result' => $assessment->result,
+            'interview_result' => $scoredAssessment->result,
             'assessment_required' => $requiresAssessment,
             'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
             'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
@@ -213,11 +236,12 @@ class FinalEvaluationController extends Controller
             'practical_test_result' => $requiresPractical ? ($practical?->result) : null,
             'overall_score' => $calc['overall_score'],
             'score_breakdown_json' => [
-                'weights' => $calc['weights'],
-                'applicable_weight' => $calc['applicable_weight'],
-                'overall_score' => $calc['overall_score'],
+                'weights'               => $calc['weights'],
+                'applicable_weight'     => $calc['applicable_weight'],
+                'overall_score'         => $calc['overall_score'],
                 'overall_score_rounded' => $calc['overall_score_rounded'],
-                'breakdown' => $calc['breakdown'],
+                'breakdown'             => $calc['breakdown'],
+                'interview_round'       => $requiresFinalInterview ? 'Final' : 'Initial',
             ],
             'recommendation' => $recommendation,
             'recommended_job_post_id' => $recommendedJobPostId,
@@ -571,8 +595,17 @@ class FinalEvaluationController extends Controller
         // Core HCM position flags (owner) — same rule as store().
         $requiresAssessment = AssessmentRequirement::required($model->jobPost, null, $model->jobPost?->position);
         $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
+        $requiresFinalInterview = FinalInterviewRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
 
-        $assessment = $model->assessment()->first();
+        $assessment = ApplicantAssessment::where('applicant_id', $model->applicant_id)
+            ->whereIn('round', ['Initial', null])
+            ->latest('evaluation_id')
+            ->first();
+        $finalAssessment = ApplicantAssessment::where('applicant_id', $model->applicant_id)
+            ->where('round', 'Final')
+            ->latest('evaluation_id')
+            ->first();
+        $scoredAssessment = $requiresFinalInterview ? $finalAssessment : $assessment;
         $test = $model->latestAssessmentTest()->first();
         $practical = $model->latestPracticalTest()->first();
 
@@ -581,7 +614,7 @@ class FinalEvaluationController extends Controller
         // Same rule as store(): no screening record → Screening is not part of
         // the calculation (walk-in / phone applicants are never screened).
         $screeningApplicable = $model->latestScreening !== null;
-        $interviewScore = $assessment?->total_score !== null ? (float) $assessment->total_score : null;
+        $interviewScore = $scoredAssessment?->total_score !== null ? (float) $scoredAssessment->total_score : null;
         $assessmentScore = ($requiresAssessment && $test?->total_score !== null) ? (float) $test->total_score : null;
         $practicalScore = ($requiresPractical && $practical && $practical->total_score !== null)
             ? (float) $practical->total_score : null;
@@ -601,6 +634,7 @@ class FinalEvaluationController extends Controller
             ->count();
 
         $interviewPassed = $assessment && $assessment->result === 'Passed';
+        $finalInterviewPassed = $finalAssessment && $finalAssessment->result === 'Passed';
         $assessmentPassed = $requiresAssessment ? ($test && $test->result === 'Passed') : true;
         $practicalPassed = $requiresPractical ? ($practical && $practical->result === 'Passed') : null;
 
@@ -613,8 +647,8 @@ class FinalEvaluationController extends Controller
             'scores' => [
                 'screening_score' => $screeningScore,
                 'screening_status' => $model->latestScreening?->screening_result,
-                'interview_score' => $interviewScore,
-                'interview_result' => $assessment?->result,
+                'interview_score'       => $interviewScore,
+                'interview_result'      => $scoredAssessment?->result,
                 'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
                 'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
                 'practical_test_score' => $requiresPractical ? $practicalScore : null,
@@ -626,10 +660,16 @@ class FinalEvaluationController extends Controller
             'weights' => $calc['weights'],
             'calculation_complete' => $calc['complete'],
             'requirements' => [
-                'interview_passed' => (bool) $interviewPassed,
-                'assessment_passed' => (bool) $assessmentPassed,
-                'practical' => ! $requiresPractical ? 'not_required' : ((bool) $practicalPassed ? 'passed' : 'missing_or_failed'),
-                'all_passed' => (bool) ($interviewPassed && $assessmentPassed && (! $requiresPractical || $practicalPassed)),
+                'interview_passed'          => (bool) $interviewPassed,
+                'final_interview_required'  => $requiresFinalInterview,
+                'final_interview_passed'    => $requiresFinalInterview ? (bool) $finalInterviewPassed : null,
+                'interview_round'           => $requiresFinalInterview ? 'Final' : 'Initial',
+                'assessment_passed'         => (bool) $assessmentPassed,
+                'practical'                 => ! $requiresPractical ? 'not_required' : ((bool) $practicalPassed ? 'passed' : 'missing_or_failed'),
+                'all_passed'                => (bool) ($interviewPassed
+                    && (! $requiresFinalInterview || $finalInterviewPassed)
+                    && $assessmentPassed
+                    && (! $requiresPractical || $practicalPassed)),
             ],
             'blocking_verification_issues' => (int) $blockingDiscrepancies,
         ];
