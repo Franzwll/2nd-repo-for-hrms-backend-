@@ -30,6 +30,7 @@ class AssessmentResource extends JsonResource
             'total_score'      => $this->total_score !== null ? (float) $this->total_score : null,
             'outcome'          => $this->outcome,
             'result'           => $this->result,
+            'round'            => $this->round ?? 'Initial',
             'remarks'          => $this->remarks,
             'created_at'       => $this->created_at?->toISOString(),
             'updated_at'       => $this->updated_at?->toISOString(),

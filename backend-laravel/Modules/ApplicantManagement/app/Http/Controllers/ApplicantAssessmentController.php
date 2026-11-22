@@ -53,8 +53,23 @@ class ApplicantAssessmentController extends Controller
     {
         $model = Applicant::findOrFail($applicant);
 
-        $data = $request->validated();
+        $data            = $request->validated();
         $data['applicant_id'] = $applicant;
+        $round           = $data['round'] ?? 'Initial';
+
+        // Final round requires a passed Initial assessment
+        if ($round === 'Final') {
+            $initialPassed = ApplicantAssessment::where('applicant_id', $applicant)
+                ->whereIn('round', ['Initial', null])
+                ->where('result', 'Passed')
+                ->exists();
+            if (! $initialPassed) {
+                return response()->json(
+                    ['message' => 'A passed Initial assessment is required before recording a Final assessment.'],
+                    422
+                );
+            }
+        }
 
         $assessment = ApplicantAssessment::create($data);
 
@@ -66,12 +81,13 @@ class ApplicantAssessmentController extends Controller
                 'rejected_at'        => now(),
                 'cooldown_lifted_at' => null,
             ]);
-        } elseif (in_array($model->stage, ['Screened', 'Interview Scheduled'])) {
+        } elseif ($round === 'Initial' && in_array($model->stage, ['Screened', 'Interview Scheduled'])) {
+            // Only Initial round advances stage to Assessed; Final round keeps Final Interview
             $model->update(['stage' => 'Assessed']);
         }
 
-        // Update fit_score from total_score if present
-        if (isset($data['total_score'])) {
+        // Update fit_score from Initial round only
+        if (isset($data['total_score']) && $round === 'Initial') {
             $model->update(['fit_score' => $data['total_score']]);
         }
 
