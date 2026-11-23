@@ -1383,7 +1383,7 @@ function RecruitmentPipelineTracker({
         <div className="relative mt-4 px-0 sm:px-2">
           <div
             aria-hidden
-            className="absolute left-[10%] right-[10%] top-[21px] hidden h-[2px] grid-cols-4 sm:grid"
+            className="absolute left-[8.3333%] right-[8.3333%] top-[21px] hidden h-[2px] grid-cols-5 sm:grid"
           >
             {PIPELINE_STAGE_STEPS.slice(0, -1).map((step, index) => (
               <span
@@ -1392,7 +1392,7 @@ function RecruitmentPipelineTracker({
               />
             ))}
           </div>
-          <ol className="relative grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-0">
+          <ol className="relative grid grid-cols-1 gap-2 sm:grid-cols-6 sm:gap-0">
             {PIPELINE_STAGE_STEPS.map((step, index) => {
               const Icon = step.icon;
               const isActive = step.key === active;
