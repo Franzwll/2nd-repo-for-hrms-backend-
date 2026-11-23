@@ -469,7 +469,8 @@ INSERT INTO `checklist_requests` (`checklist_request_id`, `request_code`, `emplo
 -- Domain 4: Employee Self-Service
 -- ---------------------------------------------------------------------------
 
--- ess_categories (ids 1-9)
+-- ess_categories (ids 1-11; 10-11 mirror the ESS-CAREER/ESS-SCHED rows that
+-- migration 2026_11_04_000001 adds to an existing database)
 INSERT IGNORE INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, `is_open`, `sort_order`) VALUES
 (1, 'ESS-LEAVE',  'Leave',          'Vacation, sick, emergency and other leave filings.', 1, 1),
 (2, 'ESS-ATT',    'Attendance',     'Time in/out corrections, overtime and shift changes.', 1, 2),
@@ -479,7 +480,9 @@ INSERT IGNORE INTO `ess_categories` (`ess_category_id`, `code`, `name`, `descrip
 (6, 'ESS-REIMB',  'Reimbursement',  'Transportation, travel and other expense claims.', 1, 6),
 (7, 'ESS-HRDOC',  'HR Document',    'Certificates, service records and employment verification.', 1, 7),
 (8, 'ESS-PINFO',  'Personal Info',  'Address, contact, civil status and government ID updates.', 1, 8),
-(9, 'ESS-ACCT',   'Account',        'Password resets and ESS account access issues.', 1, 9);
+(9, 'ESS-ACCT',   'Account',        'Password resets and ESS account access issues.', 1, 9),
+(10, 'ESS-CAREER', 'Career & Position', 'Promotions, lateral transfers, reclassification, and salary grade reviews.', 1, 10),
+(11, 'ESS-SCHED',  'Shift Schedule',    'Shift swap requests, roster adjustments, and schedule preferences.', 1, 11);
 
 -- ess_requests
 INSERT INTO `ess_requests` (`ess_request_id`, `request_code`, `employee_id`, `category_id`, `request_type`, `filed_at`, `date_from`, `date_to`, `status`, `assigned_to_user_id`, `details`, `review_note`, `returned_count`, `attachment_path`) VALUES

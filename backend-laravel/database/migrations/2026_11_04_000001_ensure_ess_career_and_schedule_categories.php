@@ -14,6 +14,14 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // On a fresh schema the seed dump owns ess_categories (explicit ids
+        // 1-11). Backfill only when the base set already exists: otherwise
+        // these rows take auto ids 1 and 2 and the dump's explicit ids 1-11
+        // collide with them on migrate:fresh --seed.
+        if (! EssCategory::where('code', 'ESS-LEAVE')->exists()) {
+            return;
+        }
+
         $categories = [
             [
                 'code' => 'ESS-CAREER',
