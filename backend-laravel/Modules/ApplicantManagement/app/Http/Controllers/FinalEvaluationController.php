@@ -20,6 +20,7 @@ use Modules\ApplicantManagement\Services\AssessmentRequirement;
 use Modules\ApplicantManagement\Services\FinalEvaluationScoreService;
 use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
+use Modules\ApplicantManagement\Services\OfferWageBand;
 use Modules\ApplicantManagement\Services\PracticalRequirement;
 use Modules\NewHireOnboarding\Services\NewHireIntakeService;
 use Modules\RecruitmentManagement\Models\JobPost;
@@ -320,6 +321,7 @@ class FinalEvaluationController extends Controller
         $model = Applicant::with(['jobPost'])->findOrFail($applicant);
 
         $data = $request->validate([
+            'salary'  => ['required', 'numeric', 'gt:0'],
             'details' => ['nullable', 'string'],
         ]);
 
@@ -364,7 +366,13 @@ class FinalEvaluationController extends Controller
             return response()->json(['message' => 'Applicant does not have an email address.'], 422);
         }
 
+        $violation = OfferWageBand::violation($model, (float) $data['salary'], $request->user());
+        if ($violation !== null) {
+            return response()->json(['message' => $violation], 422);
+        }
+
         $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
+        $monthlyWage = number_format((float) $data['salary'], 2);
 
         try {
             Mail::to($model->email)->send(new OfferNewJobMail(
@@ -375,6 +383,7 @@ class FinalEvaluationController extends Controller
                 responseDeadline: $expiresAt->timezone('Asia/Manila')
                     ->format('F j, Y (g:i A)'),
                 responseWindowDays: OfferService::RESPONSE_WINDOW_DAYS,
+                monthlyWage: $monthlyWage,
             ));
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Failed to send offer email to {$model->email}: " . $e->getMessage());
@@ -389,6 +398,7 @@ class FinalEvaluationController extends Controller
             'offer_status'     => 'Pending',
             'offer_sent_at'    => now(),
             'offer_expires_at' => $expiresAt,
+            'offer_salary'     => $data['salary'],
         ]);
 
         AuditLogger::log(
