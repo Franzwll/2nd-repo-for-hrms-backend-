@@ -61,3 +61,4 @@ TRASH/
 # on push/fetch) вЂ” never commit these; they are untracked test fixtures.
 /other files/
 .superpowers/
+.worktrees/
