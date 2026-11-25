@@ -5350,7 +5350,6 @@ function DepartmentAndPositionManager({
             <AssessmentQuestionBank
               positionId={posIdByCode.get(assessmentBankPosition.id) || 0}
               positionTitle={assessmentBankPosition.title}
-              jobPosts={[]}
             />
           </DialogContent>
         </Dialog>

@@ -1583,49 +1583,43 @@ export const coreHcmApi = {
 };
 
 /** Position-Based Assessment Bank API types */
-export type QuestionType = 'multiple_choice' | 'true_false' | 'identification';
-export type QuestionCategory = 'technical' | 'behavioral' | 'situational' | 'general';
-export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+export interface AssessmentQuestionInput {
+  title: string;
+  category?: string;
+  scenario?: string | null;
+  options: string[];
+  correct_index: number;
+  points?: number;
+  is_active?: boolean;
+}
 
 export interface ApiAssessmentQuestion {
-  id: number;
-  position_id: number;
-  question_text: string;
-  question_type: QuestionType;
-  options: string[] | null;
-  correct_answer: string;
-  category: QuestionCategory;
-  difficulty: QuestionDifficulty;
+  question_id: number;
+  title: string;
+  category: string;
+  scenario: string | null;
+  options: string[];
+  correct_index: number;
+  points: number | string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
-  position?: {
-    position_id: number;
-    position_code: string;
-    title: string;
-  };
 }
 
 /** Assessment Questions API — position-specific question banks */
 export const assessmentQuestionsApi = {
   /** Get all questions for a position */
-  list: (positionId: number, params?: Record<string, any>) => {
-    const qs = toQueryString(params);
-    return request<{ data: ApiAssessmentQuestion[]; meta?: any }>(
-      `/positions/${positionId}/assessment-questions${qs ? `?${qs}` : ""}`
-    );
-  },
+  list: (positionId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+      active_count: number;
+      total_count: number;
+    }>(`/positions/${positionId}/assessment-questions`),
   /** Create a new question */
-  create: (positionId: number, data: {
-    question_text: string;
-    question_type: QuestionType;
-    options?: string[];
-    correct_answer: string;
-    category: QuestionCategory;
-    difficulty: QuestionDifficulty;
-    is_active?: boolean;
-  }) =>
-    request<{ message: string; data: ApiAssessmentQuestion }>(
+  create: (positionId: number, data: AssessmentQuestionInput) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
       `/positions/${positionId}/assessment-questions`,
       {
         method: "POST",
@@ -1633,16 +1627,8 @@ export const assessmentQuestionsApi = {
       }
     ),
   /** Update an existing question */
-  update: (questionId: number, data: Partial<{
-    question_text: string;
-    question_type: QuestionType;
-    options: string[];
-    correct_answer: string;
-    category: QuestionCategory;
-    difficulty: QuestionDifficulty;
-    is_active: boolean;
-  }>) =>
-    request<{ message: string; data: ApiAssessmentQuestion }>(
+  update: (questionId: number, data: Partial<AssessmentQuestionInput>) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
       `/assessment-questions/${questionId}`,
       {
         method: "PUT",
@@ -1651,40 +1637,29 @@ export const assessmentQuestionsApi = {
     ),
   /** Delete a question */
   delete: (questionId: number) =>
-    request<{ message: string }>(`/assessment-questions/${questionId}`, {
+    request<{ message: string; question_id: number }>(`/assessment-questions/${questionId}`, {
       method: "DELETE",
     }),
   /** Bulk create questions */
-  bulkCreate: (positionId: number, questions: Array<{
-    question_text: string;
-    question_type: QuestionType;
-    options?: string[];
-    correct_answer: string;
-    category: QuestionCategory;
-    difficulty: QuestionDifficulty;
-  }>) =>
-    request<{ message: string; created_count: number; questions: ApiAssessmentQuestion[] }>(
+  bulkCreate: (positionId: number, questions: AssessmentQuestionInput[]) =>
+    request<{ message: string; questions: ApiAssessmentQuestion[] }>(
       `/positions/${positionId}/assessment-questions/bulk`,
       {
         method: "POST",
         body: JSON.stringify({ questions }),
       }
     ),
-  /** Generate AI-powered questions from job post */
-  generate: (positionId: number, data: {
-    job_post_id?: number | undefined;
-    job_description?: string | undefined;
-    categories: QuestionCategory[];
-    difficulties: QuestionDifficulty[];
-    total_questions: number;
-  }) =>
-    request<{ success: boolean; questions_generated: number; questions: ApiAssessmentQuestion[] }>(
-      `/positions/${positionId}/assessment-questions/generate`,
-      {
-        method: "POST",
-        body: JSON.stringify(data),
-      }
-    ),
+  /** Generate AI-powered draft questions from the position's latest job post */
+  generate: (positionId: number, data: { count: number }) =>
+    request<{
+      message: string;
+      questions: AssessmentQuestionInput[];
+      generated_by: string | null;
+      via: unknown;
+    }>(`/positions/${positionId}/assessment-questions/generate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 };
 
 /* ========================================================================= */

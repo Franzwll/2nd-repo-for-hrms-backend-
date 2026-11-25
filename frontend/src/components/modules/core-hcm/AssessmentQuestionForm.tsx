@@ -1,8 +1,10 @@
 /**
  * Form component for creating or editing a single assessment question.
+ * Mirrors the position question bank shape: title, category, scenario,
+ * exactly four options, and a zero-based correct index.
  */
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,18 +17,9 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { X, Plus } from "lucide-react";
-import type { QuestionType, QuestionCategory, QuestionDifficulty } from "@/lib/api";
+import type { AssessmentQuestionInput } from "@/lib/api";
 
-export interface QuestionFormData {
-  question_text: string;
-  question_type: QuestionType;
-  options: string[];
-  correct_answer: string;
-  category: QuestionCategory;
-  difficulty: QuestionDifficulty;
-  is_active: boolean;
-}
+export type QuestionFormData = AssessmentQuestionInput;
 
 interface AssessmentQuestionFormProps {
   initialData?: Partial<QuestionFormData>;
@@ -44,41 +37,23 @@ export function AssessmentQuestionForm({
   isSubmitting = false,
 }: AssessmentQuestionFormProps) {
   const [formData, setFormData] = useState<QuestionFormData>({
-    question_text: initialData?.question_text || "",
-    question_type: initialData?.question_type || "multiple_choice",
-    options: initialData?.options || ["", "", "", ""],
-    correct_answer: initialData?.correct_answer || "",
-    category: initialData?.category || "technical",
-    difficulty: initialData?.difficulty || "medium",
+    title: initialData?.title || "",
+    category: initialData?.category || "Role Knowledge",
+    scenario: initialData?.scenario || "",
+    options:
+      initialData?.options?.length === 4 ? [...initialData.options] : ["", "", "", ""],
+    correct_index: initialData?.correct_index ?? 0,
+    points: Number(initialData?.points ?? 20),
     is_active: initialData?.is_active !== undefined ? initialData.is_active : true,
   });
 
-  // Update options array when question type changes
-  useEffect(() => {
-    if (formData.question_type === "multiple_choice" && formData.options.length < 2) {
-      setFormData((prev) => ({ ...prev, options: ["", "", "", ""] }));
-    } else if (formData.question_type === "true_false") {
-      setFormData((prev) => ({ ...prev, options: ["True", "False"] }));
-    } else if (formData.question_type === "identification") {
-      setFormData((prev) => ({ ...prev, options: [] }));
-    }
-  }, [formData.question_type]);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // Filter out empty options for multiple choice
-    const cleanedData = {
+    onSubmit({
       ...formData,
-      options:
-        formData.question_type === "multiple_choice"
-          ? formData.options.filter((opt) => opt.trim() !== "")
-          : formData.question_type === "true_false"
-            ? ["True", "False"]
-            : [],
-    };
-
-    onSubmit(cleanedData);
+      category: formData.category?.trim() || "Role Knowledge",
+      scenario: formData.scenario?.trim() ? formData.scenario : null,
+    });
   };
 
   const updateOption = (index: number, value: string) => {
@@ -87,213 +62,111 @@ export function AssessmentQuestionForm({
     setFormData((prev) => ({ ...prev, options: newOptions }));
   };
 
-  const addOption = () => {
-    if (formData.options.length < 6) {
-      setFormData((prev) => ({ ...prev, options: [...prev.options, ""] }));
-    }
-  };
-
-  const removeOption = (index: number) => {
-    if (formData.options.length > 2) {
-      const newOptions = formData.options.filter((_, i) => i !== index);
-      setFormData((prev) => ({ ...prev, options: newOptions }));
-    }
-  };
-
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1">
-        <Label className="text-xs">Question Text</Label>
+        <Label className="text-xs">Question Title</Label>
         <Textarea
-          value={formData.question_text}
-          onChange={(e) =>
-            setFormData((prev) => ({ ...prev, question_text: e.target.value }))
-          }
-          className="text-xs min-h-[100px]"
-          placeholder="Enter the question..."
+          value={formData.title}
+          onChange={(e) => setFormData((prev) => ({ ...prev, title: e.target.value }))}
+          className="text-xs min-h-[80px]"
+          placeholder="Short label describing what the question tests..."
           required
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="space-y-1">
-          <Label className="text-xs">Question Type</Label>
-          <Select
-            value={formData.question_type}
-            onValueChange={(v: QuestionType) =>
-              setFormData((prev) => ({ ...prev, question_type: v }))
-            }
-          >
-            <SelectTrigger className="text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="multiple_choice">Multiple Choice</SelectItem>
-              <SelectItem value="true_false">True/False</SelectItem>
-              <SelectItem value="identification">Identification</SelectItem>
-            </SelectContent>
-          </Select>
+          <Label className="text-xs">Category</Label>
+          <Input
+            value={formData.category || ""}
+            onChange={(e) => setFormData((prev) => ({ ...prev, category: e.target.value }))}
+            className="text-xs"
+            placeholder="e.g. Guest Service"
+          />
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs">Category</Label>
-          <Select
-            value={formData.category}
-            onValueChange={(v: QuestionCategory) =>
-              setFormData((prev) => ({ ...prev, category: v }))
+          <Label className="text-xs">Points</Label>
+          <Input
+            type="number"
+            min={0}
+            max={100}
+            step={0.5}
+            value={formData.points ?? 20}
+            onChange={(e) =>
+              setFormData((prev) => ({ ...prev, points: Number(e.target.value) || 0 }))
             }
-          >
-            <SelectTrigger className="text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="technical">Technical</SelectItem>
-              <SelectItem value="behavioral">Behavioral</SelectItem>
-              <SelectItem value="situational">Situational</SelectItem>
-              <SelectItem value="general">General</SelectItem>
-            </SelectContent>
-          </Select>
+            className="text-xs"
+          />
+        </div>
+
+        <div className="flex items-end gap-2 pb-1">
+          <Label className="text-xs">Active</Label>
+          <Switch
+            checked={formData.is_active ?? true}
+            onCheckedChange={(v) => setFormData((prev) => ({ ...prev, is_active: v }))}
+          />
         </div>
       </div>
 
       <div className="space-y-1">
-        <Label className="text-xs">Difficulty</Label>
+        <Label className="text-xs">Scenario</Label>
+        <Textarea
+          value={formData.scenario || ""}
+          onChange={(e) => setFormData((prev) => ({ ...prev, scenario: e.target.value }))}
+          className="text-xs min-h-[80px]"
+          placeholder="Workplace situation the applicant would face..."
+        />
+      </div>
+
+      <div className="space-y-2 pt-2 border-t border-border/50">
+        <Label className="text-xs font-semibold">Answer Options</Label>
+        <div className="space-y-2">
+          {formData.options.map((option, index) => (
+            <div key={index} className="flex items-center gap-2">
+              <span className="w-5 text-xs text-muted-foreground">{index + 1}.</span>
+              <Input
+                value={option}
+                onChange={(e) => updateOption(index, e.target.value)}
+                className="text-xs flex-1"
+                placeholder={`Option ${index + 1}`}
+                required
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <Label className="text-xs">Correct Answer</Label>
         <Select
-          value={formData.difficulty}
-          onValueChange={(v: QuestionDifficulty) =>
-            setFormData((prev) => ({ ...prev, difficulty: v }))
+          value={String(formData.correct_index)}
+          onValueChange={(v) =>
+            setFormData((prev) => ({ ...prev, correct_index: Number(v) }))
           }
         >
           <SelectTrigger className="text-xs">
-            <SelectValue />
+            <SelectValue placeholder="Select correct option" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="easy">Easy</SelectItem>
-            <SelectItem value="medium">Medium</SelectItem>
-            <SelectItem value="hard">Hard</SelectItem>
+            {formData.options.map((option, index) => (
+              <SelectItem key={index} value={String(index)}>
+                Option {index + 1}
+                {option.trim() ? `: ${option}` : ""}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
 
-      {/* Options section - only show for multiple choice and true/false */}
-      {formData.question_type !== "identification" && (
-        <div className="space-y-2 pt-2 border-t border-border/50">
-          <Label className="text-xs font-semibold">Answer Options</Label>
-          <div className="space-y-2">
-            {formData.options.map((option, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <Input
-                  value={option}
-                  onChange={(e) => updateOption(index, e.target.value)}
-                  className="text-xs flex-1"
-                  placeholder={`Option ${index + 1}`}
-                  required={formData.question_type !== "identification"}
-                  disabled={formData.question_type === "true_false"}
-                />
-                {formData.question_type === "multiple_choice" &&
-                  formData.options.length > 2 && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => removeOption(index)}
-                      className="h-8 w-8 p-0"
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  )}
-              </div>
-            ))}
-          </div>
-          {formData.question_type === "multiple_choice" &&
-            formData.options.length < 6 && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={addOption}
-                className="text-xs"
-              >
-                <Plus className="h-3 w-3 mr-1" />
-                Add Option
-              </Button>
-            )}
-        </div>
-      )}
-
-      <div className="space-y-1">
-        <Label className="text-xs">Correct Answer</Label>
-        {formData.question_type === "multiple_choice" ? (
-          <Select
-            value={formData.correct_answer}
-            onValueChange={(v) =>
-              setFormData((prev) => ({ ...prev, correct_answer: v }))
-            }
-          >
-            <SelectTrigger className="text-xs">
-              <SelectValue placeholder="Select correct answer" />
-            </SelectTrigger>
-            <SelectContent>
-              {formData.options
-                .filter((opt) => opt.trim() !== "")
-                .map((option, idx) => (
-                  <SelectItem key={idx} value={option}>
-                    {option}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
-        ) : formData.question_type === "true_false" ? (
-          <Select
-            value={formData.correct_answer}
-            onValueChange={(v) =>
-              setFormData((prev) => ({ ...prev, correct_answer: v }))
-            }
-          >
-            <SelectTrigger className="text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="True">True</SelectItem>
-              <SelectItem value="False">False</SelectItem>
-            </SelectContent>
-          </Select>
-        ) : (
-          <Input
-            value={formData.correct_answer}
-            onChange={(e) =>
-              setFormData((prev) => ({ ...prev, correct_answer: e.target.value }))
-            }
-            className="text-xs"
-            placeholder="Enter the correct answer"
-            required
-          />
-        )}
-      </div>
-
-      <div className="flex items-center justify-between pt-2 border-t border-border/50">
-        <div className="flex items-center gap-2">
-          <Label className="text-xs">Active</Label>
-          <Switch
-            checked={formData.is_active}
-            onCheckedChange={(v) =>
-              setFormData((prev) => ({ ...prev, is_active: v }))
-            }
-          />
-        </div>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={isSubmitting}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Saving..." : submitLabel}
-          </Button>
-        </div>
+      <div className="flex justify-end gap-2 pt-2 border-t border-border/50">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting ? "Saving..." : submitLabel}
+        </Button>
       </div>
     </form>
   );

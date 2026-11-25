@@ -1,6 +1,6 @@
 /**
  * Assessment Question Bank management for a position.
- * Lists, creates, edits, and deletes questions.
+ * Lists, creates, edits, and deletes scenario-based multiple-choice questions.
  */
 
 import { useState, useEffect, useMemo } from "react";
@@ -67,25 +67,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 interface AssessmentQuestionBankProps {
   positionId: number;
   positionTitle: string;
-  /** Available job posts for this position to generate questions from */
-  jobPosts?: Array<{
-    job_post_id: number;
-    title: string;
-    department?: string;
-    description?: string;
-  }>;
 }
 
 export function AssessmentQuestionBank({
   positionId,
   positionTitle,
-  jobPosts = [],
 }: AssessmentQuestionBankProps) {
   const [questions, setQuestions] = useState<ApiAssessmentQuestion[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [difficultyFilter, setDifficultyFilter] = useState<string>("all");
   const [activeFilter, setActiveFilter] = useState<string>("all");
 
   // Dialog states
@@ -104,7 +95,7 @@ export function AssessmentQuestionBank({
     try {
       setLoading(true);
       const response = await assessmentQuestionsApi.list(positionId);
-      setQuestions(response.data);
+      setQuestions(response.questions);
     } catch (error: any) {
       toast.error("Failed to load questions", {
         description: error.message,
@@ -118,24 +109,32 @@ export function AssessmentQuestionBank({
     fetchQuestions();
   }, [positionId]);
 
+  // Categories are free-form strings chosen by HR or the AI draft.
+  const categories = useMemo(
+    () => Array.from(new Set(questions.map((q) => q.category))).sort(),
+    [questions],
+  );
+
   // Filter questions
   const filteredQuestions = useMemo(() => {
+    const needle = searchQuery.toLowerCase();
     return questions.filter((q) => {
       const matchesSearch =
-        !searchQuery ||
-        q.question_text.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        q.correct_answer.toLowerCase().includes(searchQuery.toLowerCase());
+        !needle ||
+        q.title.toLowerCase().includes(needle) ||
+        q.category.toLowerCase().includes(needle) ||
+        (q.scenario || "").toLowerCase().includes(needle) ||
+        q.options.some((option) => option.toLowerCase().includes(needle));
 
       const matchesCategory = categoryFilter === "all" || q.category === categoryFilter;
-      const matchesDifficulty = difficultyFilter === "all" || q.difficulty === difficultyFilter;
       const matchesActive =
         activeFilter === "all" ||
         (activeFilter === "active" && q.is_active) ||
         (activeFilter === "inactive" && !q.is_active);
 
-      return matchesSearch && matchesCategory && matchesDifficulty && matchesActive;
+      return matchesSearch && matchesCategory && matchesActive;
     });
-  }, [questions, searchQuery, categoryFilter, difficultyFilter, activeFilter]);
+  }, [questions, searchQuery, categoryFilter, activeFilter]);
 
   const pagination = usePagination(filteredQuestions);
 
@@ -144,7 +143,7 @@ export function AssessmentQuestionBank({
     try {
       setIsSubmitting(true);
       const response = await assessmentQuestionsApi.create(positionId, data);
-      setQuestions((prev) => [...prev, response.data]);
+      setQuestions((prev) => [...prev, response.question]);
       setShowAddDialog(false);
       toast.success("Question created successfully");
     } catch (error: any) {
@@ -162,9 +161,11 @@ export function AssessmentQuestionBank({
 
     try {
       setIsSubmitting(true);
-      const response = await assessmentQuestionsApi.update(editingQuestion.id, data);
+      const response = await assessmentQuestionsApi.update(editingQuestion.question_id, data);
       setQuestions((prev) =>
-        prev.map((q) => (q.id === editingQuestion.id ? response.data : q))
+        prev.map((q) =>
+          q.question_id === editingQuestion.question_id ? response.question : q
+        )
       );
       setShowEditDialog(false);
       setEditingQuestion(null);
@@ -183,8 +184,10 @@ export function AssessmentQuestionBank({
     if (!deletingQuestion) return;
 
     try {
-      await assessmentQuestionsApi.delete(deletingQuestion.id);
-      setQuestions((prev) => prev.filter((q) => q.id !== deletingQuestion.id));
+      await assessmentQuestionsApi.delete(deletingQuestion.question_id);
+      setQuestions((prev) =>
+        prev.filter((q) => q.question_id !== deletingQuestion.question_id)
+      );
       setDeletingQuestion(null);
       toast.success("Question deleted successfully");
     } catch (error: any) {
@@ -194,20 +197,20 @@ export function AssessmentQuestionBank({
     }
   };
 
-  // Handle AI generation
-  const handleGenerate = async (params: {
-    job_post_id?: number | undefined;
-    job_description?: string | undefined;
-    categories: any[];
-    difficulties: any[];
-    total_questions: number;
-  }) => {
+  // Generate drafts, then save them to the bank in one request.
+  const handleGenerate = async (params: { count: number }) => {
     try {
       setIsGenerating(true);
-      const response = await assessmentQuestionsApi.generate(positionId, params);
-      setQuestions((prev) => [...prev, ...response.questions]);
+      const response = await assessmentQuestionsApi.generate(positionId, {
+        count: params.count,
+      });
+      if (response.questions.length === 0) {
+        throw new Error("The AI returned no usable questions. Try again.");
+      }
+      const saved = await assessmentQuestionsApi.bulkCreate(positionId, response.questions);
+      setQuestions((prev) => [...prev, ...saved.questions]);
       setShowGeneratorDialog(false);
-      toast.success(`Generated ${response.questions_generated} questions successfully`);
+      toast.success(`Generated ${saved.questions.length} questions`);
     } catch (error: any) {
       toast.error("Failed to generate questions", {
         description: error.message,
@@ -218,22 +221,16 @@ export function AssessmentQuestionBank({
   };
 
   const stats = useMemo(() => {
+    const byCategory = categories.map((category) => ({
+      category,
+      count: questions.filter((q) => q.category === category).length,
+    }));
     return {
       total: questions.length,
       active: questions.filter((q) => q.is_active).length,
-      byCategory: {
-        technical: questions.filter((q) => q.category === "technical").length,
-        behavioral: questions.filter((q) => q.category === "behavioral").length,
-        situational: questions.filter((q) => q.category === "situational").length,
-        general: questions.filter((q) => q.category === "general").length,
-      },
-      byDifficulty: {
-        easy: questions.filter((q) => q.difficulty === "easy").length,
-        medium: questions.filter((q) => q.difficulty === "medium").length,
-        hard: questions.filter((q) => q.difficulty === "hard").length,
-      },
+      byCategory,
     };
-  }, [questions]);
+  }, [questions, categories]);
 
   return (
     <div className="space-y-4">
@@ -254,42 +251,28 @@ export function AssessmentQuestionBank({
             <CardTitle className="text-sm font-medium">By Category</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-1 text-xs">
-              <div className="flex justify-between">
-                <span>Technical:</span>
-                <span className="font-medium">{stats.byCategory.technical}</span>
+            {stats.byCategory.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No categories yet</p>
+            ) : (
+              <div className="space-y-1 text-xs">
+                {stats.byCategory.slice(0, 4).map(({ category, count }) => (
+                  <div key={category} className="flex justify-between gap-2">
+                    <span className="truncate">{category}:</span>
+                    <span className="font-medium">{count}</span>
+                  </div>
+                ))}
               </div>
-              <div className="flex justify-between">
-                <span>Behavioral:</span>
-                <span className="font-medium">{stats.byCategory.behavioral}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Situational:</span>
-                <span className="font-medium">{stats.byCategory.situational}</span>
-              </div>
-            </div>
+            )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">By Difficulty</CardTitle>
+            <CardTitle className="text-sm font-medium">Inactive</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-1 text-xs">
-              <div className="flex justify-between">
-                <span>Easy:</span>
-                <span className="font-medium">{stats.byDifficulty.easy}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Medium:</span>
-                <span className="font-medium">{stats.byDifficulty.medium}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Hard:</span>
-                <span className="font-medium">{stats.byDifficulty.hard}</span>
-              </div>
-            </div>
+            <div className="text-2xl font-bold">{stats.total - stats.active}</div>
+            <p className="text-xs text-muted-foreground">hidden from invites</p>
           </CardContent>
         </Card>
 
@@ -346,26 +329,16 @@ export function AssessmentQuestionBank({
               />
             </div>
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-[140px] text-xs">
+              <SelectTrigger className="w-[160px] text-xs">
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
-                <SelectItem value="technical">Technical</SelectItem>
-                <SelectItem value="behavioral">Behavioral</SelectItem>
-                <SelectItem value="situational">Situational</SelectItem>
-                <SelectItem value="general">General</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
-              <SelectTrigger className="w-[140px] text-xs">
-                <SelectValue placeholder="Difficulty" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Difficulties</SelectItem>
-                <SelectItem value="easy">Easy</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="hard">Hard</SelectItem>
+                {categories.map((category) => (
+                  <SelectItem key={category} value={category}>
+                    {category}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Select value={activeFilter} onValueChange={setActiveFilter}>
@@ -402,46 +375,30 @@ export function AssessmentQuestionBank({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[40%]">Question</TableHead>
-                    <TableHead>Type</TableHead>
+                    <TableHead className="w-[45%]">Question</TableHead>
                     <TableHead>Category</TableHead>
-                    <TableHead>Difficulty</TableHead>
+                    <TableHead>Points</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pagination.pageItems.map((question: ApiAssessmentQuestion) => (
-                    <TableRow key={question.id}>
+                  {pagination.pageItems.map((question) => (
+                    <TableRow key={question.question_id}>
                       <TableCell className="text-xs">
-                        <div className="line-clamp-2">{question.question_text}</div>
+                        <div className="font-medium line-clamp-1">{question.title}</div>
+                        {question.scenario && (
+                          <div className="text-muted-foreground line-clamp-2">
+                            {question.scenario}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className="text-xs">
                         <Badge variant="outline" className="text-[10px]">
-                          {question.question_type === "multiple_choice"
-                            ? "Multiple Choice"
-                            : question.question_type === "true_false"
-                              ? "True/False"
-                              : "Identification"}
+                          {question.category}
                         </Badge>
                       </TableCell>
-                      <TableCell className="text-xs capitalize">
-                        {question.category}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <Badge
-                          variant={
-                            question.difficulty === "easy"
-                              ? "secondary"
-                              : question.difficulty === "hard"
-                                ? "destructive"
-                                : "default"
-                          }
-                          className="text-[10px]"
-                        >
-                          {question.difficulty}
-                        </Badge>
-                      </TableCell>
+                      <TableCell className="text-xs">{Number(question.points)}</TableCell>
                       <TableCell>
                         {question.is_active ? (
                           <Badge variant="default" className="text-[10px]">
@@ -527,12 +484,12 @@ export function AssessmentQuestionBank({
           {editingQuestion && (
             <AssessmentQuestionForm
               initialData={{
-                question_text: editingQuestion.question_text,
-                question_type: editingQuestion.question_type,
-                options: editingQuestion.options || [],
-                correct_answer: editingQuestion.correct_answer,
+                title: editingQuestion.title,
                 category: editingQuestion.category,
-                difficulty: editingQuestion.difficulty,
+                scenario: editingQuestion.scenario,
+                options: editingQuestion.options,
+                correct_index: editingQuestion.correct_index,
+                points: Number(editingQuestion.points),
                 is_active: editingQuestion.is_active,
               }}
               onSubmit={handleUpdate}
@@ -560,9 +517,6 @@ export function AssessmentQuestionBank({
             </DialogDescription>
           </DialogHeader>
           <AssessmentQuestionGenerator
-            positionId={positionId}
-            positionTitle={positionTitle}
-            jobPosts={jobPosts}
             onGenerate={handleGenerate}
             onCancel={() => setShowGeneratorDialog(false)}
             isGenerating={isGenerating}
