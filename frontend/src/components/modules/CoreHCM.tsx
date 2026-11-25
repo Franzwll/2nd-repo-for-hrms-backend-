@@ -133,6 +133,7 @@ import {
   type ApiPromotionRequest,
   type ApiSalaryGrade,
 } from "@/lib/api";
+import { AssessmentQuestionBank } from "./core-hcm/AssessmentQuestionBank";
 
 const initialsOf = (name: string) =>
   name
@@ -4111,6 +4112,9 @@ function DepartmentAndPositionManager({
   const [reqJustification, setReqJustification] = useState("");
   const [reqCountEdits, setReqCountEdits] = useState<Record<string, string>>({});
 
+  /* Assessment Question Bank dialog state */
+  const [assessmentBankPosition, setAssessmentBankPosition] = useState<Position | null>(null);
+
   const deptPositions = useMemo(
     () => posList.filter((p) => p.department === reqDialogDept),
     [posList, reqDialogDept],
@@ -4757,6 +4761,17 @@ function DepartmentAndPositionManager({
                                 >
                                   <Pencil className="mr-1 h-3 w-3" /> Edit
                                 </Button>
+                                {p.requires_assessment && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 px-3 text-xs border-primary/40 hover:bg-primary/5"
+                                    onClick={() => setAssessmentBankPosition(p)}
+                                    title="Manage Assessment Question Bank"
+                                  >
+                                    <ClipboardList className="mr-1 h-3 w-3" /> Questions
+                                  </Button>
+                                )}
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -5312,6 +5327,31 @@ function DepartmentAndPositionManager({
                 </div>
               )}
             </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* ASSESSMENT QUESTION BANK DIALOG */}
+      {assessmentBankPosition && (
+        <Dialog
+          open={!!assessmentBankPosition}
+          onOpenChange={(open) => !open && setAssessmentBankPosition(null)}
+        >
+          <DialogContent className="sm:max-w-6xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ClipboardList className="h-5 w-5 text-primary" />
+                Assessment Question Bank
+              </DialogTitle>
+              <DialogDescription>
+                Manage assessment questions for {assessmentBankPosition.title}
+              </DialogDescription>
+            </DialogHeader>
+            <AssessmentQuestionBank
+              positionId={posIdByCode.get(assessmentBankPosition.id) || 0}
+              positionTitle={assessmentBankPosition.title}
+              jobPosts={[]}
+            />
           </DialogContent>
         </Dialog>
       )}

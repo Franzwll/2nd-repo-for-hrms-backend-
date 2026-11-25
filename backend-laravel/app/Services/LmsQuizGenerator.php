@@ -174,78 +174,15 @@ class LmsQuizGenerator
 
         if ($this->isConfigured() && $sourceText !== '') {
             $prompt = $this->buildPrompt($title, $category, $sourceText, $count);
+            $result = $this->providerChain($prompt, $count);
 
-            foreach ($this->providers() as $provider) {
-                if ($this->providerBlock($provider) !== null) {
-                    continue;
-                }
-
-                for ($attempt = 1; $attempt <= $this->maxAttempts; $attempt++) {
-                    $remaining = $this->deadline - microtime(true);
-                    if ($remaining < 3) {
-                        break 2; // budget spent - fall through to the deterministic bank
-                    }
-                    $this->attemptTimeout = (int) max(3, min($this->timeout, (int) floor($remaining)));
-
-                    try {
-                        $response = match ($provider['kind']) {
-                            'groq' => $this->postGroq($provider, $prompt),
-                            'openrouter' => $this->postOpenRouter($provider, $prompt),
-                            default => $this->postGemini($provider, $prompt),
-                        };
-                    } catch (\Throwable $e) {
-                        Log::warning('LMS quiz generation connection error', [
-                            'via' => $provider['label'],
-                            'model' => $provider['model'],
-                            'attempt' => $attempt,
-                            'error' => $e->getMessage(),
-                        ]);
-                        $this->backoff($attempt);
-                        continue;
-                    }
-
-                    if ($response->successful()) {
-                        $parsed = $this->parseJsonPayload($this->responseText($provider, $response));
-                        $questions = $parsed ? $this->normalizeQuestions($parsed, $count) : [];
-
-                        // Accept a partial (but usable) set rather than discarding
-                        // good AI output for a couple of missing items.
-                        if (count($questions) >= max(3, (int) ceil($count * 0.5))) {
-                            $this->recordSuccess($provider);
-
-                            return [
-                                'ok' => true,
-                                'questions' => $this->withIds($questions),
-                                'generated_by' => $provider['kind'],
-                                'via' => ['service' => $provider['label'], 'model' => $provider['model']],
-                            ];
-                        }
-
-                        $this->backoff($attempt);
-                        continue;
-                    }
-
-                    $failure = $this->classifyFailure($response->status(), $response->body(), $provider);
-
-                    Log::warning('LMS quiz generation failed', [
-                        'via' => $provider['label'],
-                        'model' => $provider['model'],
-                        'attempt' => $attempt,
-                        'status' => $response->status(),
-                        'code' => $failure['code'],
-                        'body' => Str::limit($response->body(), 500),
-                    ]);
-
-                    // Permanent failure (bad key / unknown model / bad request) or a
-                    // used-up limit: cool the provider down and try the next one.
-                    if (! in_array($response->status(), $this->retryableStatuses, true)
-                        || in_array($failure['code'], self::LIMIT_CODES, true)) {
-                        $this->blockProvider($provider, $failure);
-                        break;
-                    }
-
-                    $this->backoff($attempt);
-                }
+            if ($result['ok']) {
+                return [
+                    'ok' => true,
+                    'questions' => $this->withIds($result['questions']),
+                    'generated_by' => $result['generated_by'],
+                    'via' => $result['via'],
+                ];
             }
         }
 
@@ -266,6 +203,108 @@ class LmsQuizGenerator
             'ok' => false,
             'error' => 'The AI service is unavailable and the handbook text was not usable to build a fallback quiz.',
             'code' => 'ai_unavailable',
+        ];
+    }
+
+    /**
+     * Provider resilience chain. Tries each configured AI provider until one
+     * succeeds or the budget is exhausted. Returns parsed and normalized
+     * questions on success, or an error state on failure.
+     *
+     * @return array{ok:bool,questions?:list<array>,generated_by?:string,via?:array,error?:string,code?:string}
+     */
+    protected function providerChain(string $prompt, int $count): array
+    {
+        $lastError = null;
+        $lastCode = null;
+
+        foreach ($this->providers() as $provider) {
+            if ($this->providerBlock($provider) !== null) {
+                continue;
+            }
+
+            for ($attempt = 1; $attempt <= $this->maxAttempts; $attempt++) {
+                $remaining = $this->deadline - microtime(true);
+                if ($remaining < 3) {
+                    return [
+                        'ok' => false,
+                        'error' => $lastError ?? 'AI generation budget exhausted.',
+                        'code' => $lastCode ?? 'timeout',
+                    ];
+                }
+                $this->attemptTimeout = (int) max(3, min($this->timeout, (int) floor($remaining)));
+
+                try {
+                    $response = match ($provider['kind']) {
+                        'groq' => $this->postGroq($provider, $prompt),
+                        'openrouter' => $this->postOpenRouter($provider, $prompt),
+                        default => $this->postGemini($provider, $prompt),
+                    };
+                } catch (\Throwable $e) {
+                    Log::warning('LMS quiz generation connection error', [
+                        'via' => $provider['label'],
+                        'model' => $provider['model'],
+                        'attempt' => $attempt,
+                        'error' => $e->getMessage(),
+                    ]);
+                    $lastError = $provider['label'] . ' connection failed: ' . $e->getMessage();
+                    $lastCode = 'network';
+                    $this->backoff($attempt);
+                    continue;
+                }
+
+                if ($response->successful()) {
+                    $parsed = $this->parseJsonPayload($this->responseText($provider, $response));
+                    $questions = $parsed ? $this->normalizeQuestions($parsed, $count) : [];
+
+                    // Accept a partial (but usable) set rather than discarding
+                    // good AI output for a couple of missing items.
+                    if (count($questions) >= max(3, (int) ceil($count * 0.5))) {
+                        $this->recordSuccess($provider);
+
+                        return [
+                            'ok' => true,
+                            'questions' => $questions,
+                            'generated_by' => $provider['kind'],
+                            'via' => ['service' => $provider['label'], 'model' => $provider['model']],
+                        ];
+                    }
+
+                    $lastError = $provider['label'] . ' returned insufficient valid questions.';
+                    $lastCode = 'invalid_response';
+                    $this->backoff($attempt);
+                    continue;
+                }
+
+                $failure = $this->classifyFailure($response->status(), $response->body(), $provider);
+                $lastError = $failure['message'];
+                $lastCode = $failure['code'];
+
+                Log::warning('LMS quiz generation failed', [
+                    'via' => $provider['label'],
+                    'model' => $provider['model'],
+                    'attempt' => $attempt,
+                    'status' => $response->status(),
+                    'code' => $failure['code'],
+                    'body' => Str::limit($response->body(), 500),
+                ]);
+
+                // Permanent failure (bad key / unknown model / bad request) or a
+                // used-up limit: cool the provider down and try the next one.
+                if (! in_array($response->status(), $this->retryableStatuses, true)
+                    || in_array($failure['code'], self::LIMIT_CODES, true)) {
+                    $this->blockProvider($provider, $failure);
+                    break;
+                }
+
+                $this->backoff($attempt);
+            }
+        }
+
+        return [
+            'ok' => false,
+            'error' => $lastError ?? 'No AI providers configured or all providers failed.',
+            'code' => $lastCode ?? 'provider_unavailable',
         ];
     }
 

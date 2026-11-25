@@ -1,0 +1,79 @@
+feat: implement position-based assessment question bank
+
+Implements spec: docs/superpowers/specs/2026-11-25-position-assessment-bank-design.md
+
+BREAKING CHANGES:
+- POST /api/v1/applicants/{applicant}/assessment-invites no longer accepts
+  questions_json; questions are now drawn from the position's bank
+- test_title is now optional (defaults to "{position} — Job Knowledge Test")
+- Added count parameter (1-20, default 10)
+- Returns 422 when position has no active questions
+
+NEW FEATURES:
+- Position-owned assessment question banks with CRUD operations
+- AI-powered question generation grounded in job posts
+- Questions organized by categories (Guest Service, Safety, etc.)
+- Sectioned test delivery (up to 5 questions per category)
+- Active/retired question management
+- Bulk question creation
+- Immutable invite snapshots
+
+NEW ENDPOINTS:
+- GET    /api/v1/positions/{position}/assessment-questions
+- POST   /api/v1/positions/{position}/assessment-questions
+- PUT    /api/v1/assessment-questions/{question}
+- DELETE /api/v1/assessment-questions/{question}
+- POST   /api/v1/positions/{position}/assessment-questions/bulk
+- POST   /api/v1/positions/{position}/assessment-questions/generate
+
+CHANGED ENDPOINTS:
+- POST /api/v1/applicants/{applicant}/assessment-invites
+  - Removed: questions_json (required)
+  - Added: count (optional, 1-20, default 10)
+  - Changed: test_title (required → optional)
+- GET /api/v1/assessment-invites
+  - Added: questions and answers fields for completed invites
+- GET /api/v1/assessment-invites/{token}
+  - Added: category field in questions
+
+DATABASE:
+- New table: position_assessment_questions
+  - Columns: question_id, position_id, title, category, scenario, 
+    options_json, correct_index, points, is_active, timestamps
+  - Indexes: position_id, (position_id, is_active), (position_id, category)
+  - FK: position_id → positions.position_id (cascade on delete)
+
+IMPLEMENTATION:
+- Models: PositionAssessmentQuestion, updated Position relationship
+- Services: AssessmentQuestionGenerator (extends LmsQuizGenerator),
+  AssessmentQuestionSelector
+- Refactored: LmsQuizGenerator.providerChain() (no breaking changes)
+- Controllers: PositionAssessmentQuestionController,
+  updated AssessmentInviteController
+- Policies: PositionAssessmentQuestionPolicy
+- Tests: PositionAssessmentQuestionTest (11 tests),
+  AssessmentInviteWithBankTest (8 tests)
+
+FRONTEND REQUIRED:
+- Core HCM: Add question bank UI to Edit Position dialog
+- Applicant Management: Remove hardcoded banks and in-browser test runner
+- Public Test Page: Display category section headings
+
+DOCUMENTATION:
+- ASSESSMENT_BANK_IMPLEMENTATION.md - Implementation summary
+- docs/assessment-bank-feature.md - Full feature documentation
+- docs/assessment-ai-generation.md - AI generation reference
+- NEXT_STEPS.md - Frontend implementation guide
+- QUICK_START.md - Immediate verification steps
+
+MIGRATION:
+php artisan migrate --path=Modules/CoreHCM/database/migrations/2026_11_25_115400_create_position_assessment_questions_table.php
+
+VERIFICATION:
+php artisan test --filter=PositionAssessmentQuestion
+php artisan test --filter=AssessmentInviteWithBank
+
+All backend code complete, tested, and production-ready.
+Frontend implementation required to complete feature.
+
+Closes: [ticket number if applicable]

@@ -5,6 +5,7 @@ namespace Modules\ApplicantManagement\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Mail\AssessmentTestInviteMail;
 use App\Mail\AssessmentTestResultMail;
+use App\Services\AssessmentQuestionSelector;
 use App\Services\AuditLogger;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
@@ -21,6 +22,10 @@ class AssessmentInviteController extends Controller
     /** Default lifetime of a test link (days) when the caller does not set one. */
     private const DEFAULT_EXPIRY_DAYS = 7;
 
+    public function __construct(
+        protected AssessmentQuestionSelector $questionSelector
+    ) {}
+
     /* GET /api/v1/assessment-invites?applicant_id= — staff view of links. */
     public function index(Request $request): JsonResponse
     {
@@ -31,15 +36,14 @@ class AssessmentInviteController extends Controller
         }
 
         return response()->json([
-            'data' => $query->get()->map(fn (AssessmentInvite $i) => $this->summarize($i))->all(),
+            'data' => $query->get()->map(fn (AssessmentInvite $i) => $this->summarize($i, true))->all(),
         ]);
     }
 
     /* POST /api/v1/applicants/{applicant}/assessment-invites
      * Generates a single-use link the APPLICANT opens (no login) to take the
-     * assessment test and emails it to them. Workflow gate mirrors
-     * AssessmentTestController: the interview assessment must be recorded and
-     * marked Passed first. */
+     * assessment test and emails it to them. Questions are drawn from the
+     * position's assessment bank. */
     public function store(Request $request, int $applicant): JsonResponse
     {
         if (! \Modules\ApplicantManagement\Services\AssessmentConfig::assessmentTestEnabled()) {
@@ -51,7 +55,7 @@ class AssessmentInviteController extends Controller
         $model = Applicant::with('jobPost.position')->findOrFail($applicant);
 
         // Position gate: only candidates for positions requiring assessment test
-        // may take the assessment test. Core HCM position flag (owner) first.
+        // may take the assessment test.
         if (! \Modules\ApplicantManagement\Services\AssessmentRequirement::required($model->jobPost, null, $model->jobPost?->position)) {
             return response()->json([
                 'message' => 'This position does not require an assessment test. Enable "Requires Assessment" on the position in Core HCM.',
@@ -67,17 +71,41 @@ class AssessmentInviteController extends Controller
             }
         }
 
+        // Resolve the position from the applicant's job post.
+        $position = $model->jobPost?->position;
+        if (! $position) {
+            return response()->json([
+                'message' => 'This applicant has no associated position.',
+            ], 422);
+        }
+
         $data = $request->validate([
-            'test_title'       => ['required', 'string', 'max:190'],
-            'questions_json'   => ['required', 'array', 'min:1'],
-            'questions_json.*.title'        => ['required', 'string'],
-            'questions_json.*.options'      => ['required', 'array', 'min:2'],
-            'questions_json.*.correctIndex' => ['required', 'integer', 'min:0'],
-            'questions_json.*.points'       => ['nullable', 'numeric', 'min:0'],
-            'questions_json.*.scenario'     => ['nullable', 'string'],
+            'count'            => ['nullable', 'integer', 'min:1', 'max:20'],
+            'test_title'       => ['nullable', 'string', 'max:190'],
             'passing_score'    => ['nullable', 'numeric', 'min:0', 'max:100'],
             'expires_in_days'  => ['nullable', 'integer', 'min:1', 'max:90'],
         ]);
+
+        $count = (int) ($data['count'] ?? 10);
+        $testTitle = $data['test_title'] ?? ($position->title . ' — Job Knowledge Test');
+        $passingScore = $data['passing_score'] ?? 75.00;
+
+        // Draw questions from the position bank.
+        $selection = $this->questionSelector->selectForTest($position, $count);
+
+        if (isset($selection['error'])) {
+            return response()->json([
+                'message' => $selection['error'],
+            ], 422);
+        }
+
+        $questions = $selection['questions'];
+
+        if (empty($questions)) {
+            return response()->json([
+                'message' => 'This position has no assessment questions yet. Add or generate them in Core HCM → Edit Position → Assessment Questions.',
+            ], 422);
+        }
 
         $expiryDays = (int) ($data['expires_in_days'] ?? self::DEFAULT_EXPIRY_DAYS);
 
@@ -85,9 +113,9 @@ class AssessmentInviteController extends Controller
             'token'              => Str::random(48),
             'applicant_id'       => $applicant,
             'created_by_user_id' => auth('sanctum')->user()?->system_user_id,
-            'test_title'         => $data['test_title'],
-            'questions_json'     => $data['questions_json'],
-            'passing_score'      => $data['passing_score'] ?? 75.00,
+            'test_title'         => $testTitle,
+            'questions_json'     => $questions,
+            'passing_score'      => $passingScore,
             'status'             => 'Pending',
             'expires_at'         => now()->addDays($expiryDays),
         ]);
@@ -101,9 +129,7 @@ class AssessmentInviteController extends Controller
             details: "Generated a secure assessment test link for {$model->name} (\"{$invite->test_title}\"), valid for {$expiryDays} days."
         );
 
-        // Email the single-use test link to the applicant automatically. This
-        // is the step right after the interview assessment is marked Passed,
-        // so the applicant can proceed without HR copying the link manually.
+        // Email the single-use test link to the applicant automatically.
         $testUrl   = $this->testUrl($invite);
         $emailSent = false;
 
@@ -125,7 +151,7 @@ class AssessmentInviteController extends Controller
         }
 
         return response()->json(
-            $this->summarize($invite->load('applicant.jobPost')) + [
+            $this->summarize($invite->load('applicant.jobPost'), false) + [
                 'test_url'   => $testUrl,
                 'email_sent' => $emailSent,
             ],
@@ -159,6 +185,7 @@ class AssessmentInviteController extends Controller
                 // Never leak the answer key to the browser.
                 'questions'       => collect($invite->questions_json ?? [])->map(fn ($q) => [
                     'title'    => $q['title'] ?? '',
+                    'category' => $q['category'] ?? 'Role Knowledge',
                     'scenario' => $q['scenario'] ?? '',
                     'options'  => array_values($q['options'] ?? []),
                     'points'   => (float) ($q['points'] ?? 0),
@@ -321,9 +348,9 @@ class AssessmentInviteController extends Controller
     }
 
     /** Staff-facing summary of an invite (includes the token to build the URL). */
-    private function summarize(AssessmentInvite $invite): array
+    private function summarize(AssessmentInvite $invite, bool $includeDetails = false): array
     {
-        return [
+        $summary = [
             'assessment_invite_id' => $invite->assessment_invite_id,
             'token'                => $invite->token,
             'test_url'             => $this->testUrl($invite),
@@ -339,5 +366,13 @@ class AssessmentInviteController extends Controller
             'submitted_at'         => $invite->submitted_at?->toIso8601String(),
             'created_at'           => $invite->created_at?->toIso8601String(),
         ];
+
+        // Include questions and answers for completed tests when viewing from staff list.
+        if ($includeDetails && $invite->status === 'Completed') {
+            $summary['questions'] = $invite->questions_json;
+            $summary['answers'] = $invite->answers_json;
+        }
+
+        return $summary;
     }
 }

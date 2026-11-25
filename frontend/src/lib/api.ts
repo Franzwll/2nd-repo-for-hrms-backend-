@@ -1582,6 +1582,111 @@ export const coreHcmApi = {
   },
 };
 
+/** Position-Based Assessment Bank API types */
+export type QuestionType = 'multiple_choice' | 'true_false' | 'identification';
+export type QuestionCategory = 'technical' | 'behavioral' | 'situational' | 'general';
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface ApiAssessmentQuestion {
+  id: number;
+  position_id: number;
+  question_text: string;
+  question_type: QuestionType;
+  options: string[] | null;
+  correct_answer: string;
+  category: QuestionCategory;
+  difficulty: QuestionDifficulty;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  position?: {
+    position_id: number;
+    position_code: string;
+    title: string;
+  };
+}
+
+/** Assessment Questions API — position-specific question banks */
+export const assessmentQuestionsApi = {
+  /** Get all questions for a position */
+  list: (positionId: number, params?: Record<string, any>) => {
+    const qs = toQueryString(params);
+    return request<{ data: ApiAssessmentQuestion[]; meta?: any }>(
+      `/positions/${positionId}/assessment-questions${qs ? `?${qs}` : ""}`
+    );
+  },
+  /** Create a new question */
+  create: (positionId: number, data: {
+    question_text: string;
+    question_type: QuestionType;
+    options?: string[];
+    correct_answer: string;
+    category: QuestionCategory;
+    difficulty: QuestionDifficulty;
+    is_active?: boolean;
+  }) =>
+    request<{ message: string; data: ApiAssessmentQuestion }>(
+      `/positions/${positionId}/assessment-questions`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Update an existing question */
+  update: (questionId: number, data: Partial<{
+    question_text: string;
+    question_type: QuestionType;
+    options: string[];
+    correct_answer: string;
+    category: QuestionCategory;
+    difficulty: QuestionDifficulty;
+    is_active: boolean;
+  }>) =>
+    request<{ message: string; data: ApiAssessmentQuestion }>(
+      `/assessment-questions/${questionId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Delete a question */
+  delete: (questionId: number) =>
+    request<{ message: string }>(`/assessment-questions/${questionId}`, {
+      method: "DELETE",
+    }),
+  /** Bulk create questions */
+  bulkCreate: (positionId: number, questions: Array<{
+    question_text: string;
+    question_type: QuestionType;
+    options?: string[];
+    correct_answer: string;
+    category: QuestionCategory;
+    difficulty: QuestionDifficulty;
+  }>) =>
+    request<{ message: string; created_count: number; questions: ApiAssessmentQuestion[] }>(
+      `/positions/${positionId}/assessment-questions/bulk`,
+      {
+        method: "POST",
+        body: JSON.stringify({ questions }),
+      }
+    ),
+  /** Generate AI-powered questions from job post */
+  generate: (positionId: number, data: {
+    job_post_id?: number;
+    job_description?: string;
+    categories: QuestionCategory[];
+    difficulties: QuestionDifficulty[];
+    total_questions: number;
+  }) =>
+    request<{ success: boolean; questions_generated: number; questions: ApiAssessmentQuestion[] }>(
+      `/positions/${positionId}/assessment-questions/generate`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+};
+
 /* ========================================================================= */
 /* 3. NEW HIRE ONBOARDING                                                    */
 /* ========================================================================= */

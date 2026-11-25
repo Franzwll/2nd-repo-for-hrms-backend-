@@ -39,6 +39,11 @@ class Position extends Model
         return $this->hasMany(Employee::class, 'position_id', 'position_id');
     }
 
+    public function assessmentQuestions(): HasMany
+    {
+        return $this->hasMany(PositionAssessmentQuestion::class, 'position_id', 'position_id');
+    }
+
     protected $casts = [
         'requires_assessment' => 'boolean',
         'requires_practical' => 'boolean',
