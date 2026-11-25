@@ -720,27 +720,33 @@ class FinalEvaluationController extends Controller
             'note'   => ['nullable', 'string'],
         ]);
 
-        $model = Applicant::lockForUpdate()->findOrFail($applicant);
+        $result = DB::transaction(function () use ($applicant, $data) {
+            $model = Applicant::lockForUpdate()->findOrFail($applicant);
 
-        if ($model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
-            return response()->json([
-                'message' => 'A counter can only be recorded while an offer is awaiting a response.',
-            ], 422);
+            if ($model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+                return ['error' => 'A counter can only be recorded while an offer is awaiting a response.'];
+            }
+
+            if ($model->negotiations()->where('status', 'Pending')->exists()) {
+                return ['error' => 'A counter is already awaiting a decision.'];
+            }
+
+            $round = ((int) $model->negotiations()->max('round')) + 1;
+            $model->negotiations()->create([
+                'round'  => $round,
+                'amount' => $data['amount'],
+                'note'   => $data['note'] ?? null,
+                'status' => 'Pending',
+            ]);
+
+            return ['model' => $model, 'round' => $round];
+        });
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], 422);
         }
 
-        if ($model->negotiations()->where('status', 'Pending')->exists()) {
-            return response()->json([
-                'message' => 'A counter is already awaiting a decision.',
-            ], 422);
-        }
-
-        $round = ((int) $model->negotiations()->max('round')) + 1;
-        $model->negotiations()->create([
-            'round'  => $round,
-            'amount' => $data['amount'],
-            'note'   => $data['note'] ?? null,
-            'status' => 'Pending',
-        ]);
+        ['model' => $model, 'round' => $round] = $result;
 
         AuditLogger::log(
             action: 'Counter-offer recorded',
@@ -761,35 +767,34 @@ class FinalEvaluationController extends Controller
             'note'     => ['nullable', 'string'],
         ]);
 
-        $model = Applicant::with(['jobPost'])->findOrFail($applicant);
-        $round = OfferNegotiation::where('applicant_id', $model->applicant_id)
-            ->where('offer_negotiation_id', $negotiation)
-            ->firstOrFail();
+        $result = DB::transaction(function () use ($applicant, $negotiation, $request, $data) {
+            $model = Applicant::with(['jobPost'])->lockForUpdate()->findOrFail($applicant);
+            $round = OfferNegotiation::where('applicant_id', $model->applicant_id)
+                ->where('offer_negotiation_id', $negotiation)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($round->status !== 'Pending' || $model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
-            return response()->json([
-                'message' => 'Only a pending counter on an open offer can be decided.',
-            ], 422);
-        }
+            if ($round->status !== 'Pending' || $model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+                return ['error' => 'Only a pending counter on an open offer can be decided.'];
+            }
 
-        if ($data['decision'] === 'rejected') {
-            $round->update([
-                'status'              => 'Rejected',
-                'decided_at'          => now(),
-                'decided_by_user_id'  => $request->user()?->system_user_id,
-                'decision_note'       => $data['note'] ?? null,
-            ]);
+            if ($data['decision'] === 'rejected') {
+                $round->update([
+                    'status'              => 'Rejected',
+                    'decided_at'          => now(),
+                    'decided_by_user_id'  => $request->user()?->system_user_id,
+                    'decision_note'       => $data['note'] ?? null,
+                ]);
 
-            return $this->offerResource($model);
-        }
+                return ['model' => $model, 'round' => $round];
+            }
 
-        $violation = OfferWageBand::violation($model, (float) $round->amount, $request->user());
-        if ($violation !== null) {
-            return response()->json(['message' => $violation], 422);
-        }
+            $violation = OfferWageBand::violation($model, (float) $round->amount, $request->user());
+            if ($violation !== null) {
+                return ['error' => $violation];
+            }
 
-        $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
-        DB::transaction(function () use ($model, $round, $request, $data, $expiresAt) {
+            $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
             $model->update([
                 'offer_salary'     => $round->amount,
                 'offer_sent_at'    => now(),
@@ -801,7 +806,21 @@ class FinalEvaluationController extends Controller
                 'decided_by_user_id' => $request->user()?->system_user_id,
                 'decision_note'      => $data['note'] ?? null,
             ]);
+
+            return ['model' => $model, 'round' => $round, 'expiresAt' => $expiresAt];
         });
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], 422);
+        }
+
+        ['model' => $model, 'round' => $round] = $result;
+
+        if ($data['decision'] === 'rejected') {
+            return $this->offerResource($model);
+        }
+
+        $expiresAt = $result['expiresAt'];
 
         $offeredPosition = $model->jobPost?->title ?? 'Position';
         $final = $model->finalEvaluation()->latest('evaluation_id')->first();
