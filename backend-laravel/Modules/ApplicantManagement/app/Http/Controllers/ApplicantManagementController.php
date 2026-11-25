@@ -1299,6 +1299,8 @@ class ApplicantManagementController extends Controller
             }
         }
 
+        OfferService::withdrawPending($model);
+
         // The step is being redone: clear the rejection/cooldown anchors,
         // any active archive flag (since candidate returns to active pipeline),
         // and any offer reply trail so the pipeline starts clean at the
@@ -1320,6 +1322,7 @@ class ApplicantManagementController extends Controller
             'offer_response_note'        => null,
             'offer_responded_at'         => null,
             'offer_response_recorded_by' => null,
+            'offer_salary'               => null,
         ])->save();
     }
 

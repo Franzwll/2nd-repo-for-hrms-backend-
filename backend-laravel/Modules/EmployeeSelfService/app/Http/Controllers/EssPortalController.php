@@ -41,6 +41,10 @@ class EssPortalController extends Controller
      */
     private function resolveBaseSalary(?Employee $employee): float
     {
+        if ($employee?->monthly_rate !== null) {
+            return (float) $employee->monthly_rate;
+        }
+
         $grade = $employee?->salaryGrade ?? $employee?->position?->salaryGrade;
         $min = $grade?->min_salary;
         return $min !== null ? (float) $min : 0.0;
@@ -451,6 +455,7 @@ class EssPortalController extends Controller
                 'employment_type' => $employee->employment_type,
                 'date_hired' => $employee->date_hired?->toDateString(),
                 'salary_grade' => $employee->salaryGrade?->code ?? $employee->position?->salaryGrade?->code,
+                'monthly_rate' => $employee->monthly_rate !== null ? (float) $employee->monthly_rate : null,
                 'salary_step' => $employee->salary_step,
                 'phone' => $employee->phone ?? '',
                 'personal_email' => $employee->personal_email ?? '',

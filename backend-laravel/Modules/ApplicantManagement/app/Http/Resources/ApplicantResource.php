@@ -4,6 +4,7 @@ namespace Modules\ApplicantManagement\Http\Resources;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\ApplicantManagement\Services\OfferWageBand;
 
 class ApplicantResource extends JsonResource
 {
@@ -42,6 +43,23 @@ class ApplicantResource extends JsonResource
                the applicant an offer (7-day response window) and the reply is
                recorded by HR. */
             'offer_status'     => $this->offer_status,
+            'offer_salary'     => $this->offer_salary !== null ? (float) $this->offer_salary : null,
+            'offer_salary_band' => OfferWageBand::forApplicant($this->resource),
+            'offer_negotiations' => $this->negotiations()
+                ->with('decidedBy')
+                ->orderByDesc('round')
+                ->get()
+                ->map(fn ($row) => [
+                    'offer_negotiation_id' => $row->offer_negotiation_id,
+                    'round' => $row->round,
+                    'amount' => (float) $row->amount,
+                    'note' => $row->note,
+                    'status' => $row->status,
+                    'decided_at' => $row->decided_at?->toISOString(),
+                    'decided_by' => $row->decidedBy?->full_name,
+                    'decision_note' => $row->decision_note,
+                ])
+                ->values(),
             'offer_sent_at'    => $this->offer_sent_at?->toISOString(),
             'offer_expires_at' => $this->offer_expires_at?->toISOString(),
             'offer_start_date' => $this->offer_start_date?->toDateString(),

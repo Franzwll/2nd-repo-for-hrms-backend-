@@ -42,6 +42,7 @@ class Applicant extends Model
         'offer_response_note',
         'offer_responded_at',
         'offer_response_recorded_by',
+        'offer_salary',
         'source',
         'resume_file_path',
         'resume_original_name',
@@ -64,6 +65,7 @@ class Applicant extends Model
         'offer_expires_at'        => 'datetime',
         'offer_start_date'        => 'date',
         'offer_responded_at'      => 'datetime',
+        'offer_salary'            => 'decimal:2',
     ];
 
     /* ------------------------------------------------------------------ */
@@ -216,6 +218,11 @@ class Applicant extends Model
         return $this->hasMany(FinalEvaluation::class, 'applicant_id', 'applicant_id');
     }
 
+    public function negotiations(): HasMany
+    {
+        return $this->hasMany(OfferNegotiation::class, 'applicant_id', 'applicant_id');
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(ApplicantDocument::class, 'applicant_id', 'applicant_id');
@@ -272,6 +279,10 @@ class Applicant extends Model
     /** True when a pending offer passed its 7-day response window. */
     public function offerResponseExpired(): bool
     {
+        if ($this->negotiations()->where('status', 'Pending')->exists()) {
+            return false;
+        }
+
         return $this->offer_status === 'Pending'
             && $this->offer_expires_at !== null
             && $this->offer_expires_at->isPast();

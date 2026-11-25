@@ -15,11 +15,13 @@ use Modules\ApplicantManagement\Http\Resources\FinalEvaluationResource;
 use Modules\ApplicantManagement\Models\Applicant;
 use Modules\ApplicantManagement\Models\ApplicantDocument;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
+use Modules\ApplicantManagement\Models\OfferNegotiation;
 use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Services\AssessmentRequirement;
 use Modules\ApplicantManagement\Services\FinalEvaluationScoreService;
 use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
+use Modules\ApplicantManagement\Services\OfferWageBand;
 use Modules\ApplicantManagement\Services\PracticalRequirement;
 use Modules\NewHireOnboarding\Services\NewHireIntakeService;
 use Modules\RecruitmentManagement\Models\JobPost;
@@ -259,6 +261,7 @@ class FinalEvaluationController extends Controller
             // Failed in the Pipeline Overview (no offer was accepted). Any
             // stale pending offer is cleared so the record never reads as
             // "awaiting response" after the decline.
+            OfferService::withdrawPending($model);
             $model->update([
                 'stage'            => 'Rejected',
                 'offer_status'     => null,
@@ -270,6 +273,9 @@ class FinalEvaluationController extends Controller
             // Recommending the candidate supersedes any stale pending offer —
             // staff resend the offer email with the new decision.
             $keepOffer = $model->offer_status === 'Pending';
+            if (! $keepOffer) {
+                OfferService::withdrawPending($model);
+            }
             $model->update([
                 'stage' => in_array($model->stage, ['Offer', 'Hired', 'Rejected'], true)
                     ? $model->stage
@@ -320,6 +326,7 @@ class FinalEvaluationController extends Controller
         $model = Applicant::with(['jobPost'])->findOrFail($applicant);
 
         $data = $request->validate([
+            'salary'  => ['required', 'numeric', 'gt:0'],
             'details' => ['nullable', 'string'],
         ]);
 
@@ -364,7 +371,13 @@ class FinalEvaluationController extends Controller
             return response()->json(['message' => 'Applicant does not have an email address.'], 422);
         }
 
+        $violation = OfferWageBand::violation($model, (float) $data['salary'], $request->user());
+        if ($violation !== null) {
+            return response()->json(['message' => $violation], 422);
+        }
+
         $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
+        $monthlyWage = number_format((float) $data['salary'], 2);
 
         try {
             Mail::to($model->email)->send(new OfferNewJobMail(
@@ -375,6 +388,7 @@ class FinalEvaluationController extends Controller
                 responseDeadline: $expiresAt->timezone('Asia/Manila')
                     ->format('F j, Y (g:i A)'),
                 responseWindowDays: OfferService::RESPONSE_WINDOW_DAYS,
+                monthlyWage: $monthlyWage,
             ));
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Failed to send offer email to {$model->email}: " . $e->getMessage());
@@ -389,6 +403,7 @@ class FinalEvaluationController extends Controller
             'offer_status'     => 'Pending',
             'offer_sent_at'    => now(),
             'offer_expires_at' => $expiresAt,
+            'offer_salary'     => $data['salary'],
         ]);
 
         AuditLogger::log(
@@ -481,6 +496,8 @@ class FinalEvaluationController extends Controller
                     $model->job_post_id = $final->recommended_job_post_id;
                 }
 
+                OfferService::withdrawPending($model);
+
                 $model->stage = 'Hired';
                 $model->offer_status = 'Accepted';
                 $model->offer_start_date = $data['start_date'];
@@ -538,6 +555,8 @@ class FinalEvaluationController extends Controller
 
             // Declined — failed in the pipeline, no onboarding. Decliners are
             // welcome back anytime: no rejected_at, so no cooldown.
+            OfferService::withdrawPending($model);
+            
             $model->update([
                 'stage'        => 'Rejected',
                 'offer_status' => 'Declined',
@@ -580,6 +599,22 @@ class FinalEvaluationController extends Controller
         }
 
         $model->update($data);
+
+        // When changing to Not Recommended, clear any pending offer and counters
+        if (isset($data['recommendation']) && $data['recommendation'] === 'Not Recommended') {
+            $applicant = $model->applicant;
+            if ($applicant && $applicant->stage === 'Offer' && $applicant->offer_status === 'Pending') {
+                OfferService::withdrawPending($applicant);
+                $applicant->update([
+                    'stage'            => 'Rejected',
+                    'offer_status'     => null,
+                    'offer_sent_at'    => null,
+                    'offer_expires_at' => null,
+                    'offer_salary'     => null,
+                    'rejected_at'      => now(),
+                ]);
+            }
+        }
 
         return response()->json(new FinalEvaluationResource($model->load(['applicant.jobPost.department', 'recommendedJobPost'])));
     }
@@ -673,5 +708,140 @@ class FinalEvaluationController extends Controller
             ],
             'blocking_verification_issues' => (int) $blockingDiscrepancies,
         ];
+    }
+
+    /* POST /api/v1/applicants/{applicant}/offer/counter */
+    public function counter(Request $request, int $applicant): JsonResponse
+    {
+        OfferService::expireOverdue();
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'note'   => ['nullable', 'string'],
+        ]);
+
+        $model = Applicant::lockForUpdate()->findOrFail($applicant);
+
+        if ($model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+            return response()->json([
+                'message' => 'A counter can only be recorded while an offer is awaiting a response.',
+            ], 422);
+        }
+
+        if ($model->negotiations()->where('status', 'Pending')->exists()) {
+            return response()->json([
+                'message' => 'A counter is already awaiting a decision.',
+            ], 422);
+        }
+
+        $round = ((int) $model->negotiations()->max('round')) + 1;
+        $model->negotiations()->create([
+            'round'  => $round,
+            'amount' => $data['amount'],
+            'note'   => $data['note'] ?? null,
+            'status' => 'Pending',
+        ]);
+
+        AuditLogger::log(
+            action: 'Counter-offer recorded',
+            module: 'Applicant Management',
+            targetType: 'Applicant',
+            targetId: (string) $model->applicant_id,
+            details: "Round {$round} counter of PHP " . number_format((float) $data['amount'], 2) . " recorded for {$model->name}.",
+        );
+
+        return $this->offerResource($model);
+    }
+
+    /* POST /api/v1/applicants/{applicant}/offer/counter/{negotiation}/decision */
+    public function decideCounter(Request $request, int $applicant, int $negotiation): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', 'string', 'in:accepted,rejected'],
+            'note'     => ['nullable', 'string'],
+        ]);
+
+        $model = Applicant::with(['jobPost'])->findOrFail($applicant);
+        $round = OfferNegotiation::where('applicant_id', $model->applicant_id)
+            ->where('offer_negotiation_id', $negotiation)
+            ->firstOrFail();
+
+        if ($round->status !== 'Pending' || $model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+            return response()->json([
+                'message' => 'Only a pending counter on an open offer can be decided.',
+            ], 422);
+        }
+
+        if ($data['decision'] === 'rejected') {
+            $round->update([
+                'status'              => 'Rejected',
+                'decided_at'          => now(),
+                'decided_by_user_id'  => $request->user()?->system_user_id,
+                'decision_note'       => $data['note'] ?? null,
+            ]);
+
+            return $this->offerResource($model);
+        }
+
+        $violation = OfferWageBand::violation($model, (float) $round->amount, $request->user());
+        if ($violation !== null) {
+            return response()->json(['message' => $violation], 422);
+        }
+
+        $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
+        DB::transaction(function () use ($model, $round, $request, $data, $expiresAt) {
+            $model->update([
+                'offer_salary'     => $round->amount,
+                'offer_sent_at'    => now(),
+                'offer_expires_at' => $expiresAt,
+            ]);
+            $round->update([
+                'status'             => 'Accepted',
+                'decided_at'         => now(),
+                'decided_by_user_id' => $request->user()?->system_user_id,
+                'decision_note'      => $data['note'] ?? null,
+            ]);
+        });
+
+        $offeredPosition = $model->jobPost?->title ?? 'Position';
+        $final = $model->finalEvaluation()->latest('evaluation_id')->first();
+        if ($final?->recommendation === 'For Another Position' && $final->recommendedJobPost) {
+            $offeredPosition = $final->recommendedJobPost->title;
+        }
+
+        try {
+            Mail::to($model->email)->send(new OfferNewJobMail(
+                recipientEmail: $model->email,
+                applicantName: $model->name,
+                offeredPosition: $offeredPosition,
+                responseDeadline: $expiresAt->timezone('Asia/Manila')->format('F j, Y (g:i A)'),
+                responseWindowDays: OfferService::RESPONSE_WINDOW_DAYS,
+                monthlyWage: number_format((float) $round->amount, 2),
+            ));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Accepted counter email failed for {$model->email}: " . $e->getMessage());
+            AuditLogger::log(
+                action: 'Counter-offer accepted',
+                module: 'Applicant Management',
+                severity: 'Warning',
+                targetType: 'Applicant',
+                targetId: (string) $model->applicant_id,
+                details: "Accepted round {$round->round} at PHP " . number_format((float) $round->amount, 2) . " but the offer email could not be sent.",
+            );
+
+            $payload = (new ApplicantResource($model->fresh()->load(['jobPost.department', 'negotiations.decidedBy'])))->resolve();
+            $payload['mail_warning'] = 'The wage was updated, but the offer email could not be sent.';
+
+            return response()->json($payload);
+        }
+
+        return $this->offerResource($model);
+    }
+
+    private function offerResource(Applicant $model): JsonResponse
+    {
+        return response()->json(new ApplicantResource(
+            $model->fresh()->load(['jobPost.department', 'negotiations.decidedBy'])
+        ));
     }
 }
