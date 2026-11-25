@@ -202,6 +202,7 @@ import {
   applicantDocumentsApi,
   applicantsApi,
   assessmentInvitesApi,
+  assessmentQuestionsApi,
   assessmentTestsApi,
   assessmentsApi,
   auditLogApi,
@@ -977,7 +978,16 @@ function transformApiAssessmentTest(a: ApiAssessmentTest): AssessmentTestRow {
     ? a.questions_json.map((q: any, idx: number) =>
         typeof q === "string"
           ? { question: q, points: 20 }
-          : { question: q.question ?? `Question ${idx + 1}`, points: q.points ?? 20 },
+          : {
+              question: q.question ?? `Question ${idx + 1}`,
+              points: q.points ?? 20,
+              ...(typeof q.title === "string" ? { title: q.title } : {}),
+              ...(q.scenario !== undefined ? { scenario: q.scenario } : {}),
+              ...(Array.isArray(q.options) ? { options: q.options } : {}),
+              ...(typeof q.correct_index === "number"
+                ? { correct_index: q.correct_index }
+                : {}),
+            },
       )
     : [];
   return {
@@ -4815,7 +4825,7 @@ export function ScreeningReferenceManager() {
   );
 }
 
-export type MockAssessmentQuestion = {
+export type AssessmentRunnerQuestion = {
   title: string;
   scenario: string;
   options: string[];
@@ -4823,432 +4833,8 @@ export type MockAssessmentQuestion = {
   points: number;
 };
 
-/** Mock question set for the candidate-facing assessment test runner. */
-export const MOCK_ASSESSMENT_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Handle Electrical Issue Promptly",
-    scenario:
-      "You have checked in a guest to their assigned room. The guest has settled in and uses an electric appliance, which causes a spark, and the electricity trips on the entire floor. What would you do?",
-    options: [
-      "The first thing would be to immediately call all guests on the intercom and inform them about the situation, telling them that help is reaching them soon.",
-      "Immediately go to the floor, quickly gather all the guests, and help them safely reach an area where they can be comfortable.",
-      "The first thing is to give any form of light, such as candles, in every room so the guests can take their belongings at the earliest and then be gathered in a safe place.",
-      "Inform the guests about the issue and let them stay in the room until the issue is resolved.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Handle Guest Complaint With Care",
-    scenario:
-      "A guest approaches the front desk and complains that their room was not cleaned before check-in, even though the system shows it as inspected. The guest is upset and other guests are waiting in line. What would you do?",
-    options: [
-      "Tell the guest the system shows the room as clean, so there must be a misunderstanding, and ask them to wait.",
-      "Apologize sincerely, offer a room change or immediate re-cleaning, and assure the guest you will personally follow up.",
-      "Ask the guest to come back later once the line is clear so you can discuss the issue privately.",
-      "Offer a discount right away without checking what actually happened in the room.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Prioritize Food Safety",
-    scenario:
-      "During a busy dinner service, you notice a co-worker place cooked food on a tray that previously held raw ingredients without cleaning it. Orders are piling up. What would you do?",
-    options: [
-      "Say nothing to avoid slowing down the service, since the food will be served hot anyway.",
-      "Stop the tray from being served, inform the co-worker, replace it with a clean tray, and notify the supervisor.",
-      "Wipe the tray quickly with a dry cloth and continue serving to keep up with orders.",
-      "Serve the food and mention the issue to the supervisor after the shift ends.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Manage Overlapping Reservations",
-    scenario:
-      "Two guests arrive at the same time claiming the same reserved table. The reservation book shows one entry clearly, but the other guest insists they booked by phone. Both are getting impatient. What would you do?",
-    options: [
-      "Give the table to whoever arrived first and ask the other guest to wait without a clear plan.",
-      "Stay calm, verify the reservation record, offer the table to the confirmed booking, and seat the other guest at a comparable table with a complimentary gesture.",
-      "Tell both guests the table is unavailable and ask them to choose another restaurant.",
-      "Ask the two guests to decide between themselves who gets the table.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Support the Team During Rush Hour",
-    scenario:
-      "It is peak check-in time, the lobby is full, and a co-worker at the next counter is struggling with a difficult transaction while your own line is moving smoothly. What would you do?",
-    options: [
-      "Focus only on your own line so you finish faster, since helping might slow you down.",
-      "Signal your supervisor, keep your line moving, and assist your co-worker as soon as there is a short gap without leaving guests unattended.",
-      "Take over your co-worker's transaction immediately and leave your own guests waiting.",
-      "Ignore the situation because it is the supervisor's responsibility, not yours.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-const FRONT_OFFICE_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Handle Electrical Issue Promptly",
-    scenario:
-      "You have checked in a guest to their assigned room. The guest has settled in and uses an electric appliance, which causes a spark, and the electricity trips on the entire floor. What would you do?",
-    options: [
-      "Call all guests on the intercom at once and tell them help is on the way.",
-      "Immediately go to the floor, quickly gather all the guests, and help them safely reach an area where they can be comfortable.",
-      "Hand out candles to every room so guests can collect their belongings.",
-      "Ask guests to stay in their rooms until the issue is resolved.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Handle Guest Complaint With Care",
-    scenario:
-      "A guest complains at the front desk that their room was not cleaned before check-in, even though the system shows it as inspected. The guest is upset and other guests are waiting in line. What would you do?",
-    options: [
-      "Insist the system shows the room as clean and ask the guest to wait.",
-      "Apologize sincerely, offer a room change or immediate re-cleaning, and personally follow up.",
-      "Ask the guest to return later once the line is clear.",
-      "Offer a discount immediately without checking the room.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Manage Overlapping Reservations",
-    scenario:
-      "Two guests arrive at the same time claiming the same reservation. The book shows one entry clearly, but the other guest insists they booked by phone. Both are impatient. What would you do?",
-    options: [
-      "Give the slot to whoever arrived first with no backup plan.",
-      "Stay calm, verify the record, honor the confirmed booking, and seat the other guest at a comparable option with a complimentary gesture.",
-      "Tell both guests nothing is available and turn them away.",
-      "Ask the two guests to decide between themselves.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Handle a Fully Booked Night",
-    scenario:
-      "A guest with a confirmed reservation arrives, but the hotel is fully booked due to an earlier system error. The guest is tired after a long trip. What would you do?",
-    options: [
-      "Tell the guest there is nothing you can do and suggest they find another hotel themselves.",
-      "Apologize, arrange a comparable nearby hotel at no extra cost, cover the transport, and follow up the next day.",
-      "Ask the guest to share a room with another party for the night.",
-      "Blame the system error and ask the guest to wait in the lobby until someone checks out.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Support the Team During Rush Hour",
-    scenario:
-      "It is peak check-in time, the lobby is full, and a co-worker at the next counter is struggling with a difficult transaction while your own line is moving smoothly. What would you do?",
-    options: [
-      "Focus only on your own line so you finish faster.",
-      "Signal your supervisor, keep your line moving, and assist your co-worker as soon as there is a short gap without leaving guests unattended.",
-      "Abandon your own guests to take over the co-worker's transaction.",
-      "Ignore it since it is the supervisor's responsibility.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-const SERVICE_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Prioritize Food Safety",
-    scenario:
-      "During a busy dinner service, you notice a co-worker place cooked food on a tray that previously held raw ingredients without cleaning it. Orders are piling up. What would you do?",
-    options: [
-      "Say nothing to avoid slowing service.",
-      "Stop the tray from being served, inform the co-worker, replace it with a clean tray, and notify the supervisor.",
-      "Wipe the tray quickly with a dry cloth and keep serving.",
-      "Serve the food and mention it after the shift.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Fix a Wrong Order Gracefully",
-    scenario:
-      "A guest flags that the dish served is not what they ordered, and they have already waited a long time. The kitchen is slammed. What would you do?",
-    options: [
-      "Tell the guest the kitchen is busy and they must wait without updates.",
-      "Apologize, confirm the correct order, prioritize the remake with the kitchen, and keep the guest updated until it arrives.",
-      "Argue that the order ticket matches what was served.",
-      "Remove the dish and bring the bill to turn the table faster.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Respond to a Spill Near a Guest",
-    scenario:
-      "You accidentally spill soup near a guest's table. No one is hurt, but the guest is startled and their sleeve has a small stain. What would you do?",
-    options: [
-      "Quickly walk away and let someone else handle it.",
-      "Check the guest is okay, apologize, clean the area at once, offer to have the garment cleaned, and replace the dish.",
-      "Blame the crowded layout and continue serving.",
-      "Offer a discount only if the guest complains loudly.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Manage Overlapping Reservations",
-    scenario:
-      "Two parties claim the same reserved table at peak hours. The book shows one entry, but the other party insists they booked by phone. What would you do?",
-    options: [
-      "Seat whoever arrived first with no plan for the other party.",
-      "Stay calm, verify the record, honor the confirmed booking, and seat the other party at a comparable table with a complimentary gesture.",
-      "Declare the table unavailable for both parties.",
-      "Let the two parties argue it out.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Help the Team at Peak Hours",
-    scenario:
-      "The dining area is full, a co-worker is overwhelmed with a large table, and your own section is under control. What would you do?",
-    options: [
-      "Stay in your section and watch so you are not blamed for mistakes.",
-      "Keep your section covered while assisting with refills, clearing, or running food whenever there is a gap.",
-      "Take over their table completely and leave your guests unattended.",
-      "Do nothing since sections are strictly assigned.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-const BAR_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Handle an Intoxicated Guest",
-    scenario:
-      "A visibly intoxicated guest demands another strong drink and becomes insistent when you hesitate. What would you do?",
-    options: [
-      "Serve the drink to avoid conflict.",
-      "Politely refuse further alcohol, offer water or food, and inform your supervisor following house policy.",
-      "Serve a weaker drink without telling the guest.",
-      "Ask other guests to calm the person down.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Verify Age Before Serving",
-    scenario:
-      "A young-looking guest orders a cocktail but cannot present a valid ID, claiming they left it in their room. What would you do?",
-    options: [
-      "Serve them since they look old enough.",
-      "Politely decline alcohol service without a valid ID, per policy, and offer a non-alcoholic alternative.",
-      "Serve one drink as an exception this time.",
-      "Ask another bartender to serve them instead.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Broken Glass Near the Ice Bin",
-    scenario:
-      "A glass shatters near the open ice bin during a rush, and fragments may have fallen into the ice. Drink orders are waiting. What would you do?",
-    options: [
-      "Scoop around the fragments and keep using the ice to save time.",
-      "Stop using the ice at once, discard all contaminated ice, clean and sanitize the bin, refill with fresh ice, and remake affected drinks.",
-      "Pick out the visible pieces and continue serving.",
-      "Close the bar until the end of the shift.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Manage a Long Bar Queue",
-    scenario:
-      "A long queue forms at the bar and waiting guests are getting restless. You are the only bartender for the next few minutes. What would you do?",
-    options: [
-      "Serve friends and familiar faces first to move faster.",
-      "Acknowledge waiting guests, serve strictly in order, keep the pace steady, and call for backup support.",
-      "Rush pours and skip standard measures to go faster.",
-      "Stop taking new orders until the queue disappears on its own.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Remake a Rejected Cocktail",
-    scenario:
-      "A guest sends back a cocktail, saying it tastes wrong. You followed the recipe, but the guest is disappointed. What would you do?",
-    options: [
-      "Insist the drink is correct and refuse to remake it.",
-      "Apologize, confirm their preferred taste, and remake the drink promptly.",
-      "Charge them for a second drink before remaking.",
-      "Blame the recipe and walk away.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-const KITCHEN_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Stop Cross-Contamination",
-    scenario:
-      "During a busy service, you see cooked food placed on a tray that previously held raw ingredients without being cleaned. Orders are piling up. What would you do?",
-    options: [
-      "Say nothing since the food will be served hot.",
-      "Stop the tray from being served, replace it with a clean one, inform the co-worker, and notify the supervisor.",
-      "Wipe the tray with a dry cloth and keep serving.",
-      "Report it only after the shift ends.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Respond to a Grease Flare-Up",
-    scenario:
-      "A small grease flare-up starts in a pan on your station while several orders are on the fire. What would you do?",
-    options: [
-      "Throw water on the pan to put it out quickly.",
-      "Stay calm, turn off the heat if safe, smother the flames with a lid, and call for help per kitchen safety procedure.",
-      "Carry the burning pan across the kitchen to the sink.",
-      "Ignore it and keep cooking since it looks small.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Follow the Recipe Under Pressure",
-    scenario:
-      "You run out of a key ingredient mid-service and the next delivery is an hour away. The head cook is busy. What would you do?",
-    options: [
-      "Substitute silently with whatever is nearby and say nothing.",
-      "Inform the head cook at once, suggest approved alternatives, and only proceed with their go-ahead.",
-      "Skip the ingredient and hope guests do not notice.",
-      "Remove the dish from the pass without telling anyone.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Keep the Station Hygienic",
-    scenario:
-      "Your station surfaces and tools have built-up residue halfway through service, but tickets keep coming. What would you do?",
-    options: [
-      "Keep cooking — cleaning can wait until closing.",
-      "Clean and sanitize tools and surfaces at the earliest gap without delaying orders, following the cleaning schedule.",
-      "Rinse everything with water only at the end of the night.",
-      "Borrow a co-worker's clean tools and return them dirty.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Plate Consistently at Speed",
-    scenario:
-      "Plates are leaving your station looking different from one another during a rush, and the supervisor flags inconsistent portions. What would you do?",
-    options: [
-      "Plate faster and ignore presentation until the rush ends.",
-      "Slow just enough to follow the standard portioning and plating guide so every plate matches.",
-      "Serve larger portions to please guests regardless of standard.",
-      "Blame the rush and continue as before.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-const HOUSEKEEPING_QUESTIONS: MockAssessmentQuestion[] = [
-  {
-    title: "Handle a Dirty Room Complaint",
-    scenario:
-      "A guest complains their room was not properly cleaned — dusty surfaces and an unemptied bin — shortly before they must leave for an event. What would you do?",
-    options: [
-      "Tell them housekeeping already finished the room and move on.",
-      "Apologize, re-clean the room immediately focusing on the reported issues, and confirm with the guest before they leave.",
-      "Ask them to wait until the next scheduled cleaning.",
-      "Offer a discount without checking the room.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Use Cleaning Chemicals Safely",
-    scenario:
-      "You need to clean a heavily stained bathroom, and a co-worker suggests mixing two strong chemicals to work faster. What would you do?",
-    options: [
-      "Mix them since a co-worker recommended it.",
-      "Refuse to mix chemicals, follow label instructions and dilution charts, wear protective gear, and ventilate the room.",
-      "Use extra amounts of one chemical without measuring.",
-      "Skip protective gear to finish faster.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Handle Found Valuables",
-    scenario:
-      "While cleaning a checked-out room, you find an expensive watch under the pillow. No one has reported it yet. What would you do?",
-    options: [
-      "Keep it aside personally and wait to see if anyone asks.",
-      "Secure it immediately and turn it over to lost-and-found following hotel procedure with proper documentation.",
-      "Leave it where it is for the next guest.",
-      "Ask co-workers if anyone wants it.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Respect a Do-Not-Disturb Sign",
-    scenario:
-      "A room on your list shows do-not-disturb past normal cleaning hours, and the guest has not responded to calls. Checkout pressure is building. What would you do?",
-    options: [
-      "Enter anyway since the schedule must be followed.",
-      "Respect the sign, inform your supervisor of the delay, and return at the next appropriate interval per procedure.",
-      "Knock repeatedly until the guest answers.",
-      "Skip the room entirely without reporting it.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-  {
-    title: "Turn Over Rooms at Peak Checkout",
-    scenario:
-      "Several rooms check out at once and new guests are arriving early. Your cart is low on linen and amenities. What would you do?",
-    options: [
-      "Clean rooms partially to appear fast.",
-      "Prioritize by arrival times, restock the cart first, then clean each room fully to standard before release.",
-      "Release rooms without inspection to save time.",
-      "Wait for someone else to restock while standing by.",
-    ],
-    correctIndex: 1,
-    points: 20,
-  },
-];
-
-/** Picks the mock question set matching the candidate's position. */
-export const MOCK_ASSESSMENT_QUESTIONS_BY_POSITION: Record<string, MockAssessmentQuestion[]> = {
-  "Front Desk Receptionist": FRONT_OFFICE_QUESTIONS,
-  "Guest Relations Officer": FRONT_OFFICE_QUESTIONS,
-  "Restaurant Server": SERVICE_QUESTIONS,
-  Bartender: BAR_QUESTIONS,
-  "Line Cook": KITCHEN_QUESTIONS,
-  "Pastry Chef": KITCHEN_QUESTIONS,
-  "Housekeeping Attendant": HOUSEKEEPING_QUESTIONS,
-};
-
-export function getMockAssessmentQuestions(position: string): MockAssessmentQuestion[] {
-  return MOCK_ASSESSMENT_QUESTIONS_BY_POSITION[position] ?? MOCK_ASSESSMENT_QUESTIONS;
-}
-
-/** Countdown budget for the mock assessment test runner (10 minutes). */
-export const MOCK_TEST_DURATION_SECONDS = 10 * 60;
+/** Countdown budget for the assessment test runner (10 minutes). */
+export const ASSESSMENT_TEST_DURATION_SECONDS = 10 * 60;
 
 /* ------------------------------------------------------------------ */
 /* Supporting Document Verification — inline section of the applicant  */
@@ -8345,18 +7931,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [testTitle, setTestTitle] = useState("");
   const [testAssessor, setTestAssessor] = useState("");
   const [testDate, setTestDate] = useState(() => isoOf(new Date()));
-  const [testQuestions, setTestQuestions] = useState<{ question: string; points: number }[]>([
-    { question: "", points: 20 },
-  ]);
   const [testScores, setTestScores] = useState<Record<string, number>>({});
   const [testPassing, setTestPassing] = useState(75);
   const [testRemarks, setTestRemarks] = useState("");
-  /* --- Mock test runner state (candidate-facing quiz, Image 1 layout) --- */
+  /* --- Assessment test runner state (candidate-facing quiz, Image 1 layout) --- */
   const [testStep, setTestStep] = useState(0);
   const [testAnswers, setTestAnswers] = useState<Record<number, number>>({});
-  const [testTimeLeft, setTestTimeLeft] = useState(MOCK_TEST_DURATION_SECONDS);
-  const [testQuestionSet, setTestQuestionSet] =
-    useState<MockAssessmentQuestion[]>(MOCK_ASSESSMENT_QUESTIONS);
+  const [testTimeLeft, setTestTimeLeft] = useState(ASSESSMENT_TEST_DURATION_SECONDS);
+  const [testQuestionSet, setTestQuestionSet] = useState<AssessmentRunnerQuestion[]>([]);
   /** Candidate's picked options per saved test row (row id -> question idx -> option idx). */
   const [testAnswerMap, setTestAnswerMap] = useState<Record<string, Record<number, number>>>({});
   const testAutoSubmitted = useRef(false);
@@ -11189,38 +10771,61 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     ? referralCandidates
     : matchingReferralCandidates;
 
-  /** Opens the Assessment Test runner pre-filled for the candidate's position. */
-  const openAssessmentTest = (a: Applicant) => {
-    const questionSet = getMockAssessmentQuestions(a.position);
+  /** Opens the Assessment Test runner using the position's active bank. */
+  const openAssessmentTest = async (a: Applicant) => {
+    const positionId = dbJobPosts.find(
+      (post) => String(post.job_post_id) === String(a.jobId),
+    )?.position_id;
+    if (!positionId) {
+      toast.error("This applicant has no linked position. Sync the job post first.");
+      return;
+    }
+
+    let questionSet: AssessmentRunnerQuestion[];
+    try {
+      const { questions } = await assessmentQuestionsApi.list(positionId);
+      questionSet = questions
+        .filter((q) => q.is_active)
+        .map((q) => ({
+          title: q.title,
+          scenario: q.scenario ?? "",
+          options: q.options,
+          correctIndex: q.correct_index,
+          points: Number(q.points),
+        }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not load the position question bank.");
+      return;
+    }
+
+    if (questionSet.length === 0) {
+      toast.error("This position has no active assessment questions. Add them in Core HCM.");
+      return;
+    }
+
     setTestingTest(a);
     setTestTitle(`${a.position} — Job Knowledge Test`);
     // Defaults to the logged-in staff member processing the test.
     setTestAssessor(loggedInAssessorId);
     setTestDate(isoOf(new Date()));
     setTestQuestionSet(questionSet);
-    setTestQuestions(
-      questionSet.map((q) => ({
-        question: `${q.title} — ${q.scenario}`,
-        points: q.points,
-      })),
-    );
     setTestScores({});
     setTestPassing(75);
     setTestRemarks("");
     setTestStep(0);
     setTestAnswers({});
-    setTestTimeLeft(MOCK_TEST_DURATION_SECONDS);
+    setTestTimeLeft(ASSESSMENT_TEST_DURATION_SECONDS);
     testAutoSubmitted.current = false;
   };
 
-  /** Selects an option for a mock test question and auto-scores it. */
+  /** Selects an option for the current question and auto-scores it. */
   const selectTestOption = (qIdx: number, optIdx: number) => {
-    const mock = testQuestionSet[qIdx];
-    if (!mock) return;
+    const question = testQuestionSet[qIdx];
+    if (!question) return;
     setTestAnswers((prev) => ({ ...prev, [qIdx]: optIdx }));
     setTestScores((prev) => ({
       ...prev,
-      [String(qIdx)]: optIdx === mock.correctIndex ? mock.points : 0,
+      [String(qIdx)]: optIdx === question.correctIndex ? question.points : 0,
     }));
   };
 
@@ -11241,7 +10846,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     setTestingTest(null);
     setTestStep(0);
     setTestAnswers({});
-    setTestTimeLeft(MOCK_TEST_DURATION_SECONDS);
+    setTestTimeLeft(ASSESSMENT_TEST_DURATION_SECONDS);
     testAutoSubmitted.current = false;
   };
 
@@ -11275,16 +10880,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     if (!a.dbId) {
       throw new Error("Sync the applicant record first — the test link needs a saved applicant.");
     }
-    const bank = getMockAssessmentQuestions(a.position);
     const invite = await assessmentInvitesApi.create(a.dbId, {
       test_title: `${a.position} — Job Knowledge Test`,
-      questions_json: bank.map((q) => ({
-        title: q.title,
-        scenario: q.scenario,
-        options: q.options,
-        correctIndex: q.correctIndex,
-        points: q.points,
-      })),
       passing_score: 75,
     });
     return {
@@ -11337,6 +10934,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     }
     const cleaned = questionSet.map((q) => ({
       question: `${q.title} — ${q.scenario}`,
+      title: q.title,
+      scenario: q.scenario,
+      options: q.options,
+      correct_index: q.correctIndex,
       points: q.points,
     }));
     const correctCount = questionSet.filter((q, idx) => testAnswers[idx] === q.correctIndex).length;
@@ -13183,7 +12784,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               !isInterviewLocked(live)
             );
           })()}
-          onStartTest={() => openAssessmentTest(viewedApplicant)}
+          onStartTest={() => void openAssessmentTest(viewedApplicant)}
           onStartPractical={() => openPractical(viewedApplicant)}
           onCopyTestLink={() => copyApplicantTestLink(viewedApplicant)}
           inviteBusy={inviteBusyId === viewedApplicant.id}
@@ -16832,7 +16433,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   : null,
                                 onRecord: () => {
                                   setPreviewApplicant(null);
-                                  openAssessmentTest(a);
+                                  void openAssessmentTest(a);
                                 },
                                 onSendLink: () => void copyApplicantTestLink(a),
                               },
@@ -19683,8 +19284,6 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
           {viewingTestAnswers &&
             (() => {
               const row = viewingTestAnswers;
-              const mockSet = getMockAssessmentQuestions(row.position);
-              const useMock = mockSet.length === row.questions.length;
               const picked = testAnswerMap[row.id] ?? {};
               return (
                 <>
@@ -19697,92 +19296,72 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-3">
-                    {(useMock ? mockSet : []).map((q, idx) =>
-                      useMock ? (
+                    {row.questions.map((q, idx) => {
+                      const options = q.options ?? [];
+                      const correctIndex = q.correct_index ?? -1;
+                      return (
                         <div key={idx} className="rounded-md border border-border p-3">
                           <p className="text-sm font-semibold">
-                            Q{idx + 1}. {q.title}
+                            Q{idx + 1}. {q.title || q.question}
                           </p>
-                          <p className="mt-0.5 text-xs text-muted-foreground">{q.scenario}</p>
-                          <div className="mt-2 space-y-1.5">
-                            {q.options.map((opt, optIdx) => {
-                              const isCorrect = optIdx === q.correctIndex;
-                              const isPicked = picked[idx] === optIdx;
-                              return (
-                                <div
-                                  key={optIdx}
-                                  className={cn(
-                                    "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs",
-                                    isCorrect
-                                      ? "border-success/50 bg-success/10"
-                                      : isPicked
-                                        ? "border-destructive/50 bg-destructive/10"
-                                        : "border-border",
-                                  )}
-                                >
-                                  <span className="flex-1">{opt}</span>
-                                  {isCorrect && (
-                                    <Badge
-                                      variant="outline"
-                                      className="border-success/40 bg-success/10 text-success"
-                                    >
-                                      Correct answer
-                                    </Badge>
-                                  )}
-                                  {isPicked && !isCorrect && (
-                                    <Badge
-                                      variant="outline"
-                                      className="border-destructive/40 bg-destructive/10 text-destructive"
-                                    >
-                                      Your answer
-                                    </Badge>
-                                  )}
-                                  {isPicked && isCorrect && (
-                                    <Badge
-                                      variant="outline"
-                                      className="border-success/40 bg-success/10 text-success"
-                                    >
-                                      Your answer
-                                    </Badge>
-                                  )}
-                                </div>
-                              );
-                            })}
-                          </div>
+                          {q.scenario && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">{q.scenario}</p>
+                          )}
+                          {options.length > 0 && (
+                            <div className="mt-2 space-y-1.5">
+                              {options.map((opt, optIdx) => {
+                                const isCorrect = optIdx === correctIndex;
+                                const isPicked = picked[idx] === optIdx;
+                                return (
+                                  <div
+                                    key={optIdx}
+                                    className={cn(
+                                      "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs",
+                                      isCorrect
+                                        ? "border-success/50 bg-success/10"
+                                        : isPicked
+                                          ? "border-destructive/50 bg-destructive/10"
+                                          : "border-border",
+                                    )}
+                                  >
+                                    <span className="flex-1">{opt}</span>
+                                    {isCorrect && (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-success/40 bg-success/10 text-success"
+                                      >
+                                        Correct answer
+                                      </Badge>
+                                    )}
+                                    {isPicked && !isCorrect && (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-destructive/40 bg-destructive/10 text-destructive"
+                                      >
+                                        Your answer
+                                      </Badge>
+                                    )}
+                                    {isPicked && isCorrect && (
+                                      <Badge
+                                        variant="outline"
+                                        className="border-success/40 bg-success/10 text-success"
+                                      >
+                                        Your answer
+                                      </Badge>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                           {(row.scores[String(idx)] ?? 0) >= q.points ? (
                             <p className="mt-1.5 text-xs font-medium text-success">Correct</p>
                           ) : (
                             <p className="mt-1.5 text-xs font-medium text-destructive">Wrong</p>
                           )}
                         </div>
-                      ) : null,
-                    )}
-                    {!useMock &&
-                      row.questions.map((q, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-start justify-between gap-3 rounded-md border border-border px-3 py-2"
-                        >
-                          <p className="text-sm font-medium">
-                            Q{idx + 1}. {q.question}
-                          </p>
-                          {(row.scores[String(idx)] ?? 0) >= q.points ? (
-                            <Badge
-                              variant="outline"
-                              className="border-success/40 bg-success/10 text-success"
-                            >
-                              Correct
-                            </Badge>
-                          ) : (
-                            <Badge
-                              variant="outline"
-                              className="border-destructive/40 bg-destructive/10 text-destructive"
-                            >
-                              Wrong
-                            </Badge>
-                          )}
-                        </div>
-                      ))}
+                      );
+                    })}
                   </div>
                   <DialogFooter>
                     <Button variant="outline" onClick={() => setViewingTestAnswers(null)}>

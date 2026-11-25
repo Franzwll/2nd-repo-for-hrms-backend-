@@ -653,7 +653,14 @@ export type AssessmentTestRow = {
   name: string;
   position: string;
   title: string;
-  questions: { question: string; points: number }[];
+  questions: {
+    question: string;
+    points: number;
+    title?: string;
+    scenario?: string | null;
+    options?: string[];
+    correct_index?: number;
+  }[];
   scores: Record<string, number>;
   total: number;
   passing: number;
