@@ -302,6 +302,9 @@ function transformApiApplicant(raw: ApiApplicant): Applicant {
     // Offer workflow (7-day response window) — drives the Final Evaluation
     // modal's offer banner and the Accept / Decline applicant buttons.
     offerStatus: a.offer_status ?? null,
+    offerSalary: a.offer_salary ?? null,
+    offerSalaryBand: a.offer_salary_band ?? null,
+    offerNegotiations: a.offer_negotiations ?? [],
     offerSentAt: a.offer_sent_at ?? null,
     offerExpiresAt: a.offer_expires_at ?? null,
     offerStartDate: a.offer_start_date ?? null,
@@ -8231,6 +8234,21 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [offerResponseChannel, setOfferResponseChannel] = useState<OfferResponseChannel | "">("");
   const [offerResponseNote, setOfferResponseNote] = useState("");
 
+  /* Wage Offer Dialog - for sending offers with monthly wage */
+  const [sendingOfferFor, setSendingOfferFor] = useState<Applicant | null>(null);
+  const [offerSalary, setOfferSalary] = useState("");
+  const [offerDetails, setOfferDetails] = useState("");
+  const [sendOfferBusy, setSendOfferBusy] = useState(false);
+  /* Counter Offer Dialog - for recording applicant counter-offers */
+  const [recordingCounterFor, setRecordingCounterFor] = useState<Applicant | null>(null);
+  const [counterAmount, setCounterAmount] = useState("");
+  const [counterNote, setCounterNote] = useState("");
+  const [recordCounterBusy, setRecordCounterBusy] = useState(false);
+  /* Decide Counter Dialog - for accepting/rejecting counter-offers */
+  const [decidingCounterFor, setDecidingCounterFor] = useState<{ applicant: Applicant; negotiation: any } | null>(null);
+  const [decisionNote, setDecisionNote] = useState("");
+  const [decideCounterBusy, setDecideCounterBusy] = useState(false);
+
   /* Function 2: Move to Specific Stage */
   const [moveToStageFor, setMoveToStageFor] = useState<Applicant | null>(null);
   const [moveToStageTarget, setMoveToStageTarget] = useState<ReturnTargetStage>("Screened");
@@ -9484,24 +9502,32 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     );
   };
 
-  /** Emails the offer to the applicant after a final-evaluation decision
-   *  (Passed / Recommend to another Position) and starts the 7-day response
-   *  window — an unanswered offer is treated as a declined applicant.
-   *  Returns true when the offer was sent. */
-  const sendOfferEmail = async (a: Applicant): Promise<boolean> => {
+  /** Opens the wage offer dialog before sending the offer email to the applicant.
+   *  After a final-evaluation decision (Passed / Recommend to another Position),
+   *  HR enters the monthly wage and starts the 7-day response window. */
+  const openSendOfferDialog = (a: Applicant) => {
+    setSendingOfferFor(a);
+    setOfferSalary("");
+    setOfferDetails("");
+  };
+  /** Sends the offer email with the specified wage. */
+  const sendOfferEmail = async (a: Applicant, salary: number, details?: string): Promise<boolean> => {
     if (!a.dbId) {
       toast.error("This applicant has no database record — cannot send the offer email.");
       return false;
     }
     try {
-      const saved = await applicantsApi.sendOffer(a.dbId);
+      const saved = await applicantsApi.sendOffer(a.dbId, {
+        salary,
+        ...(details ? { details } : {}),
+      });
       applyOfferResult(saved);
       addAudit({
         actionType: "Offer Email Sent",
         target: a.name,
         module: "Applicant Management",
         details:
-          "Offer emailed to the applicant — 7-day response window before the offer is treated as declined.",
+          `Offer emailed to the applicant with monthly wage PHP ${salary.toLocaleString()} — 7-day response window before the offer is treated as declined.`,
       });
       toast.success(`Offer email sent to ${a.name}`, {
         description:
@@ -11722,10 +11748,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     if (recommendation === "Not Recommended") {
       toast.success(`${subject.name} did not pass — recorded as Failed in the Pipeline Overview`);
     } else {
-      // Passed / Recommend to another Position — email the offer with the
-      // 7-day response window, then show the result view so HR sees the
-      // pending offer (the reply is recorded here via Accept / Decline).
-      await sendOfferEmail(subject);
+      // Passed / Recommend to another Position — open the wage dialog to
+      // email the offer with the 7-day response window, then show the result
+      // view so HR sees the pending offer (the reply is recorded here via Accept / Decline).
+      openSendOfferDialog(subject);
       setViewingFinal(row);
     }
 
@@ -15957,7 +15983,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           variant="outline"
                                           className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
                                           title="Send the offer email to the applicant"
-                                          onClick={() => void sendOfferEmail(r.a)}
+                                          onClick={() => openSendOfferDialog(r.a)}
                                         >
                                           <Send className="h-3 w-3" /> Send offer
                                         </Button>
@@ -20353,6 +20379,285 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             >
               {unblockBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Lift Restriction
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Send Wage Offer Dialog */}
+      <Dialog
+        open={!!sendingOfferFor}
+        onOpenChange={(open) => {
+          if (!open) setSendingOfferFor(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Send className="h-5 w-5 text-primary" />
+              Send Offer with Wage
+            </DialogTitle>
+            <DialogDescription>
+              Send the offer email to {sendingOfferFor?.name} with a monthly wage amount.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {sendingOfferFor?.offerSalaryBand && (
+              <div className="rounded-md border bg-muted/30 p-3 text-xs">
+                <p className="font-semibold mb-1">Salary Band for {sendingOfferFor.position}</p>
+                <p className="text-muted-foreground">
+                  PHP {sendingOfferFor.offerSalaryBand.min.toLocaleString()} - PHP{" "}
+                  {sendingOfferFor.offerSalaryBand.max.toLocaleString()} per month
+                </p>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Monthly Wage (PHP) *</Label>
+              <Input
+                type="number"
+                placeholder="Enter monthly wage amount"
+                value={offerSalary}
+                onChange={(e) => setOfferSalary(e.target.value)}
+                min="0"
+                step="1000"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Required. The monthly wage offered to the applicant.
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Additional Details (Optional)</Label>
+              <Textarea
+                rows={3}
+                placeholder="Any additional offer details or terms..."
+                value={offerDetails}
+                onChange={(e) => setOfferDetails(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={sendOfferBusy}
+              onClick={() => setSendingOfferFor(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={sendOfferBusy || !offerSalary || Number(offerSalary) <= 0}
+              onClick={async () => {
+                if (!sendingOfferFor) return;
+                setSendOfferBusy(true);
+                const success = await sendOfferEmail(
+                  sendingOfferFor,
+                  Number(offerSalary),
+                  offerDetails || undefined,
+                );
+                setSendOfferBusy(false);
+                if (success) {
+                  setSendingOfferFor(null);
+                  syncAfterStageChange();
+                }
+              }}
+            >
+              {sendOfferBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Send Offer Email
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Record Counter Offer Dialog */}
+      <Dialog
+        open={!!recordingCounterFor}
+        onOpenChange={(open) => {
+          if (!open) setRecordingCounterFor(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-amber-600" />
+              Record Counter-Offer
+            </DialogTitle>
+            <DialogDescription>
+              Record a counter-offer from {recordingCounterFor?.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {recordingCounterFor?.offerSalary && (
+              <div className="rounded-md border bg-muted/30 p-3 text-xs">
+                <p className="font-semibold mb-1">Current Offer</p>
+                <p className="text-muted-foreground">
+                  PHP {recordingCounterFor.offerSalary.toLocaleString()} per month
+                </p>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Counter Amount (PHP) *</Label>
+              <Input
+                type="number"
+                placeholder="Enter counter-offer amount"
+                value={counterAmount}
+                onChange={(e) => setCounterAmount(e.target.value)}
+                min="0"
+                step="1000"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Note (Optional)</Label>
+              <Textarea
+                rows={3}
+                placeholder="Any notes about this counter-offer..."
+                value={counterNote}
+                onChange={(e) => setCounterNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={recordCounterBusy}
+              onClick={() => setRecordingCounterFor(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              disabled={recordCounterBusy || !counterAmount || Number(counterAmount) <= 0}
+              onClick={async () => {
+                if (!recordingCounterFor?.dbId) return;
+                setRecordCounterBusy(true);
+                try {
+                  const saved = await applicantsApi.recordCounter(recordingCounterFor.dbId, {
+                    amount: Number(counterAmount),
+                    ...(counterNote ? { note: counterNote } : {}),
+                  });
+                  applyOfferResult(saved);
+                  toast.success("Counter-offer recorded");
+                  setRecordingCounterFor(null);
+                  syncAfterStageChange();
+                } catch (e: any) {
+                  toast.error(e?.message || "Failed to record counter-offer");
+                } finally {
+                  setRecordCounterBusy(false);
+                }
+              }}
+            >
+              {recordCounterBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Record Counter
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Decide Counter Offer Dialog */}
+      <Dialog
+        open={!!decidingCounterFor}
+        onOpenChange={(open) => {
+          if (!open) setDecidingCounterFor(null);
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ClipboardCheck className="h-5 w-5 text-primary" />
+              Decide on Counter-Offer
+            </DialogTitle>
+            <DialogDescription>
+              Accept or reject the counter-offer from {decidingCounterFor?.applicant.name}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {decidingCounterFor && (
+              <div className="rounded-md border bg-muted/30 p-3 text-xs space-y-2">
+                <div>
+                  <p className="font-semibold">Counter Amount</p>
+                  <p className="text-muted-foreground">
+                    PHP {decidingCounterFor.negotiation.amount.toLocaleString()} per month
+                  </p>
+                </div>
+                {decidingCounterFor.negotiation.note && (
+                  <div>
+                    <p className="font-semibold">Applicant Note</p>
+                    <p className="text-muted-foreground">{decidingCounterFor.negotiation.note}</p>
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-semibold">Decision Note (Optional)</Label>
+              <Textarea
+                rows={3}
+                placeholder="Any notes about this decision..."
+                value={decisionNote}
+                onChange={(e) => setDecisionNote(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={decideCounterBusy}
+              onClick={() => setDecidingCounterFor(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={decideCounterBusy}
+              onClick={async () => {
+                if (!decidingCounterFor) return;
+                setDecideCounterBusy(true);
+                try {
+                  const saved = await applicantsApi.decideCounter(
+                    decidingCounterFor.applicant.dbId!,
+                    decidingCounterFor.negotiation.offer_negotiation_id,
+                    {
+                      decision: "reject",
+                      ...(decisionNote ? { note: decisionNote } : {}),
+                    },
+                  );
+                  applyOfferResult(saved);
+                  toast.success("Counter-offer rejected");
+                  setDecidingCounterFor(null);
+                  syncAfterStageChange();
+                } catch (e: any) {
+                  toast.error(e?.message || "Failed to reject counter-offer");
+                } finally {
+                  setDecideCounterBusy(false);
+                }
+              }}
+            >
+              {decideCounterBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Reject
+            </Button>
+            <Button
+              disabled={decideCounterBusy}
+              onClick={async () => {
+                if (!decidingCounterFor) return;
+                setDecideCounterBusy(true);
+                try {
+                  const saved = await applicantsApi.decideCounter(
+                    decidingCounterFor.applicant.dbId!,
+                    decidingCounterFor.negotiation.offer_negotiation_id,
+                    {
+                      decision: "accept",
+                      ...(decisionNote ? { note: decisionNote } : {}),
+                    },
+                  );
+                  applyOfferResult(saved);
+                  toast.success("Counter-offer accepted! Wage updated.");
+                  setDecidingCounterFor(null);
+                  syncAfterStageChange();
+                } catch (e: any) {
+                  toast.error(e?.message || "Failed to accept counter-offer");
+                } finally {
+                  setDecideCounterBusy(false);
+                }
+              }}
+            >
+              {decideCounterBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Accept
             </Button>
           </DialogFooter>
         </DialogContent>
