@@ -196,8 +196,8 @@ export function AssessmentQuestionBank({
 
   // Handle AI generation
   const handleGenerate = async (params: {
-    job_post_id?: number;
-    job_description?: string;
+    job_post_id?: number | undefined;
+    job_description?: string | undefined;
     categories: any[];
     difficulties: any[];
     total_questions: number;
@@ -336,13 +336,13 @@ export function AssessmentQuestionBank({
         <CardContent className="space-y-4">
           {/* Filters */}
           <div className="flex flex-wrap gap-2">
-            <div className="flex-1 min-w-[200px]">
+            <div className="flex-1 min-w-[200px] relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search questions..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="text-xs"
-                icon={<Search className="h-4 w-4" />}
+                className="pl-9 text-xs"
               />
             </div>
             <Select value={categoryFilter} onValueChange={setCategoryFilter}>
@@ -411,7 +411,7 @@ export function AssessmentQuestionBank({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pagination.currentPageItems.map((question) => (
+                  {pagination.pageItems.map((question: ApiAssessmentQuestion) => (
                     <TableRow key={question.id}>
                       <TableCell className="text-xs">
                         <div className="line-clamp-2">{question.question_text}</div>
@@ -482,12 +482,12 @@ export function AssessmentQuestionBank({
               </Table>
 
               <TablePagination
-                currentPage={pagination.currentPage}
-                totalPages={pagination.totalPages}
-                pageSize={pagination.pageSize}
-                totalItems={filteredQuestions.length}
-                onPageChange={pagination.goToPage}
-                onPageSizeChange={pagination.setPageSize}
+                page={pagination.page}
+                pageCount={pagination.pageCount}
+                from={pagination.from}
+                to={pagination.to}
+                total={pagination.total}
+                onPageChange={pagination.setPage}
               />
             </>
           )}

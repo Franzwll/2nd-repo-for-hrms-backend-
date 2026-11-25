@@ -32,8 +32,8 @@ interface AssessmentQuestionGeneratorProps {
   positionTitle: string;
   jobPosts: JobPost[];
   onGenerate: (params: {
-    job_post_id?: number;
-    job_description?: string;
+    job_post_id?: number | undefined;
+    job_description?: string | undefined;
     categories: QuestionCategory[];
     difficulties: QuestionDifficulty[];
     total_questions: number;
@@ -144,7 +144,7 @@ export function AssessmentQuestionGenerator({
           <Label className="text-xs">Select Job Post</Label>
           {jobPosts.length > 0 ? (
             <Select
-              value={selectedJobPostId?.toString()}
+              value={selectedJobPostId?.toString() ?? ""}
               onValueChange={(v) => setSelectedJobPostId(parseInt(v))}
             >
               <SelectTrigger className="text-xs">

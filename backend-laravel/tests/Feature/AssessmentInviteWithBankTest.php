@@ -7,17 +7,16 @@ use App\Models\Position;
 use App\Models\PositionAssessmentQuestion;
 use App\Models\SystemUser;
 use App\Models\SystemRole;
-use Database\Seeders\DatabaseSeeder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Modules\ApplicantManagement\Models\Applicant;
 use Modules\ApplicantManagement\Models\AssessmentInvite;
 use Modules\RecruitmentManagement\Models\JobPost;
+use Tests\Concerns\RefreshesSeededDatabase;
 use Tests\TestCase;
 
 class AssessmentInviteWithBankTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshesSeededDatabase;
 
     protected SystemUser $user;
     protected Position $position;
@@ -27,8 +26,6 @@ class AssessmentInviteWithBankTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->seed(DatabaseSeeder::class);
 
         $this->user = SystemUser::create([
             'username' => 'test_user',
@@ -70,7 +67,7 @@ class AssessmentInviteWithBankTest extends TestCase
             'name' => 'John Doe',
             'email' => 'john@example.com',
             'stage' => 'Assessment Test',
-            'status' => 'pending',
+            'status' => 'fit',
             'applied_at' => now(),
         ]);
     }
@@ -111,7 +108,10 @@ class AssessmentInviteWithBankTest extends TestCase
         $invite = AssessmentInvite::where('applicant_id', $this->applicant->applicant_id)->first();
         $this->assertNotNull($invite);
         $this->assertCount(2, $invite->questions_json);
-        $this->assertEquals('Guest Service 1', $invite->questions_json[0]['title']);
+        $this->assertEqualsCanonicalizing(
+            ['Guest Service 1', 'Safety 1'],
+            array_column($invite->questions_json, 'title')
+        );
     }
 
     public function test_invite_rejects_empty_bank(): void

@@ -1672,8 +1672,8 @@ export const assessmentQuestionsApi = {
     ),
   /** Generate AI-powered questions from job post */
   generate: (positionId: number, data: {
-    job_post_id?: number;
-    job_description?: string;
+    job_post_id?: number | undefined;
+    job_description?: string | undefined;
     categories: QuestionCategory[];
     difficulties: QuestionDifficulty[];
     total_questions: number;
