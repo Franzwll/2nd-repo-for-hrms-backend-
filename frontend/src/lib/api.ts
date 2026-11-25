@@ -1617,6 +1617,13 @@ export const assessmentQuestionsApi = {
       active_count: number;
       total_count: number;
     }>(`/positions/${positionId}/assessment-questions`),
+  /** Get the active bank for one applicant's position (staff-run test). */
+  forApplicant: (applicantId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+    }>(`/applicants/${applicantId}/assessment-questions`),
   /** Create a new question */
   create: (positionId: number, data: AssessmentQuestionInput) =>
     request<{ message: string; question: ApiAssessmentQuestion }>(

@@ -40,6 +40,45 @@ class AssessmentInviteController extends Controller
         ]);
     }
 
+    /* GET /api/v1/applicants/{applicant}/assessment-questions — active bank
+     * for the staff-run assessment. Applicant Management users can read the
+     * bank without Core HCM access; the answer key is needed to auto-score. */
+    public function bank(int $applicant): JsonResponse
+    {
+        $model = Applicant::with('jobPost.position')->findOrFail($applicant);
+        $position = $model->jobPost?->position;
+
+        if (! $position) {
+            return response()->json([
+                'message' => 'This applicant has no associated position.',
+            ], 422);
+        }
+
+        $questions = $position->assessmentQuestions()
+            ->where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn ($q) => [
+                'question_id' => $q->question_id,
+                'title' => $q->title,
+                'category' => $q->category,
+                'scenario' => $q->scenario,
+                'options' => $q->options_json,
+                'correct_index' => $q->correct_index,
+                'points' => $q->points,
+                'is_active' => $q->is_active,
+                'created_at' => $q->created_at?->toIso8601String(),
+                'updated_at' => $q->updated_at?->toIso8601String(),
+            ]);
+
+        return response()->json([
+            'position_id' => $position->position_id,
+            'position_title' => $position->title,
+            'questions' => $questions,
+        ]);
+    }
+
     /* POST /api/v1/applicants/{applicant}/assessment-invites
      * Generates a single-use link the APPLICANT opens (no login) to take the
      * assessment test and emails it to them. Questions are drawn from the

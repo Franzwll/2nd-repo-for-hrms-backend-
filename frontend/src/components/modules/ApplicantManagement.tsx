@@ -10773,17 +10773,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
 
   /** Opens the Assessment Test runner using the position's active bank. */
   const openAssessmentTest = async (a: Applicant) => {
-    const positionId = dbJobPosts.find(
-      (post) => String(post.job_post_id) === String(a.jobId),
-    )?.position_id;
-    if (!positionId) {
-      toast.error("This applicant has no linked position. Sync the job post first.");
+    if (!a.dbId) {
+      toast.error("Sync the applicant record first — the test needs a saved applicant.");
       return;
     }
 
     let questionSet: AssessmentRunnerQuestion[];
     try {
-      const { questions } = await assessmentQuestionsApi.list(positionId);
+      const { questions } = await assessmentQuestionsApi.forApplicant(a.dbId);
       questionSet = questions
         .filter((q) => q.is_active)
         .map((q) => ({

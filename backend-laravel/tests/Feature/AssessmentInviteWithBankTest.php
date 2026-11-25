@@ -114,6 +114,41 @@ class AssessmentInviteWithBankTest extends TestCase
         );
     }
 
+    public function test_staff_can_load_active_bank_for_applicant_runner(): void
+    {
+        PositionAssessmentQuestion::create([
+            'position_id' => $this->position->position_id,
+            'title' => 'Active Bank Question',
+            'category' => 'Guest Service',
+            'scenario' => 'Active scenario',
+            'options_json' => ['A', 'B', 'C', 'D'],
+            'correct_index' => 2,
+            'points' => 20,
+            'is_active' => true,
+        ]);
+
+        PositionAssessmentQuestion::create([
+            'position_id' => $this->position->position_id,
+            'title' => 'Inactive Bank Question',
+            'category' => 'Safety',
+            'scenario' => 'Inactive scenario',
+            'options_json' => ['W', 'X', 'Y', 'Z'],
+            'correct_index' => 1,
+            'points' => 20,
+            'is_active' => false,
+        ]);
+
+        Sanctum::actingAs($this->user);
+
+        $response = $this->getJson("/api/v1/applicants/{$this->applicant->applicant_id}/assessment-questions");
+
+        $response->assertOk()
+            ->assertJsonPath('position_title', 'Restaurant Server')
+            ->assertJsonCount(1, 'questions')
+            ->assertJsonPath('questions.0.title', 'Active Bank Question')
+            ->assertJsonPath('questions.0.correct_index', 2);
+    }
+
     public function test_invite_rejects_empty_bank(): void
     {
         // No questions created for the position.

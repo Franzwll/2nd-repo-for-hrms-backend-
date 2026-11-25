@@ -233,6 +233,9 @@ Route::prefix('v1')
           Route::post('applicants/{applicant}/assessment-invites', [AssessmentInviteController::class, 'store'])
                ->name('applicants.assessment-invites.store');
 
+          Route::get('applicants/{applicant}/assessment-questions', [AssessmentInviteController::class, 'bank'])
+               ->name('applicants.assessment-questions.bank');
+
           /* ------------------------------------------------------------------ */
           /* Practical assessments (designated positions only)                    */
           /* ------------------------------------------------------------------ */
