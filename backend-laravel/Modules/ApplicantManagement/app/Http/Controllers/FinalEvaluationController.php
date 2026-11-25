@@ -261,6 +261,7 @@ class FinalEvaluationController extends Controller
             // Failed in the Pipeline Overview (no offer was accepted). Any
             // stale pending offer is cleared so the record never reads as
             // "awaiting response" after the decline.
+            OfferService::withdrawPending($model);
             $model->update([
                 'stage'            => 'Rejected',
                 'offer_status'     => null,
@@ -272,6 +273,9 @@ class FinalEvaluationController extends Controller
             // Recommending the candidate supersedes any stale pending offer —
             // staff resend the offer email with the new decision.
             $keepOffer = $model->offer_status === 'Pending';
+            if (! $keepOffer) {
+                OfferService::withdrawPending($model);
+            }
             $model->update([
                 'stage' => in_array($model->stage, ['Offer', 'Hired', 'Rejected'], true)
                     ? $model->stage
@@ -492,6 +496,8 @@ class FinalEvaluationController extends Controller
                     $model->job_post_id = $final->recommended_job_post_id;
                 }
 
+                OfferService::withdrawPending($model);
+
                 $model->stage = 'Hired';
                 $model->offer_status = 'Accepted';
                 $model->offer_start_date = $data['start_date'];
@@ -549,6 +555,8 @@ class FinalEvaluationController extends Controller
 
             // Declined — failed in the pipeline, no onboarding. Decliners are
             // welcome back anytime: no rejected_at, so no cooldown.
+            OfferService::withdrawPending($model);
+            
             $model->update([
                 'stage'        => 'Rejected',
                 'offer_status' => 'Declined',
@@ -591,6 +599,22 @@ class FinalEvaluationController extends Controller
         }
 
         $model->update($data);
+
+        // When changing to Not Recommended, clear any pending offer and counters
+        if (isset($data['recommendation']) && $data['recommendation'] === 'Not Recommended') {
+            $applicant = $model->applicant;
+            if ($applicant && $applicant->stage === 'Offer' && $applicant->offer_status === 'Pending') {
+                OfferService::withdrawPending($applicant);
+                $applicant->update([
+                    'stage'            => 'Rejected',
+                    'offer_status'     => null,
+                    'offer_sent_at'    => null,
+                    'offer_expires_at' => null,
+                    'offer_salary'     => null,
+                    'rejected_at'      => now(),
+                ]);
+            }
+        }
 
         return response()->json(new FinalEvaluationResource($model->load(['applicant.jobPost.department', 'recommendedJobPost'])));
     }
