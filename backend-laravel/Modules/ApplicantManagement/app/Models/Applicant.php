@@ -279,6 +279,10 @@ class Applicant extends Model
     /** True when a pending offer passed its 7-day response window. */
     public function offerResponseExpired(): bool
     {
+        if ($this->negotiations()->where('status', 'Pending')->exists()) {
+            return false;
+        }
+
         return $this->offer_status === 'Pending'
             && $this->offer_expires_at !== null
             && $this->offer_expires_at->isPast();

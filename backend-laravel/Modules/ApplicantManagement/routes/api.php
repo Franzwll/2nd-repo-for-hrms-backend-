@@ -270,6 +270,12 @@ Route::prefix('v1')
           Route::post('applicants/{applicant}/offer/response', [FinalEvaluationController::class, 'respondToOffer'])
                ->name('applicants.offer.respond');
 
+          Route::post('applicants/{applicant}/offer/counter', [FinalEvaluationController::class, 'counter'])
+               ->name('applicants.offer.counter');
+
+          Route::post('applicants/{applicant}/offer/counter/{negotiation}/decision', [FinalEvaluationController::class, 'decideCounter'])
+               ->name('applicants.offer.counter.decision');
+
           /* ------------------------------------------------------------------ */
           /* Verification documents (COE / Certificate / Credential / Others)     */
           /* ------------------------------------------------------------------ */
