@@ -196,6 +196,9 @@ export interface ApiApplicant {
   /** Offer workflow — set when the final evaluation decision emails the
    *  applicant an offer (7-day response window) and HR records their reply. */
   offer_status?: "Pending" | "Accepted" | "Declined" | null;
+  offer_salary?: number | null;
+  offer_salary_band?: { min: number; max: number } | null;
+  offer_negotiations?: ApiOfferNegotiation[];
   offer_sent_at?: string | null;
   offer_expires_at?: string | null;
   offer_start_date?: string | null;
@@ -368,6 +371,17 @@ export interface ApiScreeningPreview extends ApiScreening {
   /** Staged supporting documents verified in-memory for the Add Applicant
    *  preview (Step 3). Negative applicant_document_ids mark unsaved rows. */
   preview_documents?: ApiApplicantDocument[];
+}
+
+export interface ApiOfferNegotiation {
+  offer_negotiation_id: number;
+  round: number;
+  amount: number;
+  note: string | null;
+  status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+  decided_at: string | null;
+  decided_by: string | null;
+  decision_note: string | null;
 }
 
 export interface ApiFacility {
@@ -653,10 +667,26 @@ export const applicantsApi = {
     }),
   /** Emails the offer (after a Final Evaluation recommended the candidate)
    *  and starts the applicant's 7-day response window. */
-  sendOffer: (id: number | string, details?: string) =>
+  sendOffer: (id: number | string, payload: { salary: number; details?: string }) =>
     request<ApiApplicant>(`/applicants/${id}/offer`, {
       method: "POST",
-      body: JSON.stringify(details ? { details } : {}),
+      body: JSON.stringify(payload),
+    }),
+  /** Records an applicant's counter-offer as a new negotiation round. */
+  recordCounter: (id: number | string, payload: { amount: number; note?: string }) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** HR accepts or rejects a counter-offer round. */
+  decideCounter: (
+    id: number | string,
+    negotiationId: number,
+    payload: { decision: "accept" | "reject"; note?: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter/${negotiationId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   /** Records the applicant's reply to the offer (HR reads the email/SMS/call).
    *  `channel` is how it arrived; accepting requires the start-of-work date. */

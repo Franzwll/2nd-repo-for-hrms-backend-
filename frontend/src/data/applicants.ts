@@ -126,6 +126,18 @@ export type Applicant = {
   /** Offer workflow — set when the final evaluation decision emails the
    *  applicant an offer (7-day response window) and HR records their reply. */
   offerStatus?: "Pending" | "Accepted" | "Declined" | null;
+  offerSalary?: number | null;
+  offerSalaryBand?: { min: number; max: number } | null;
+  offerNegotiations?: Array<{
+    offer_negotiation_id: number;
+    round: number;
+    amount: number;
+    note: string | null;
+    status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+    decided_at: string | null;
+    decided_by: string | null;
+    decision_note: string | null;
+  }>;
   offerSentAt?: string | null;
   offerExpiresAt?: string | null;
   /** First working day chosen by HR on acceptance — becomes the new hire's
