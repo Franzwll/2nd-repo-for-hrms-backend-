@@ -111,11 +111,25 @@ def test_ground_truth_agrees_with_decide_outcome(tmp_path):
 
     for profile, gt in zip(profiles, gts, strict=True):
         assert gt["intended_outcome"] == gt["computed_outcome"]
-        # Re-verify using applicant fields (excluding overlapping_jobs day-level precision if needed,
-        # month-level dates preserve >= 60 day overlap and future-year checks).
         app = _reconstruct_applicant(profile, gt)
         recomputed = decide_outcome(app, job_by_id[gt["applied_job_id"]], JOBS, REFERENCE_DATE)
         assert recomputed == gt["computed_outcome"]
+
+
+def test_ground_truth_agrees_with_decide_outcome_across_boundary_seeds(tmp_path):
+    from training.synthetic.qualification import compute_gaps
+
+    job_by_id = {j.job_id: j for j in JOBS}
+    for seed in (8, 29):
+        out = tmp_path / f"seed_{seed}"
+        generate_profiles(300, seed=seed, out_dir=out)
+        profiles = read_jsonl(out / "profiles.jsonl")
+        gts = read_jsonl(out / "ground_truth.jsonl")
+        for profile, gt in zip(profiles, gts, strict=True):
+            job = job_by_id[gt["applied_job_id"]]
+            app = _reconstruct_applicant(profile, gt)
+            assert decide_outcome(app, job, JOBS, REFERENCE_DATE) == gt["computed_outcome"]
+            assert compute_gaps(app, job, REFERENCE_DATE).exp_gap_years == gt["gaps"]["exp_gap_years"]
 
 
 def test_names_emails_and_ids_are_unique(tmp_path):

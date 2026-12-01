@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 import math
 import random
 
@@ -105,66 +105,94 @@ def _make_skill_item(canonical: str, rng: random.Random) -> SkillItem:
     )
 
 
-def _build_chunks(
-    total_days_needed: int,
+def _shift_months(d: date, delta_months: int) -> date:
+    """Shift a date by `delta_months`, returning the 1st of the resulting month."""
+    total = d.year * 12 + (d.month - 1) + delta_months
+    year, month_idx = divmod(total, 12)
+    return date(year, month_idx + 1, 1)
+
+
+def _min_months_for_years(years: float) -> int:
+    if years <= 0:
+        return 0
+    # Add 1 month so 12-month non-leap spans (365 days < 365.25) always clear the threshold.
+    return math.ceil(years * 12) + 1
+
+
+def _build_chunks_months(
+    total_months_needed: int,
     rng: random.Random,
     quirks: tuple[str, ...],
     need_at_least_two: bool,
 ) -> list[int]:
+    """Return job durations in whole months ordered newest-first (`chunks[0]` is latest)."""
     has_gap = "employment_gap" in quirks
     is_hopping = "job_hopping" in quirks
     has_overseas = "overseas_experience" in quirks
 
     if is_hopping:
-        if total_days_needed <= 0:
-            return [rng.randint(120, 210) for _ in range(3)]
-        n_chunks = max(3, math.ceil(total_days_needed / 300))
-        base = math.ceil(total_days_needed / n_chunks)
-        return [min(345, max(120, base + rng.randint(0, 15))) for _ in range(n_chunks)]
+        if total_months_needed <= 0:
+            c0 = rng.randint(5, 8)
+            c1 = rng.randint(4, 7)
+            c2 = rng.randint(4, 8)
+            return [c0, c1, c2]
+        c0 = rng.randint(5, 10)
+        c1 = rng.randint(4, 7)  # <= 7 so +1mo gap + 3mo overlap stays <= 11mo (< 365d)
+        remaining = max(0, total_months_needed - c0 - c1)
+        n_rest = max(1, math.ceil(remaining / 10)) if remaining else 1
+        rest = []
+        for idx in range(n_rest):
+            left = max(0, remaining - sum(rest))
+            slots_left = n_rest - idx
+            chunk = min(11, max(4, math.ceil(left / slots_left))) if left else rng.randint(4, 9)
+            rest.append(chunk)
+        while c0 + c1 + sum(rest) < total_months_needed:
+            rest.append(rng.randint(5, 10))
+        return [c0, c1, *rest]
 
-    if total_days_needed <= 0:
-        if has_gap or need_at_least_two:
-            return [rng.randint(180, 300), rng.randint(180, 300)]
+    min_chunks = 3 if (has_gap and need_at_least_two) else (2 if (has_gap or need_at_least_two) else 1)
+    if total_months_needed <= 0:
+        if min_chunks >= 2:
+            return [rng.randint(5, 9) for _ in range(min_chunks)]
         if has_overseas:
-            return [rng.randint(200, 360)]
+            return [rng.randint(6, 12)]
         return []
 
-    min_chunks = 2 if (has_gap or need_at_least_two) else 1
-    if total_days_needed >= 900 or min_chunks == 2:
-        n_chunks = max(min_chunks, min(3, math.ceil(total_days_needed / 700)))
-        base = math.ceil(total_days_needed / n_chunks)
-        return [max(180, base + rng.randint(5, 30)) for _ in range(n_chunks)]
-
-    return [max(180, total_days_needed + rng.randint(10, 60))]
+    n_chunks = max(min_chunks, 2 if total_months_needed >= 30 else 1)
+    base = max(5, math.ceil(total_months_needed / n_chunks))
+    return [base + rng.randint(0, 2) for _ in range(n_chunks)]
 
 
 def _build_experiences(
-    total_days_needed: int,
+    total_months_needed: int,
     role_family: str,
     title: str,
     rng: random.Random,
     quirks: tuple[str, ...],
     need_at_least_two: bool = False,
 ) -> tuple[Experience, ...]:
-    chunks = _build_chunks(total_days_needed, rng, quirks, need_at_least_two)
+    chunks = _build_chunks_months(total_months_needed, rng, quirks, need_at_least_two)
     if not chunks:
         return ()
 
-    effective_family = "other" if total_days_needed <= 0 else role_family
+    effective_family = "other" if total_months_needed <= 0 else role_family
     use_present = rng.random() < 0.25
-    cursor_end: date | None = None if use_present else REFERENCE_DATE - timedelta(days=rng.randint(5, 180))
+    cursor_end: date | None = None if use_present else _shift_months(REFERENCE_DATE, -rng.randint(1, 6))
 
+    gap_idx = len(chunks) - 2  # Oldest adjacent pair; never modified by overlapping_jobs.
     raw_periods: list[tuple[date, date | None]] = []
-    for idx, dur_days in enumerate(chunks):
+    for idx, dur_months in enumerate(chunks):
         end_ref = REFERENCE_DATE if cursor_end is None else cursor_end
-        start = end_ref - timedelta(days=dur_days)
+        start = _shift_months(end_ref, -dur_months)
         raw_periods.append((start, cursor_end))
         if idx < len(chunks) - 1:
-            if "employment_gap" in quirks and idx == 0:
-                gap_days = rng.randint(375, 500)
+            if "employment_gap" in quirks and idx == gap_idx:
+                gap_months = rng.randint(13, 16)
+            elif "job_hopping" in quirks and idx == 0:
+                gap_months = 1
             else:
-                gap_days = rng.randint(20, 90)
-            cursor_end = start - timedelta(days=gap_days)
+                gap_months = rng.randint(1, 3)
+            cursor_end = _shift_months(start, -gap_months)
 
     raw_periods.reverse()
     overseas_idx = rng.randrange(len(raw_periods)) if "overseas_experience" in quirks else -1
@@ -226,7 +254,9 @@ def _build_education(
     return (Education(degree, school, level, start_year, end_year, "graduated"),)
 
 
-def _inject_defect(applicant: Applicant, defect: str, rng: random.Random) -> Applicant:
+def _inject_defect(
+    applicant: Applicant, defect: str, rng: random.Random, quirks: tuple[str, ...]
+) -> Applicant:
     if defect == "malformed_phone":
         return replace(applicant, phone=break_phone(applicant.phone, rng))
     if defect == "malformed_email":
@@ -237,20 +267,14 @@ def _inject_defect(applicant: Applicant, defect: str, rng: random.Random) -> App
             raise SamplingError("Cannot inject overlapping_jobs with fewer than 2 jobs")
         older = exps[-2]
         newer = exps[-1]
-        newer_end = newer.end if newer.end is not None else REFERENCE_DATE
-        # Extend older's end past newer.start by 90..140 days (clamped to REFERENCE_DATE).
-        overlap_days = rng.randint(90, 140)
-        new_end = min(REFERENCE_DATE, newer.start + timedelta(days=overlap_days))
-        if (min(new_end, newer_end) - max(older.start, newer.start)).days <= 60:
-            new_start = min(older.start, newer.start - timedelta(days=120))
-            older = replace(older, start=new_start, end=min(REFERENCE_DATE, newer.start + timedelta(days=90)))
-        else:
-            older = replace(older, end=new_end)
-        exps[-2] = older
+        new_end = min(REFERENCE_DATE, _shift_months(newer.start, 3))
+        if (new_end - newer.start).days <= 60:
+            new_end = REFERENCE_DATE
+        exps[-2] = replace(older, end=new_end)
         return replace(applicant, experience=tuple(exps))
     if defect == "future_dated_entry":
         future_year = REFERENCE_DATE.year + 1
-        if applicant.experience:
+        if applicant.experience and "job_hopping" not in quirks:
             exps = list(applicant.experience)
             exps[-1] = replace(exps[-1], end=date(future_year, rng.randint(1, 10), 1))
             return replace(applicant, experience=tuple(exps))
@@ -299,14 +323,16 @@ def _build_candidate(
     if target == "NOT_FITTED_TO_JOB":
         exp_role_family = applied_job.role_family if spec.related_experience else "other"
         if applied_job.min_experience_years > 0 and spec.related_experience:
-            max_days = max(0, int(applied_job.min_experience_years * 365.25) - 90)
-            total_days = min(max_days, int(spec.years_max * 365.25))
-            if total_days < 180:
-                total_days = 0
+            max_months = max(0, int(applied_job.min_experience_years * 12) - 4)
+            total_months = min(max_months, int(spec.years_max * 12))
+            if total_months < 6:
+                total_months = 0
         else:
-            total_days = int(rng.uniform(spec.years_min, min(2.0, spec.years_max)) * 365.25)
+            low = min(spec.years_min, min(2.0, spec.years_max))
+            high = max(low, min(2.0, spec.years_max))
+            total_months = int(rng.uniform(low, high) * 12)
         experiences = _build_experiences(
-            total_days,
+            total_months,
             exp_role_family,
             applied_job.title if exp_role_family != "other" else rng.choice(UNRELATED_TITLES),
             rng,
@@ -318,11 +344,12 @@ def _build_candidate(
     else:
         min_years = max(spec.years_min, goal_job.min_experience_years)
         target_years = rng.uniform(min_years, max(min_years, spec.years_max))
-        total_days = math.ceil(max(goal_job.min_experience_years, target_years) * 365.25)
-        if goal_job.min_experience_years > 0 or total_days > 0:
-            total_days = max(total_days, math.ceil(goal_job.min_experience_years * 365.25) + 10)
+        total_months = max(
+            _min_months_for_years(goal_job.min_experience_years),
+            _min_months_for_years(target_years) if target_years > 0 else 0,
+        )
         experiences = _build_experiences(
-            total_days,
+            total_months,
             goal_job.role_family,
             goal_job.title,
             rng,
@@ -382,7 +409,7 @@ def _build_candidate(
         extras=extras,
     )
     if defect is not None:
-        candidate = _inject_defect(candidate, defect, rng)
+        candidate = _inject_defect(candidate, defect, rng, quirks)
     return candidate
 
 

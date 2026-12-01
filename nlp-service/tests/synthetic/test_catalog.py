@@ -71,6 +71,13 @@ def test_unrecognized_pool_is_not_in_dictionary():
         assert is_in_dictionary("skill", item) is False, f"{item!r} unexpectedly recognized"
 
 
+def test_cert_like_duties_are_not_in_certification_dictionary():
+    for duty in CERT_LIKE_DUTIES:
+        assert is_in_dictionary("certification", duty) is False, (
+            f"CERT_LIKE_DUTIES entry matched certification dictionary: {duty!r}"
+        )
+
+
 def test_name_pools_support_300_unique():
     assert len(FIRST_NAMES) >= 40
     assert len(MIDDLE_NAMES) >= 20

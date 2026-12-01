@@ -121,3 +121,36 @@ def test_same_rng_same_applicant():
     a1 = sample_applicant(random.Random(99), "app_99", job, "PERFECT_FOR_THE_JOB", bg)
     a2 = sample_applicant(random.Random(99), "app_99", job, "PERFECT_FOR_THE_JOB", bg)
     assert a1 == a2
+
+
+def test_quirks_preserved_under_invalid_credential():
+    job = next(j for j in JOBS if j.min_experience_years >= 1.0)
+    bg = "hrm_or_tourism_degree"
+    for quirk in QUIRKS:
+        for seed in range(25):
+            app = sample_applicant(
+                random.Random(seed),
+                f"inv_{quirk}_{seed}",
+                job,
+                "INVALID_CREDENTIAL",
+                bg,
+                quirks=(quirk,),
+            )
+            assert decide_outcome(app, job, JOBS, REFERENCE_DATE) == "INVALID_CREDENTIAL"
+            if quirk == "employment_gap":
+                ordered = sorted(app.experience, key=lambda e: e.start)
+                assert len(ordered) >= 2
+                assert any(
+                    (ordered[i + 1].start - (ordered[i].end or REFERENCE_DATE)).days >= 365
+                    for i in range(len(ordered) - 1)
+                ), f"Lost employment_gap on seed {seed}"
+            elif quirk == "job_hopping":
+                assert len(app.experience) >= 3
+                assert all(
+                    ((e.end or REFERENCE_DATE) - e.start).days < 365 for e in app.experience
+                ), f"Job >= 365d on seed {seed}"
+            elif quirk == "overseas_experience":
+                assert any(e.employer in OVERSEAS_EMPLOYERS for e in app.experience)
+            elif quirk == "unrecognized_skills":
+                unrec = [s for s in app.skills if s.canonical in UNRECOGNIZED_SKILL_POOL]
+                assert 1 <= len(unrec) <= 3 and all(not s.in_dictionary for s in unrec)

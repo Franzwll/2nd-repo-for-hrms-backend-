@@ -353,7 +353,7 @@ CERT_LIKE_DUTIES: tuple[str, ...] = (
     "Completed in-house Sanitation Awareness Briefing for kitchen helpers",
     "Attended property Fire Exit Drill and Warden Orientation",
     "Participated in Annual Guest Privacy Refresher Workshop",
-    "Trained junior staff on Basic First Aid Kit restocking",
+    "Trained junior staff on Emergency Medical Kit restocking",
     "Led weekly Food Allergy Handling huddle for banquet stewards",
     "Completed internal Forklift and Pallet Jack Yard Walkthrough",
 )
