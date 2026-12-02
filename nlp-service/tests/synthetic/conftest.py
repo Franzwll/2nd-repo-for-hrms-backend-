@@ -14,6 +14,131 @@ from training.synthetic.models import (
 )
 
 
+def make_profile(**overrides) -> dict:
+    """Return an LLM-facing profile dict in the `render_profile` shape."""
+    defaults = {
+        "id": "app_0001",
+        "person": {
+            "full_name": "Maria Cristina D. Villanueva",
+            "email": "maria.villanueva@example.com",
+            "phone": "0917-555-1234",
+            "city": "Makati",
+            "birthdate": "May 12, 1998",
+            "civil_status": "Single",
+        },
+        "education": [
+            {
+                "degree": "BS in Hospitality Management",
+                "school": "Bayview Institute of Hospitality",
+                "level": "bachelors",
+                "start_year": 2015,
+                "end_year": 2019,
+                "status": "graduated",
+            }
+        ],
+        "experience": [
+            {
+                "title": "Front Desk Associate",
+                "employer": "Azure Palm Suites",
+                "city": "Makati",
+                "role_family": "front_office",
+                "start": "January 2022",
+                "end": "June 2025",
+                "duty_hints": ["Handled guest check-in and check-out"],
+            }
+        ],
+        "skills": [
+            {"name": "Front Office Operations", "written_as": "front desk operations"},
+            {"name": "Guest Relations", "written_as": "guest engagement"},
+            {"name": "Reservations", "written_as": "booking management"},
+        ],
+        "certifications": [
+            {"name": "TESDA Front Office NC II", "issuer": "TESDA", "year": 2020}
+        ],
+        "extras": [{"kind": "award", "text": "Employee of the Month", "year": 2023}],
+        "style": {
+            "section_names": {
+                "experience": "Work Experience",
+                "education": "Education",
+                "skills": "Skills",
+                "certifications": "Certifications",
+                "personal_details": "Personal Information",
+            },
+            "tone": "formal",
+            "length": "medium",
+            "language_mix": "english",
+            "include_objective": True,
+            "include_personal_details": True,
+            "typo_level": "none",
+            "date_format": "month_year",
+            "name_format": "full",
+        },
+    }
+    defaults.update(overrides)
+    return defaults
+
+
+def clean_sections(profile: dict) -> list[dict]:
+    """Return a valid reply carrying every required fact and nothing invented."""
+    person = profile["person"]
+    names = profile["style"]["section_names"]
+
+    contact = [person["full_name"], person["email"], person["phone"]]
+    sections = [
+        {"heading": "Contact", "lines": contact},
+        {"heading": "Professional Summary", "lines": ["Detail-oriented hospitality professional."]},
+    ]
+
+    education_lines = []
+    for edu in profile["education"]:
+        education_lines.extend([edu["degree"], edu["school"], str(edu["start_year"])])
+        if edu["end_year"] is not None:
+            education_lines.append(str(edu["end_year"]))
+    sections.append(
+        {"heading": names.get("education") or "Education", "lines": education_lines}
+    )
+
+    experience_lines = []
+    for exp in profile["experience"]:
+        experience_lines.extend([exp["title"], exp["employer"], exp["city"], exp["start"]])
+        if exp["end"] != "Present":
+            experience_lines.append(exp["end"])
+    sections.append(
+        {"heading": names.get("experience") or "Experience", "lines": experience_lines}
+    )
+
+    sections.append(
+        {
+            "heading": names.get("skills") or "Skills",
+            "lines": [item["written_as"] for item in profile["skills"]],
+        }
+    )
+
+    cert_lines = []
+    for cert in profile["certifications"]:
+        cert_lines.extend([cert["name"], cert["issuer"], str(cert["year"])])
+    if cert_lines:
+        sections.append(
+            {"heading": names.get("certifications") or "Certifications", "lines": cert_lines}
+        )
+
+    extra_lines = []
+    for extra in profile["extras"]:
+        extra_lines.extend([extra["text"], str(extra["year"])])
+    if extra_lines:
+        sections.append({"heading": "Awards & Projects", "lines": extra_lines})
+
+    if profile["style"]["include_personal_details"]:
+        sections.append(
+            {
+                "heading": names.get("personal_details") or "Personal Information",
+                "lines": [person["birthdate"], person["civil_status"], person["city"]],
+            }
+        )
+
+    return sections
+
+
 def make_job(**overrides) -> Job:
     """Return a valid hospitality Job with fully qualified defaults."""
     defaults = {
