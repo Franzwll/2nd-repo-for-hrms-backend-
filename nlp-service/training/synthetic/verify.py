@@ -4,11 +4,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Iterator
 
 from training.synthetic.catalog import DEGREES, TESDA_CERTIFICATIONS
 from training.synthetic.reference_adapter import dictionary_entries
 from training.synthetic.reply import flatten
+from training.synthetic.spans import locate_spans
 
 _WS_RE = re.compile(r"\s+")
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
@@ -188,3 +190,27 @@ def find_invented(profile: dict, sections: Sequence[dict]) -> list[str]:
         add(f"invented_org:{run}")
 
     return reasons
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    """Outcome of verifying one reply, with spans only when it is accepted."""
+
+    ok: bool
+    text: str
+    reasons: list[str]
+    spans: list[dict]
+
+
+def verify_resume(profile: dict, sections: Sequence[dict]) -> VerifyResult:
+    """Check required facts and invented content, then locate fact spans."""
+    text = flatten(sections)
+    reasons = check_required_facts(text, required_facts(profile))
+    reasons.extend(find_invented(profile, sections))
+    ok = not reasons
+    return VerifyResult(
+        ok=ok,
+        text=text,
+        reasons=reasons,
+        spans=locate_spans(text, profile) if ok else [],
+    )
