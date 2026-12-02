@@ -4,8 +4,21 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
+from typing import Iterator
+
+from training.synthetic.catalog import DEGREES, TESDA_CERTIFICATIONS
+from training.synthetic.reference_adapter import dictionary_entries
+from training.synthetic.reply import flatten
 
 _WS_RE = re.compile(r"\s+")
+_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE_RE = re.compile(r"(?:\+?63|0)9\d{2}[-\s]?\d{3}[-\s]?\d{4}")
+_ORG_WORD = r"[A-Z][A-Za-z&'-]*"
+_ORG_RUN_RE = re.compile(rf"\b{_ORG_WORD}(?:[ \t]+(?:{_ORG_WORD}|of|and|&))+\b")
+_ORG_TRIGGER_RE = re.compile(r"\b(?:Hotel|Resort|College|University|Suites|Restaurant|Inn)\b")
+_SKILL_SPLIT_RE = re.compile(r"[,;•|]")
+_SKILL_PREFIX_RE = re.compile(r"^(?:\s*(?:[-–—*·•]|\d+[.)]))+\s*")
 
 
 def normalize_text(s: str) -> str:
@@ -51,3 +64,127 @@ def check_required_facts(text: str, facts: Sequence[str]) -> list[str]:
         for fact in facts
         if normalize_text(fact) not in normalized
     ]
+
+
+def _profile_scalars(value: object) -> Iterator[str]:
+    """Yield every scalar in the profile as text, so numeric years are found."""
+    if isinstance(value, dict):
+        for item in value.values():
+            yield from _profile_scalars(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _profile_scalars(item)
+    elif isinstance(value, str):
+        yield value
+    elif isinstance(value, int) and not isinstance(value, bool):
+        yield str(value)
+
+
+def _phrase_found(entry: str, text: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(entry)}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def _clean_skill_item(item: str) -> str:
+    return _SKILL_PREFIX_RE.sub("", item).strip().rstrip(".").strip()
+
+
+def _check_skills(profile: dict, sections: Sequence[dict]) -> list[str]:
+    heading = profile["style"]["section_names"].get("skills")
+    if heading is None:
+        return []
+
+    section = next(
+        (
+            item
+            for item in sections
+            if item["heading"].strip().lower() == heading.strip().lower()
+        ),
+        None,
+    )
+    if section is None:
+        return ["missing_section:skills"]
+
+    allowed = {skill["written_as"].strip().lower() for skill in profile["skills"]}
+    reasons: list[str] = []
+    for line in section["lines"]:
+        for raw in _SKILL_SPLIT_RE.split(line):
+            item = _clean_skill_item(raw)
+            if item and item.lower() not in allowed:
+                reasons.append(f"invented_skill:{item}")
+    return reasons
+
+
+def find_invented(profile: dict, sections: Sequence[dict]) -> list[str]:
+    """Return reasons for content that the profile does not support."""
+    text = flatten(sections)
+    reasons: list[str] = []
+
+    def add(reason: str) -> None:
+        if reason not in reasons:
+            reasons.append(reason)
+
+    profile_years = {
+        year for value in _profile_scalars(profile) for year in _YEAR_RE.findall(value)
+    }
+    for year in _YEAR_RE.findall(text):
+        if year not in profile_years:
+            add(f"invented_year:{year}")
+
+    email = profile["person"]["email"]
+    for match in _EMAIL_RE.findall(text):
+        if match != email:
+            add(f"invented_email:{match}")
+
+    phone_digits = re.sub(r"\D", "", profile["person"]["phone"])
+    for match in _PHONE_RE.findall(text):
+        if re.sub(r"\D", "", match) != phone_digits:
+            add(f"invented_phone:{match}")
+
+    cert_names = [cert["name"].lower() for cert in profile["certifications"]]
+    cert_entries = set(dictionary_entries("certification")) | set(TESDA_CERTIFICATIONS)
+    matches = [
+        entry
+        for entry in sorted(cert_entries)
+        if len(entry) >= 6
+        and not any(entry.lower() in name for name in cert_names)
+        and _phrase_found(entry, text)
+    ]
+    # One reason per certificate: drop aliases contained in a longer match.
+    unique: dict[str, str] = {}
+    for entry in matches:
+        unique.setdefault(entry.lower(), entry)
+    for entry in unique.values():
+        if any(
+            entry.lower() != other.lower() and entry.lower() in other.lower()
+            for other in unique.values()
+        ):
+            continue
+        add(f"invented_certification:{entry}")
+
+    degree_names = [edu["degree"].lower() for edu in profile["education"]]
+    degree_entries = {entry for entries in DEGREES.values() for entry in entries}
+    for entry in sorted(degree_entries):
+        if any(entry.lower() in name for name in degree_names):
+            continue
+        if _phrase_found(entry, text):
+            add(f"invented_degree:{entry}")
+
+    for reason in _check_skills(profile, sections):
+        add(reason)
+
+    known_orgs = [
+        edu["school"] for edu in profile["education"]
+    ] + [exp["employer"] for exp in profile["experience"]]
+    for match in _ORG_RUN_RE.finditer(text):
+        run = match.group(0)
+        if not _ORG_TRIGGER_RE.search(run):
+            continue
+        lowered = run.lower()
+        if any(
+            name and (name.lower() in lowered or lowered in name.lower())
+            for name in known_orgs
+        ):
+            continue
+        add(f"invented_org:{run}")
+
+    return reasons

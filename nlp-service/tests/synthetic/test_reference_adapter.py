@@ -26,6 +26,17 @@ def test_canonical_skills_is_loaded():
     assert len(canonical_skills()) >= 90
 
 
+def test_dictionary_entries_include_canonical_names():
+    from training.synthetic.reference_adapter import dictionary_entries
+
+    skills = dictionary_entries("skill")
+    assert "Guest Relations" in skills
+    assert "guest service" in skills  # an accepted alias
+    certs = dictionary_entries("certification")
+    assert "TESDA Cookery NC II" in certs
+    assert "cookery nc ii" in certs  # an accepted alias
+
+
 def test_unknown_kind_raises_value_error():
     with pytest.raises(ValueError):
         is_in_dictionary("job", "Bartender")  # type: ignore[arg-type]
