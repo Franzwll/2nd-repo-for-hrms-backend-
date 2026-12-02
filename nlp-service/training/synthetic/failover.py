@@ -232,7 +232,9 @@ class ProviderPool:
             try:
                 text = self._caller(selected, system, user)
                 return Completion(provider=selected.name, model=selected.model, text=text)
-            except BadRequest:
+            except BadRequest as exc:
+                exc.provider = selected.name  # type: ignore[attr-defined]
+                exc.model = selected.model  # type: ignore[attr-defined]
                 raise
             except RateLimited as exc:
                 with self._lock:

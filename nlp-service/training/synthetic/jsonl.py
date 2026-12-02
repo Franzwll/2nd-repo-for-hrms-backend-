@@ -24,3 +24,31 @@ def read_jsonl(path: Path) -> list[dict]:
     path = Path(path)
     with path.open("r", encoding="utf-8") as fh:
         return [json.loads(line) for line in fh if line.strip()]
+
+
+def append_jsonl(path: Path, row: dict) -> None:
+    """Append a single JSON row to a UTF-8 JSONL file with Unix newline and flush."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False))
+        fh.write("\n")
+        fh.flush()
+
+
+def read_jsonl_tolerant(path: Path) -> list[dict]:
+    """Read a UTF-8 JSONL file, skipping an unparsable final line if present."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8") as fh:
+        lines = [line for line in fh if line.strip()]
+    rows: list[dict] = []
+    for idx, line in enumerate(lines):
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            if idx == len(lines) - 1:
+                break
+            raise
+    return rows
