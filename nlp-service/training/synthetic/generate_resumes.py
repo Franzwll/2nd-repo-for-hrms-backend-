@@ -10,7 +10,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from training.synthetic.failover import AllProvidersExhausted, ProviderPool
-from training.synthetic.jsonl import append_jsonl, read_jsonl, read_jsonl_tolerant
+from training.synthetic.jsonl import (
+    append_jsonl,
+    read_jsonl,
+    read_jsonl_tolerant,
+    truncate_broken_tail,
+)
 from training.synthetic.prompts import SYSTEM_PROMPT, build_user_prompt
 from training.synthetic.providers import (
     BadRequest,
@@ -130,6 +135,7 @@ def generate_resumes(
     results_path = Path(results_path)
 
     existing = read_jsonl_tolerant(results_path)
+    truncate_broken_tail(results_path)
     latest_status: dict[str, str] = {}
     for row in existing:
         rid = row.get("id")

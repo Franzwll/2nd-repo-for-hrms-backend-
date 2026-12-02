@@ -69,3 +69,15 @@ def test_verify_failure_returns_reasons_and_no_spans():
     assert result.reasons == [f"missing_fact:{employer}"]
     assert result.spans == []
     assert result.text == flatten(sections)
+
+
+def test_locate_spans_matches_nfd_accents_and_nbsp():
+    profile = make_profile()
+    profile["person"]["full_name"] = "Niño Maria D. Villanueva"
+    text = "Applicant: Nin\u0303o\u00a0Maria  D. Villanueva applied here."
+    spans = locate_spans(text, profile)
+    person_spans = [span for span in spans if span["label"] == "PERSON"]
+    assert len(person_spans) == 1
+    span = person_spans[0]
+    assert span["text"] == "Nin\u0303o\u00a0Maria  D. Villanueva"
+    assert text[span["start"] : span["end"]] == span["text"]

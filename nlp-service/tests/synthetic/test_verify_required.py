@@ -39,6 +39,12 @@ def test_present_end_is_not_required():
     assert "Present" not in required_facts(profile)
 
 
+def test_lowercase_present_end_is_not_required():
+    profile = make_profile()
+    profile["experience"][0]["end"] = "present"
+    assert "present" not in required_facts(profile)
+
+
 def test_personal_details_off_drops_birthdate_civil_status_and_city():
     profile = make_profile()
     profile["style"]["include_personal_details"] = False

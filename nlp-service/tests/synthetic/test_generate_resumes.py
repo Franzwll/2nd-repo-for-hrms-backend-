@@ -254,7 +254,7 @@ def test_stops_cleanly_when_all_providers_exhausted(tmp_path):
 
 
 def test_truncated_last_line_in_results_is_ignored(tmp_path):
-    profiles = _profiles(2)
+    profiles = _profiles(3)
     profiles_path = tmp_path / "profiles.jsonl"
     results_path = tmp_path / "results.jsonl"
     write_jsonl(profiles_path, profiles)
@@ -268,13 +268,25 @@ def test_truncated_last_line_in_results_is_ignored(tmp_path):
     with results_path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write('{"id": "app_0002", "attempt": 1, "br')
 
+    by_name = {p["person"]["full_name"]: p for p in profiles}
+
+    def caller(s, sy, u):
+        for full_name, profile in by_name.items():
+            if full_name in u:
+                return _valid_reply(profile)
+        raise AssertionError("unknown profile")
+
     summary = generate_resumes(
         profiles_path,
         results_path,
-        _pool(tmp_path, lambda s, sy, u: _valid_reply(profiles[1])),
+        _pool(tmp_path, caller),
     )
     assert summary.skipped == 1
-    assert summary.verified == 1
+    assert summary.verified == 2
+    rows = read_jsonl(results_path)
+    assert [r["id"] for r in rows] == ["app_0001", "app_0002", "app_0003"]
+    table = summarize(results_path)
+    assert table["p1/m1"]["verified"] == 3
 
 
 def test_three_workers_process_each_id_once(tmp_path):

@@ -36,19 +36,54 @@ def append_jsonl(path: Path, row: dict) -> None:
         fh.flush()
 
 
+def _scan_valid_jsonl_prefix(path: Path) -> tuple[list[dict], int]:
+    """Parse UTF-8 JSONL lines, tolerating a truncated or invalid final non-empty line."""
+    if not path.exists():
+        return [], 0
+    raw = path.read_bytes()
+    lines = raw.splitlines(keepends=True)
+    last_non_empty = max((i for i, b in enumerate(lines) if b.strip()), default=-1)
+    if last_non_empty < 0:
+        return [], 0
+
+    rows: list[dict] = []
+    valid_end = 0
+    for idx, line_bytes in enumerate(lines[: last_non_empty + 1]):
+        if not line_bytes.strip():
+            valid_end += len(line_bytes)
+            continue
+        try:
+            row = json.loads(line_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            if idx == last_non_empty:
+                return rows, valid_end
+            raise
+        rows.append(row)
+        valid_end += len(line_bytes)
+    return rows, len(raw)
+
+
 def read_jsonl_tolerant(path: Path) -> list[dict]:
     """Read a UTF-8 JSONL file, skipping an unparsable final line if present."""
+    rows, _ = _scan_valid_jsonl_prefix(Path(path))
+    return rows
+
+
+def truncate_broken_tail(path: Path) -> bool:
+    """Remove an unparsable trailing partial line so future appends stay valid JSONL."""
     path = Path(path)
     if not path.exists():
-        return []
-    with path.open("r", encoding="utf-8") as fh:
-        lines = [line for line in fh if line.strip()]
-    rows: list[dict] = []
-    for idx, line in enumerate(lines):
-        try:
-            rows.append(json.loads(line))
-        except json.JSONDecodeError:
-            if idx == len(lines) - 1:
-                break
-            raise
-    return rows
+        return False
+    raw_len = path.stat().st_size
+    _, valid_end = _scan_valid_jsonl_prefix(path)
+    changed = valid_end < raw_len
+    if not changed and valid_end == 0:
+        return False
+    with path.open("r+b") as fh:
+        if changed:
+            fh.truncate(valid_end)
+        if valid_end > 0:
+            fh.seek(valid_end - 1)
+            if fh.read(1) != b"\n":
+                fh.write(b"\n")
+    return changed

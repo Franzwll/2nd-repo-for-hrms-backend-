@@ -48,3 +48,12 @@ def test_read_jsonl_tolerant_skips_only_a_broken_final_line(tmp_path):
     )
     with pytest.raises(ValueError):
         read_jsonl_tolerant(mid_corrupt)
+
+
+def test_read_jsonl_tolerant_handles_broken_utf8_final_line(tmp_path):
+    p = tmp_path / "utf8.jsonl"
+    append_jsonl(p, {"id": "app_0001", "status": "verified"})
+    # Simulate process kill mid-multi-byte UTF-8 sequence ("ñ" -> \xc3\xb1)
+    with p.open("ab") as fh:
+        fh.write(b'{"id": "app_0002", "name": "Ni\xc3')
+    assert read_jsonl_tolerant(p) == [{"id": "app_0001", "status": "verified"}]

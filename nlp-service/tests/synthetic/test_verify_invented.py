@@ -97,3 +97,39 @@ def test_no_skills_heading_in_style_skips_the_skill_check():
     profile["style"]["section_names"]["skills"] = None
     sections = _with_extra(clean_sections(profile), "Summary", "Mixology")
     assert find_invented(profile, sections) == []
+
+
+def test_catalog_degrees_titles_and_skills_with_hotel_or_restaurant_are_allowed():
+    for degree, title, skill in [
+        ("BS in Hotel and Restaurant Administration", "Hotel Security Officer", "Guest Relations"),
+        ("Associate in Hotel and Restaurant Management", "Restaurant Server", "Restaurant Operations Management"),
+    ]:
+        profile = make_profile()
+        profile["education"][0]["degree"] = degree
+        profile["experience"][0]["title"] = title
+        profile["skills"][0] = {"name": skill, "written_as": skill}
+        assert find_invented(profile, clean_sections(profile)) == []
+
+
+def test_malformed_12_digit_phone_is_not_flagged_as_invented():
+    profile = make_profile()
+    profile["person"]["phone"] = "0982-555-13769"
+    assert find_invented(profile, clean_sections(profile)) == []
+
+
+def test_skills_section_normalizes_whitespace_and_unicode_form():
+    profile = make_profile()
+    profile["skills"] = [
+        {"name": "Front Office Operations", "written_as": "front desk operations"},
+        {"name": "Guest Relations", "written_as": "guest engagement"},
+        {"name": "Custom", "written_as": "Niño Service"},
+    ]
+    sections = clean_sections(profile)
+    for section in sections:
+        if section["heading"] == "Skills":
+            section["lines"] = [
+                "front\u00a0desk  operations",
+                "guest  engagement",
+                "Nin\u0303o Service",
+            ]
+    assert find_invented(profile, sections) == []

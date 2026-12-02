@@ -101,7 +101,7 @@ def clean_sections(profile: dict) -> list[dict]:
     experience_lines = []
     for exp in profile["experience"]:
         experience_lines.extend([exp["title"], exp["employer"], exp["city"], exp["start"]])
-        if exp["end"] != "Present":
+        if exp["end"] and exp["end"].strip().lower() != "present":
             experience_lines.append(exp["end"])
     sections.append(
         {"heading": names.get("experience") or "Experience", "lines": experience_lines}

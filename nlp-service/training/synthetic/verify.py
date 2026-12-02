@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Iterator
@@ -10,22 +9,21 @@ from typing import Iterator
 from training.synthetic.catalog import DEGREES, TESDA_CERTIFICATIONS
 from training.synthetic.reference_adapter import dictionary_entries
 from training.synthetic.reply import flatten
-from training.synthetic.spans import locate_spans
+from training.synthetic.spans import (
+    build_normalized_index,
+    find_fact_spans,
+    locate_spans,
+    normalize_text,
+)
 
-_WS_RE = re.compile(r"\s+")
 _YEAR_RE = re.compile(r"\b(?:19|20)\d{2}\b")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_PHONE_RE = re.compile(r"(?:\+?63|0)9\d{2}[-\s]?\d{3}[-\s]?\d{4}")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+?63|0)9\d{2}[-\s]?\d{3}[-\s]?\d{4}(?!\d)")
 _ORG_WORD = r"[A-Z][A-Za-z&'-]*"
 _ORG_RUN_RE = re.compile(rf"\b{_ORG_WORD}(?:[ \t]+(?:{_ORG_WORD}|of|and|&))+\b")
 _ORG_TRIGGER_RE = re.compile(r"\b(?:Hotel|Resort|College|University|Suites|Restaurant|Inn)\b")
 _SKILL_SPLIT_RE = re.compile(r"[,;•|]")
 _SKILL_PREFIX_RE = re.compile(r"^(?:\s*(?:[-–—*·•]|\d+[.)]))+\s*")
-
-
-def normalize_text(s: str) -> str:
-    """NFC-normalize, collapse every whitespace run to one space, and strip."""
-    return _WS_RE.sub(" ", unicodedata.normalize("NFC", s)).strip()
 
 
 def required_facts(profile: dict) -> list[str]:
@@ -40,7 +38,7 @@ def required_facts(profile: dict) -> list[str]:
 
     for exp in profile["experience"]:
         facts.extend([exp["title"], exp["employer"], exp["city"], exp["start"]])
-        if exp["end"] != "Present":
+        if exp["end"] and exp["end"].strip().lower() != "present":
             facts.append(exp["end"])
 
     for skill in profile["skills"]:
@@ -106,12 +104,12 @@ def _check_skills(profile: dict, sections: Sequence[dict]) -> list[str]:
     if section is None:
         return ["missing_section:skills"]
 
-    allowed = {skill["written_as"].strip().lower() for skill in profile["skills"]}
+    allowed = {normalize_text(skill["written_as"]).lower() for skill in profile["skills"]}
     reasons: list[str] = []
     for line in section["lines"]:
         for raw in _SKILL_SPLIT_RE.split(line):
             item = _clean_skill_item(raw)
-            if item and item.lower() not in allowed:
+            if item and normalize_text(item).lower() not in allowed:
                 reasons.append(f"invented_skill:{item}")
     return reasons
 
@@ -177,9 +175,30 @@ def find_invented(profile: dict, sections: Sequence[dict]) -> list[str]:
     known_orgs = [
         edu["school"] for edu in profile["education"]
     ] + [exp["employer"] for exp in profile["experience"]]
+    non_org_facts = [
+        *[edu["degree"] for edu in profile["education"]],
+        *[exp["title"] for exp in profile["experience"]],
+        *[skill["written_as"] for skill in profile["skills"]],
+        *[cert["name"] for cert in profile["certifications"]],
+        *[cert["issuer"] for cert in profile["certifications"]],
+        *[extra["text"] for extra in profile["extras"]],
+        profile["person"]["full_name"],
+        profile["person"]["city"],
+        *[exp["city"] for exp in profile["experience"]],
+    ]
+    indexed = build_normalized_index(text)
+    non_org_spans = [
+        span
+        for value in non_org_facts
+        if value
+        for span in find_fact_spans(text, value, indexed=indexed)
+    ]
     for match in _ORG_RUN_RE.finditer(text):
         run = match.group(0)
         if not _ORG_TRIGGER_RE.search(run):
+            continue
+        m_start, m_end = match.start(), match.end()
+        if any(f_start <= m_start and m_end <= f_end for f_start, f_end in non_org_spans):
             continue
         lowered = run.lower()
         if any(
