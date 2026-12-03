@@ -4,11 +4,14 @@ from __future__ import annotations
 import argparse
 import os
 import threading
+import time
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from training.synthetic.catalog import SECTION_NAME_OPTIONS
 from training.synthetic.failover import AllProvidersExhausted, ProviderPool
 from training.synthetic.jsonl import (
     append_jsonl,
@@ -18,14 +21,24 @@ from training.synthetic.jsonl import (
 )
 from training.synthetic.prompts import SYSTEM_PROMPT, build_user_prompt
 from training.synthetic.providers import (
+    AuthError,
     BadRequest,
+    ProviderError,
     ProviderSpec,
+    QuotaExhausted,
+    RateLimited,
+    ServerError,
     call_openai_compat,
     load_env,
     load_providers,
 )
 from training.synthetic.reply import ReplyFormatError, parse_reply
+from training.synthetic.spans import normalize_text
 from training.synthetic.verify import verify_resume
+
+_PERSONAL_DETAILS_HEADINGS = frozenset(
+    heading.strip().lower() for heading in SECTION_NAME_OPTIONS["personal_details"]
+)
 
 
 @dataclass(frozen=True)
@@ -113,6 +126,128 @@ def _attempt_routing(
     return None, excluded
 
 
+def _find_contact_target_index(
+    sections: Sequence[dict], include_personal_details: bool, preferred_heading: str
+) -> int | None:
+    if not include_personal_details:
+        return next(
+            (
+                idx
+                for idx, section in enumerate(sections)
+                if section["heading"].strip().lower() == "contact"
+            ),
+            None,
+        )
+    preferred = preferred_heading.strip().lower()
+    exact = next(
+        (
+            idx
+            for idx, section in enumerate(sections)
+            if section["heading"].strip().lower() == preferred
+        ),
+        None,
+    )
+    if exact is not None:
+        return exact
+    return next(
+        (
+            idx
+            for idx, section in enumerate(sections)
+            if section["heading"].strip().lower() in _PERSONAL_DETAILS_HEADINGS
+        ),
+        None,
+    )
+
+
+def insert_personal_details(profile: dict, sections: Sequence[dict]) -> list[dict]:
+    """Insert script-owned name, email, and phone lines into Personal Details or Contact."""
+    person = profile["person"]
+    pairs = (
+        (f"Full Name: {person['full_name']}", person["full_name"]),
+        (f"Email: {person['email']}", person["email"]),
+        (f"Phone: {person['phone']}", person["phone"]),
+    )
+    copied = [
+        {"heading": section["heading"], "lines": list(section["lines"])}
+        for section in sections
+    ]
+    style = profile["style"]
+    include_pd = style["include_personal_details"]
+    pd_heading = style["section_names"].get("personal_details") or "Personal Details"
+    default_heading = pd_heading if include_pd else "Contact"
+
+    target_idx = _find_contact_target_index(copied, include_pd, pd_heading)
+    if target_idx is None:
+        copied.insert(0, {"heading": default_heading, "lines": [line for line, _ in pairs]})
+        return copied
+
+    existing = normalize_text("\n".join(copied[target_idx]["lines"]))
+    to_add = [line for line, value in pairs if normalize_text(value) not in existing]
+    copied[target_idx]["lines"] = [*to_add, *copied[target_idx]["lines"]]
+    return copied
+
+
+def check_providers(specs: list[ProviderSpec], env: dict[str, str]) -> None:
+    """Test each provider with a tiny prompt and print diagnostic results."""
+    test_system = "You are a helpful assistant."
+    test_user = "Reply with the word OK"
+    
+    print(f"{'Provider':<20} {'Model':<30} {'Status':<8} {'Seconds':<8} Result")
+    print("-" * 100)
+    
+    for spec in specs:
+        api_key = env.get(spec.api_key_env, "")
+        if not api_key:
+            print(f"{spec.name:<20} {spec.model:<30} {'N/A':<8} {'0.00':<8} no API key")
+            continue
+        
+        start = time.time()
+        status = "N/A"
+        result_msg = ""
+        
+        try:
+            response = call_openai_compat(spec, api_key, test_system, test_user, timeout=60.0)
+            elapsed = time.time() - start
+            status = "200"
+            if response.strip():
+                result_msg = "works"
+            else:
+                result_msg = "empty response"
+        except AuthError as exc:
+            elapsed = time.time() - start
+            status = "401/403"
+            result_msg = "bad key"
+        except QuotaExhausted as exc:
+            elapsed = time.time() - start
+            status = "429"
+            result_msg = "quota used for the day"
+        except RateLimited as exc:
+            elapsed = time.time() - start
+            status = "429"
+            result_msg = "rate limited"
+        except BadRequest as exc:
+            elapsed = time.time() - start
+            status = "4xx"
+            msg = str(exc).lower()
+            if "not found" in msg or "does not exist" in msg:
+                result_msg = "model not found"
+            else:
+                result_msg = "bad request"
+        except ServerError as exc:
+            elapsed = time.time() - start
+            status = "5xx"
+            result_msg = "server error"
+        except (TimeoutError, Exception) as exc:
+            elapsed = time.time() - start
+            status = "timeout"
+            if elapsed >= 59.0:
+                result_msg = "timeout"
+            else:
+                result_msg = f"error: {type(exc).__name__}"
+        
+        print(f"{spec.name:<20} {spec.model:<30} {status:<8} {elapsed:<8.2f} {result_msg}")
+
+
 def generate_resumes(
     profiles_path: Path,
     results_path: Path,
@@ -183,6 +318,7 @@ def generate_resumes(
                 return had_recorded_attempt, False, False
 
             prefer, exclude = _attempt_routing(attempt, first_provider, third_provider)
+            attempt_start = time.time()
             try:
                 completion = pool.complete(
                     SYSTEM_PROMPT,
@@ -191,10 +327,18 @@ def generate_resumes(
                     prefer=prefer,
                     exclude=exclude,
                 )
+                elapsed = time.time() - attempt_start
+                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → {completion.provider}/{completion.model} ({elapsed:.2f}s)")
             except AllProvidersExhausted:
+                elapsed = time.time() - attempt_start
+                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → all providers exhausted ({elapsed:.2f}s)")
                 stop_event.set()
                 return had_recorded_attempt, False, False
             except BadRequest as exc:
+                elapsed = time.time() - attempt_start
+                provider_str = getattr(exc, "provider", "unknown")
+                model_str = getattr(exc, "model", "unknown")
+                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → {provider_str}/{model_str} error ({elapsed:.2f}s)")
                 row = _make_row(
                     profile_id=profile_id,
                     attempt=attempt,
@@ -233,6 +377,7 @@ def generate_resumes(
                 had_recorded_attempt = True
                 continue
 
+            sections = insert_personal_details(profile, sections)
             verdict = verify_resume(profile, sections)
             if verdict.ok:
                 row = _make_row(
@@ -417,10 +562,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Reprocess ids whose latest row is failed_final",
     )
+    parser.add_argument(
+        "--check-providers",
+        action="store_true",
+        help="Test each provider with a tiny prompt and exit",
+    )
     args = parser.parse_args(argv)
 
     env = _load_runtime_env()
     specs = load_providers(args.providers, env)
+
+    if args.check_providers:
+        check_providers(specs, env)
+        return 0
 
     def caller(spec: ProviderSpec, system: str, user: str) -> str:
         return call_openai_compat(spec, env[spec.api_key_env], system, user)

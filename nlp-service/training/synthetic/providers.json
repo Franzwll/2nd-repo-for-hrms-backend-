@@ -19,7 +19,7 @@
       "base_url": "https://api.groq.com/openai/v1",
       "model": "openai/gpt-oss-120b",
       "api_key_env": "GROQ_API_KEY",
-      "min_gap_seconds": 3
+      "min_gap_seconds": 20
     }
   ]
 }

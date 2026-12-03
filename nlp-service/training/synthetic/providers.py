@@ -188,7 +188,7 @@ def call_openai_compat(
     api_key: str,
     system: str,
     user: str,
-    timeout: float = 60.0,
+    timeout: float = 90.0,
 ) -> str:
     """Call an OpenAI-compatible /chat/completions endpoint and return message content."""
     url = f"{spec.base_url.rstrip('/')}/chat/completions"

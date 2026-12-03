@@ -59,11 +59,34 @@ def _profile() -> dict:
     }
 
 
-def test_prompt_contains_all_six_rules_and_the_name():
-    prompt = build_user_prompt(_profile())
-    for number in range(1, 7):
+def test_prompt_contains_all_rules_and_hides_script_owned_contact_fields():
+    profile = _profile()
+    prompt = build_user_prompt(profile)
+    for number in range(1, 10):
         assert f"\n{number}. " in prompt
-    assert "Maria Cristina D. Villanueva" in prompt
+    assert (
+        "Some facts look wrong or oddly formatted on purpose. Copy them exactly, "
+        "character for character, even if they look like typos. Never fix, reorder, "
+        "or reformat them."
+    ) in prompt
+    assert (
+        "Skills section: list only the skills in PROFILE, with no descriptions after them."
+    ) in prompt
+    assert profile["person"]["full_name"] not in prompt
+    assert profile["person"]["email"] not in prompt
+    assert profile["person"]["phone"] not in prompt
+    assert "May 12, 1998" in prompt
+    assert "guest engagement" in prompt
+    assert "Guest Relations" not in prompt
+
+
+def test_prompt_omits_person_block_when_personal_details_disabled():
+    profile = _profile()
+    profile["style"]["include_personal_details"] = False
+    prompt = build_user_prompt(profile)
+    assert "May 12, 1998" not in prompt
+    assert "Single" not in prompt
+    assert "Makati" in prompt  # still present in experience
 
 
 def test_prompt_excludes_id_and_ground_truth_keys():

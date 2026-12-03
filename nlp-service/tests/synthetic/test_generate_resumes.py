@@ -50,6 +50,12 @@ def _profiles(count: int) -> list[dict]:
             "full_name": f"Applicant {idx + 1} Santos",
             "email": f"applicant{idx + 1}@example.com",
         }
+        profile["experience"] = [
+            {
+                **profile["experience"][0],
+                "employer": f"Hotel {idx + 1} Suites",
+            }
+        ]
         items.append(profile)
     return items
 
@@ -147,7 +153,7 @@ def test_failed_final_after_four_attempts_and_run_continues_to_the_next_id(tmp_p
     write_jsonl(profiles_path, profiles)
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
-        if "Applicant 1 Santos" in usr:
+        if "Hotel 1 Suites" in usr:
             return '{"sections": [{"heading": "Summary", "lines": ["missing everything"]}]}'
         return _valid_reply(profiles[1])
 
@@ -191,7 +197,7 @@ def test_rerun_skips_verified_and_failed_ids(tmp_path):
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
         for p in profiles:
-            if p["person"]["full_name"] in usr:
+            if p["experience"][0]["employer"] in usr:
                 called_for.append(p["id"])
                 return _valid_reply(p)
         raise AssertionError("unknown profile")
@@ -221,7 +227,7 @@ def test_retry_failed_reprocesses_only_failed_final(tmp_path):
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
         for p in profiles:
-            if p["person"]["full_name"] in usr:
+            if p["experience"][0]["employer"] in usr:
                 called_for.append(p["id"])
                 return _valid_reply(p)
         raise AssertionError("unknown profile")
@@ -242,7 +248,7 @@ def test_stops_cleanly_when_all_providers_exhausted(tmp_path):
     write_jsonl(profiles_path, profiles)
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
-        if "Applicant 1 Santos" in usr:
+        if "Hotel 1 Suites" in usr:
             return _valid_reply(profiles[0])
         raise QuotaExhausted("daily quota used")
 
@@ -268,11 +274,11 @@ def test_truncated_last_line_in_results_is_ignored(tmp_path):
     with results_path.open("a", encoding="utf-8", newline="\n") as fh:
         fh.write('{"id": "app_0002", "attempt": 1, "br')
 
-    by_name = {p["person"]["full_name"]: p for p in profiles}
+    by_employer = {p["experience"][0]["employer"]: p for p in profiles}
 
     def caller(s, sy, u):
-        for full_name, profile in by_name.items():
-            if full_name in u:
+        for employer, profile in by_employer.items():
+            if employer in u:
                 return _valid_reply(profile)
         raise AssertionError("unknown profile")
 
@@ -295,13 +301,13 @@ def test_three_workers_process_each_id_once(tmp_path):
     results_path = tmp_path / "results.jsonl"
     write_jsonl(profiles_path, profiles)
 
-    by_name = {p["person"]["full_name"]: p for p in profiles}
+    by_employer = {p["experience"][0]["employer"]: p for p in profiles}
     lock = threading.Lock()
     seen: list[str] = []
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
-        for full_name, profile in by_name.items():
-            if full_name in usr:
+        for employer, profile in by_employer.items():
+            if employer in usr:
                 with lock:
                     seen.append(profile["id"])
                 return _valid_reply(profile)
@@ -322,11 +328,11 @@ def test_rotate_start_uses_every_provider_first_at_least_once(tmp_path):
     results_path = tmp_path / "results.jsonl"
     write_jsonl(profiles_path, profiles)
 
-    by_name = {p["person"]["full_name"]: p for p in profiles}
+    by_employer = {p["experience"][0]["employer"]: p for p in profiles}
 
     def caller(spec: ProviderSpec, sys: str, usr: str) -> str:
-        for full_name, profile in by_name.items():
-            if full_name in usr:
+        for employer, profile in by_employer.items():
+            if employer in usr:
                 return _valid_reply(profile)
         raise AssertionError("unknown profile")
 
@@ -436,3 +442,121 @@ def test_main_cli_runs_with_limit_and_prints_summary(tmp_path, monkeypatch, caps
     assert "p1/m1" in out
     assert "dummy-key-never-printed" not in out
     assert len(read_jsonl(results_path)) == 1
+
+
+def _model_sections_without_contact(profile: dict) -> list[dict]:
+    return [
+        section
+        for section in clean_sections(profile)
+        if section["heading"] != "Contact"
+    ]
+
+
+def test_script_inserts_unusual_personal_details_when_model_omits_contact(tmp_path):
+    profile = make_profile(id="app_0099")
+    profile["person"] = {
+        **profile["person"],
+        "full_name": "Osorio, Patricia O.",
+        "email": "patriciaosorio345@@example.com",
+        "phone": "0982-555-13769",
+    }
+    profile["experience"][0]["start"] = "04/2025"
+    profile["experience"][0]["end"] = "10/2026"
+    profile["style"]["section_names"]["personal_details"] = "Personal Details"
+
+    profiles_path = tmp_path / "profiles.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    write_jsonl(profiles_path, [profile])
+
+    reply = json.dumps(
+        {"sections": _model_sections_without_contact(profile)},
+        ensure_ascii=False,
+    )
+    summary = generate_resumes(
+        profiles_path,
+        results_path,
+        _pool(tmp_path, lambda spec, sys, usr: reply),
+    )
+
+    assert summary.verified == 1
+    rows = read_jsonl(results_path)
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["status"] == "verified"
+    assert "Full Name: Osorio, Patricia O." in row["text"]
+    assert "Email: patriciaosorio345@@example.com" in row["text"]
+    assert "Phone: 0982-555-13769" in row["text"]
+    person_spans = [s for s in row["spans"] if s["label"] == "PERSON"]
+    assert [s["text"] for s in person_spans] == ["Osorio, Patricia O."]
+
+
+def test_script_inserts_contact_section_when_personal_details_disabled(tmp_path):
+    profile = make_profile(id="app_0100")
+    profile["person"] = {
+        **profile["person"],
+        "full_name": "Galang, Rafael D.",
+        "email": "rafaelgalang279@example.com",
+        "phone": "0936-555-9909",
+    }
+    profile["style"]["include_personal_details"] = False
+
+    profiles_path = tmp_path / "profiles.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    write_jsonl(profiles_path, [profile])
+
+    reply = json.dumps(
+        {"sections": _model_sections_without_contact(profile)},
+        ensure_ascii=False,
+    )
+    summary = generate_resumes(
+        profiles_path,
+        results_path,
+        _pool(tmp_path, lambda spec, sys, usr: reply),
+    )
+
+    assert summary.verified == 1
+    row = read_jsonl(results_path)[0]
+    assert row["status"] == "verified"
+    assert row["text"].startswith(
+        "Contact\nFull Name: Galang, Rafael D.\nEmail: rafaelgalang279@example.com\nPhone: 0936-555-9909"
+    )
+    assert [s["text"] for s in row["spans"] if s["label"] == "PERSON"] == ["Galang, Rafael D."]
+
+
+def test_verifier_stays_strict_on_reformatted_dates_skill_descriptions_and_fixed_emails(
+    tmp_path,
+):
+    profile = make_profile(id="app_0101")
+    profile["person"]["email"] = "patriciaosorio345@@example.com"
+    profile["experience"][0]["start"] = "04/2025"
+
+    bad_sections = _model_sections_without_contact(profile)
+    for section in bad_sections:
+        if section["heading"] == "Work Experience":
+            section["lines"] = [
+                "April 2025" if line == "04/2025" else line
+                for line in section["lines"]
+            ]
+        elif section["heading"] == "Skills":
+            section["lines"].append("Front Office Operations (front desk operations)")
+        elif section["heading"] == "Personal Information":
+            section["lines"].append("Email: patriciaosorio345@example.com")
+
+    profiles_path = tmp_path / "profiles.jsonl"
+    results_path = tmp_path / "results.jsonl"
+    write_jsonl(profiles_path, [profile])
+
+    reply = json.dumps({"sections": bad_sections}, ensure_ascii=False)
+    summary = generate_resumes(
+        profiles_path,
+        results_path,
+        _pool(tmp_path, lambda spec, sys, usr: reply),
+        max_attempts=1,
+    )
+
+    assert summary.failed_final == 1
+    rejected = read_jsonl(results_path)[0]
+    assert rejected["status"] == "rejected"
+    assert "missing_fact:04/2025" in rejected["reasons"]
+    assert "invented_email:patriciaosorio345@example.com" in rejected["reasons"]
+    assert "invented_skill:Front Office Operations (front desk operations)" in rejected["reasons"]

@@ -12,16 +12,21 @@ SYSTEM_PROMPT = (
 USER_PROMPT_TEMPLATE = """Write a resume for the applicant below.
 
 RULES
-1. Include every fact in PROFILE exactly as written: names, email, phone,
-   schools, degrees, employers, titles, cities, dates, skills, certifications,
-   awards. Do not rename, reformat, abbreviate, or omit any of them.
-2. Do not add any employer, school, degree, certification, license, skill,
+1. Include every fact in PROFILE exactly as written: schools, degrees,
+   employers, titles, cities, dates, skills, certifications, awards, projects,
+   and any person fields in PROFILE. Do not rename, reformat, abbreviate, or
+   omit any of them.
+2. Some facts look wrong or oddly formatted on purpose. Copy them exactly, character for character, even if they look like typos. Never fix, reorder, or reformat them.
+3. Do not add any employer, school, degree, certification, license, skill,
    year, or date that is not in PROFILE.
-3. You write only the prose: the objective, the duty descriptions, and the
+4. Do not write the applicant's name, email, or phone number (or any Contact
+   section or placeholders); the script inserts them.
+5. Skills section: list only the skills in PROFILE, with no descriptions after them.
+6. You write only the prose: the objective, the duty descriptions, and the
    wording around the facts.
-4. Follow STYLE for section headings, tone, length, and language mix.
-5. Typos are allowed only inside your own sentences, never inside a listed fact.
-6. If include_personal_details is false, omit that section.
+7. Follow STYLE for section headings, tone, length, and language mix.
+8. Typos are allowed only inside your own sentences, never inside a listed fact.
+9. If include_personal_details is false, omit that section.
 
 PROFILE:
 {profile_json}
@@ -30,9 +35,34 @@ STYLE:
 {style_json}"""
 
 
+def _prompt_profile(profile: dict) -> dict:
+    """Drop script-owned contact lines, canonical skill aliases, id, and style."""
+    include_pd = profile["style"]["include_personal_details"]
+    body: dict = {}
+    for key, value in profile.items():
+        if key in ("id", "style"):
+            continue
+        if key == "person":
+            if include_pd:
+                body["person"] = {
+                    k: v
+                    for k, v in value.items()
+                    if k not in ("full_name", "email", "phone")
+                }
+            continue
+        if key == "skills":
+            body["skills"] = [
+                item["written_as"] if isinstance(item, dict) else item
+                for item in value
+            ]
+            continue
+        body[key] = value
+    return body
+
+
 def build_user_prompt(profile: dict) -> str:
     """Render the user prompt from a profile, hiding the id and the style block."""
-    profile_body = {key: value for key, value in profile.items() if key not in ("id", "style")}
+    profile_body = _prompt_profile(profile)
     return USER_PROMPT_TEMPLATE.format(
         profile_json=json.dumps(profile_body, ensure_ascii=False, indent=2),
         style_json=json.dumps(profile["style"], ensure_ascii=False, indent=2),
