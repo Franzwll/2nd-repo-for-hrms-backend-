@@ -525,6 +525,9 @@ export interface ApiFinalEvaluation {
   screening_status: string | null;
   interview_score: number | null;
   interview_result: "Passed" | "Failed" | null;
+  final_interview_required?: boolean;
+  final_interview_score?: number | null;
+  final_interview_result?: "Passed" | "Failed" | null;
   assessment_test_score: number | null;
   assessment_test_result: "Passed" | "Failed" | null;
   practical_required: boolean;
@@ -1207,7 +1210,9 @@ export const practicalTestsApi = {
 export interface ApiFinalEvaluationPreview {
   applicant_id: number;
   position: string | null;
+  assessment_required?: boolean;
   practical_required: boolean;
+  final_interview_required?: boolean;
   /** False when the applicant was never screened (no resume) — Screening is then excluded from the overall. */
   screening_applicable: boolean;
   scores: {
@@ -1215,6 +1220,8 @@ export interface ApiFinalEvaluationPreview {
     screening_status: string | null;
     interview_score: number | null;
     interview_result: "Passed" | "Failed" | null;
+    final_interview_score?: number | null;
+    final_interview_result?: "Passed" | "Failed" | null;
     assessment_test_score: number | null;
     assessment_test_result: "Passed" | "Failed" | null;
     practical_test_score: number | null;
@@ -1223,10 +1230,13 @@ export interface ApiFinalEvaluationPreview {
   overall_score: number | null;
   overall_score_rounded: number | null;
   score_breakdown: ApiScoreBreakdownItem[];
-  weights: { screening: number; interview: number; assessment: number; practical: number };
+  weights: { screening: number; interview: number; final_interview?: number; assessment: number; practical: number };
   calculation_complete: boolean;
   requirements: {
     interview_passed: boolean;
+    final_interview_required?: boolean;
+    final_interview_passed?: boolean | null;
+    interview_round?: "Initial" | "Final";
     assessment_passed: boolean;
     practical: "passed" | "missing_or_failed" | "not_required";
     all_passed: boolean;

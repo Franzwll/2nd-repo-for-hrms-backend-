@@ -117,10 +117,10 @@ function AdminDashboard() {
   }));
 
   const stageCounts: Record<string, number> = stats?.applicants.by_stage ?? {};
-  /** Mirrors ApplicantManagement's 5-step pipeline (pipelineStepOf):
+  /** Mirrors ApplicantManagement's pipeline:
    *  1 Screening (Screened + Accepted) → 2 Interview (Scheduled + Assessed) →
-   *  3 Assessment Test → 4 Practical Test → 5 Final Evaluation + Offer.
-   *  Hired / Rejected are terminal and excluded, same as the pipeline lists. */
+   *  3 Assessment Test → 4 Practical Test → 5 Final Interview + Final
+   *  Evaluation + Offer. Hired / Rejected are terminal and excluded. */
   const funnel = [
     {
       stage: "1 · Screening",
@@ -134,7 +134,10 @@ function AdminDashboard() {
     { stage: "4 · Practical", count: stageCounts["Practical Test"] ?? 0 },
     {
       stage: "5 · Final + Offer",
-      count: (stageCounts["Final Evaluation"] ?? 0) + (stageCounts["Offer"] ?? 0),
+      count:
+        (stageCounts["Final Interview"] ?? 0) +
+        (stageCounts["Final Evaluation"] ?? 0) +
+        (stageCounts["Offer"] ?? 0),
     },
   ];
   const funnelActive = funnel.reduce((s, f) => s + f.count, 0);

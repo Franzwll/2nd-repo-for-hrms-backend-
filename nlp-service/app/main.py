@@ -35,6 +35,7 @@ Endpoints:
 import json
 import logging
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -59,10 +60,27 @@ logger = logging.getLogger("nlp-service")
 # prove which engine version actually answered (stale-process diagnosis).
 CLASSIFIER_VERSION = "v9-fast-classify+ocr-warmup"
 
+
+def _load_models() -> None:
+    try:
+        info = entity_extraction.get_extractor().model_info
+        logger.info("Models loaded: %s", info)
+    except Exception as exc:
+        logger.error("Model loading failed at startup: %s", exc)
+    _warm_extraction()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _load_models()
+    yield
+
+
 app = FastAPI(
     title="HRMS NLP Screening Service",
     description="spaCy-based resume processing, NER extraction and role-specific applicant screening.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -72,16 +90,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def load_models() -> None:
-    try:
-        info = entity_extraction.get_extractor().model_info
-        logger.info("Models loaded: %s", info)
-    except Exception as exc:
-        logger.error("Model loading failed at startup: %s", exc)
-    _warm_extraction()
 
 
 def _warm_extraction() -> None:
@@ -281,6 +289,7 @@ class AnalyzeTextRequest(BaseModel):
     requirements: dict | None = None
     open_jobs: list | None = None
     reference_data: dict | None = None
+    screening_settings: dict | None = None
     document_verifications: list | None = None
 
 
@@ -288,6 +297,7 @@ class AnalyzeTextRequest(BaseModel):
 def analyze_text(request: AnalyzeTextRequest):
     result = _safe(lambda: pipeline.analyze_resume_text(
         request.text, request.requirements, request.open_jobs, request.reference_data,
+        screening_settings=request.screening_settings,
         document_verifications=request.document_verifications,
     ))
     if result.get("success"):
@@ -335,6 +345,7 @@ def screening_reclassify(request: ReclassifyRequest):
         request.open_jobs or [],
         request.screening_settings,
         request.document_verifications,
+        references=references,
     ))
 
     if not result.get("screening_status"):

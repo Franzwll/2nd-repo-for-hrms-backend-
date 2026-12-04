@@ -56,7 +56,7 @@ class FinalEvaluationRoundTest extends TestCase
         ], $this->authHeaders($token))->assertStatus(422);
     }
 
-    public function test_final_round_score_replaces_initial_score(): void
+    public function test_final_round_scores_initial_and_final_separately_when_required(): void
     {
         $token = $this->loginViaOtp();
         $a     = $this->applicant(true);
@@ -69,15 +69,23 @@ class FinalEvaluationRoundTest extends TestCase
         ], $this->authHeaders($token))->assertCreated();
 
         $this->assertDatabaseHas('applicant_evaluations', [
-            'applicant_id'    => $a->applicant_id,
-            'eval_type'       => 'final_evaluation',
-            'interview_score' => 95,
+            'applicant_id'             => $a->applicant_id,
+            'eval_type'                => 'final_evaluation',
+            'interview_score'          => 70,
+            'final_interview_score'    => 95,
+            'final_interview_required' => true,
         ]);
         $row = \DB::table('applicant_evaluations')
             ->where('applicant_id', $a->applicant_id)
             ->where('eval_type', 'final_evaluation')
             ->first();
-        $this->assertSame('Final', json_decode($row->score_breakdown_json, true)['interview_round']);
+        $breakdown = json_decode($row->score_breakdown_json, true);
+        $this->assertSame('Final', $breakdown['interview_round']);
+        $this->assertSame(82.5, (float) $row->overall_score);
+        $initialItem = collect($breakdown['breakdown'])->firstWhere('key', 'interview');
+        $finalItem   = collect($breakdown['breakdown'])->firstWhere('key', 'final_interview');
+        $this->assertSame(15.0, (float) $initialItem['weight']);
+        $this->assertSame(15.0, (float) $finalItem['weight']);
     }
 
     public function test_toggle_off_uses_initial_score(): void
@@ -93,9 +101,11 @@ class FinalEvaluationRoundTest extends TestCase
         ], $this->authHeaders($token))->assertCreated();
 
         $this->assertDatabaseHas('applicant_evaluations', [
-            'applicant_id'    => $a->applicant_id,
-            'eval_type'       => 'final_evaluation',
-            'interview_score' => 70,
+            'applicant_id'             => $a->applicant_id,
+            'eval_type'                => 'final_evaluation',
+            'interview_score'          => 70,
+            'final_interview_score'    => null,
+            'final_interview_required' => false,
         ]);
     }
 }

@@ -328,7 +328,9 @@ class Applicant extends Model
         }
 
         if ($this->assessments()->where('round', 'Final')->exists()
-            || $this->interviews()->where('round', 'Final')->exists()) {
+            || $this->interviews()->where('round', 'Final')
+                ->whereIn('status', ['Scheduled', 'Completed'])
+                ->exists()) {
             return 'Final Interview';
         }
 

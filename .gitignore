@@ -6,6 +6,7 @@ yarn-error.log
 nlp-service/uvicorn_*.log
 .kilo
 .opencode
+.kiro
 .impeccable
 .agent
 .agents/
@@ -43,6 +44,7 @@ Homestead.json
 auth.json
 
 # Python / NLP
+.pytest_cache
 __pycache__/
 *.pyc
 *.pyo
@@ -60,7 +62,10 @@ TRASH/
 
 # Local reference datasets with >260-char paths (Windows "Filename too long"
 # on push/fetch) вЂ” never commit these; they are untracked test fixtures.
+.tmp.driveupload
 /other files/
 .superpowers/
 .worktrees/
 nlp-service/data/synthetic/
+nlp-service/fixtures_out/
+

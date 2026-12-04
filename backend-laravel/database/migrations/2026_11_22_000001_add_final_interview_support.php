@@ -57,6 +57,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Active applicants still sitting at Final Interview would violate the
+        // restored CHECK; move them back to the last stage the old schema allows.
+        DB::table('applicants')->where('stage', 'Final Interview')->update(['stage' => 'Assessed']);
+
         // Restore stage CHECK (without 'Final Interview')
         $this->dropStageCheck();
         DB::statement("ALTER TABLE `applicants` ADD CONSTRAINT `chk_applicants_stage` CHECK (`stage` IN ('Screened', 'Interview Scheduled', 'Assessed', 'Offer', 'Hired', 'Rejected', 'Accepted', 'Assessment Test', 'Practical Test', 'Final Evaluation'))");

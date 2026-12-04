@@ -88,7 +88,9 @@ class FinalEvaluationController extends Controller
         // Workflow gates (mirror the frontend pipeline order):
         // 1) Interview assessment (Initial round) — Passed
         $assessment = ApplicantAssessment::where('applicant_id', $applicant)
-            ->whereIn('round', ['Initial', null])
+            ->where(function ($query) {
+                $query->where('round', 'Initial')->orWhereNull('round');
+            })
             ->latest('evaluation_id')
             ->first();
         if (! $assessment || $assessment->result !== 'Passed') {
@@ -151,7 +153,9 @@ class FinalEvaluationController extends Controller
         // normalize, rather than blocking the Overall Score. A resume that
         // exists but failed to screen still leaves this true → incomplete.
         $screeningApplicable = $model->latestScreening !== null;
-        $interviewScore = $scoredAssessment->total_score !== null ? (float) $scoredAssessment->total_score : null;
+        $interviewScore = $assessment->total_score !== null ? (float) $assessment->total_score : null;
+        $finalInterviewScore = ($requiresFinalInterview && $finalAssessment && $finalAssessment->total_score !== null)
+            ? (float) $finalAssessment->total_score : null;
         // Assessment score only counts when the Core HCM position requires it —
         // non-required positions skip the stage (weight normalized, never zero).
         $assessmentScore = ($requiresAssessment && $test && $test->total_score !== null)
@@ -166,7 +170,9 @@ class FinalEvaluationController extends Controller
             $practicalScore,
             $requiresPractical,
             $requiresAssessment,
-            $screeningApplicable
+            $screeningApplicable,
+            $finalInterviewScore,
+            $requiresFinalInterview
         );
 
         $recommendation = $data['recommendation'];
@@ -229,7 +235,10 @@ class FinalEvaluationController extends Controller
             'screening_score' => $screeningScore,
             'screening_status' => $model->latestScreening?->screening_result,
             'interview_score' => $interviewScore,
-            'interview_result' => $scoredAssessment->result,
+            'interview_result' => $assessment->result,
+            'final_interview_required' => $requiresFinalInterview,
+            'final_interview_score' => $requiresFinalInterview ? $finalInterviewScore : null,
+            'final_interview_result' => $requiresFinalInterview ? ($finalAssessment?->result) : null,
             'assessment_required' => $requiresAssessment,
             'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
             'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
@@ -649,7 +658,9 @@ class FinalEvaluationController extends Controller
         // Same rule as store(): no screening record → Screening is not part of
         // the calculation (walk-in / phone applicants are never screened).
         $screeningApplicable = $model->latestScreening !== null;
-        $interviewScore = $scoredAssessment?->total_score !== null ? (float) $scoredAssessment->total_score : null;
+        $interviewScore = $assessment?->total_score !== null ? (float) $assessment->total_score : null;
+        $finalInterviewScore = ($requiresFinalInterview && $finalAssessment?->total_score !== null)
+            ? (float) $finalAssessment->total_score : null;
         $assessmentScore = ($requiresAssessment && $test?->total_score !== null) ? (float) $test->total_score : null;
         $practicalScore = ($requiresPractical && $practical && $practical->total_score !== null)
             ? (float) $practical->total_score : null;
@@ -661,7 +672,9 @@ class FinalEvaluationController extends Controller
             $practicalScore,
             $requiresPractical,
             $requiresAssessment,
-            $screeningApplicable
+            $screeningApplicable,
+            $finalInterviewScore,
+            $requiresFinalInterview
         );
 
         $blockingDiscrepancies = ApplicantDocument::where('applicant_id', $model->applicant_id)
@@ -678,12 +691,15 @@ class FinalEvaluationController extends Controller
             'position' => $positionTitle,
             'assessment_required' => $requiresAssessment,
             'practical_required' => $requiresPractical,
+            'final_interview_required' => $requiresFinalInterview,
             'screening_applicable' => $screeningApplicable,
             'scores' => [
                 'screening_score' => $screeningScore,
                 'screening_status' => $model->latestScreening?->screening_result,
-                'interview_score'       => $interviewScore,
-                'interview_result'      => $scoredAssessment?->result,
+                'interview_score'        => $interviewScore,
+                'interview_result'       => $assessment?->result,
+                'final_interview_score'  => $requiresFinalInterview ? $finalInterviewScore : null,
+                'final_interview_result' => $requiresFinalInterview ? ($finalAssessment?->result) : null,
                 'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
                 'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
                 'practical_test_score' => $requiresPractical ? $practicalScore : null,

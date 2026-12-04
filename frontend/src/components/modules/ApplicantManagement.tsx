@@ -96,6 +96,12 @@ import {
 import { toast } from "sonner";
 
 import { ListBody } from "@/components/portal/ListBody";
+import { InterviewCalendarView } from "@/components/applicants/InterviewCalendarView";
+import { ActivityTimelineSection } from "@/components/applicants/ApplicantActivitySections";
+import {
+  FinalEvaluationFullResultDialog,
+  type FullResultTarget,
+} from "@/components/applicants/FinalEvaluationFullResultDialog";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -601,8 +607,8 @@ function ApplicationHistorySection({
   return (
     <section aria-label="Application history" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          <History className="h-3.5 w-3.5 text-primary" /> Application History
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <History className="h-4 w-4 text-primary" /> Application History
         </h4>
         <div className="flex items-center gap-2">
           {!loading && attempts.length > 0 && (
@@ -984,9 +990,7 @@ function transformApiAssessmentTest(a: ApiAssessmentTest): AssessmentTestRow {
               ...(typeof q.title === "string" ? { title: q.title } : {}),
               ...(q.scenario !== undefined ? { scenario: q.scenario } : {}),
               ...(Array.isArray(q.options) ? { options: q.options } : {}),
-              ...(typeof q.correct_index === "number"
-                ? { correct_index: q.correct_index }
-                : {}),
+              ...(typeof q.correct_index === "number" ? { correct_index: q.correct_index } : {}),
             },
       )
     : [];
@@ -1064,6 +1068,9 @@ function transformApiFinalEvaluation(f: ApiFinalEvaluation): FinalEvaluationRow 
     screeningStatus: f.screening_status,
     interviewScore: f.interview_score,
     interviewResult: f.interview_result,
+    finalInterviewRequired: f.final_interview_required ?? false,
+    finalInterviewScore: f.final_interview_score ?? null,
+    finalInterviewResult: f.final_interview_result ?? null,
     assessmentTestScore: f.assessment_test_score,
     assessmentTestResult: f.assessment_test_result,
     practicalRequired: f.practical_required,
@@ -1273,6 +1280,43 @@ function applicantProfileStageIndex(a: Applicant, showFinalInterview?: boolean):
   }
 }
 
+/** Stage index for the profile rail. A booked Final interview moves the rail
+ *  to that step even when the stored stage has not caught up yet, so the
+ *  applicant's process always shows the round that exists. */
+function profileStageIndexWithBooking(
+  a: Applicant,
+  showFinalInterview: boolean | undefined,
+  hasFinalInterview: boolean,
+): number {
+  const index = applicantProfileStageIndex(a, showFinalInterview);
+  if (showFinalInterview && hasFinalInterview && index < 3) return 3;
+  return index;
+}
+
+/** Mirrors the backend Final-interview gates: what still blocks the booking,
+ *  or null when it can be created. Prevents a save the API would reject. */
+function finalBookingBlocker(p: {
+  requiresTest: boolean;
+  requiresPractical: boolean;
+  stage?: string | undefined;
+  initialResult?: string | null | undefined;
+  testResult?: string | null | undefined;
+  practicalResult?: string | null | undefined;
+}): string | null {
+  if (
+    p.stage !== undefined &&
+    !["Assessed", "Assessment Test", "Practical Test", "Final Interview"].includes(p.stage)
+  )
+    return "Complete the initial interview stage before booking the Final Interview.";
+  if (p.initialResult !== "Passed")
+    return "Pass the initial interview before booking the Final Interview.";
+  if (p.requiresTest && p.testResult !== "Passed")
+    return "Pass the assessment test before booking the Final Interview.";
+  if (p.requiresPractical && p.practicalResult !== "Passed")
+    return "Pass the practical test before booking the Final Interview.";
+  return null;
+}
+
 function applicantNextStep(a: Applicant, hasInterview: boolean): string {
   switch (a.stage) {
     case "Screened":
@@ -1308,8 +1352,7 @@ function applicantNextStep(a: Applicant, hasInterview: boolean): string {
 /* Recruitment pipeline tracker — the always-visible stage rail above the tabs */
 /* -------------------------------------------------------------------------- */
 
-type PipelineStageKey =
-  "application" | "screening" | "interview" | "assessment" | "finalInterview" | "final";
+type PipelineStageKey = "application" | "screening" | "interview" | "assessment" | "final";
 
 const PIPELINE_STAGE_STEPS: {
   key: PipelineStageKey;
@@ -1347,17 +1390,10 @@ const PIPELINE_STAGE_STEPS: {
     icon: ClipboardCheck,
   },
   {
-    key: "finalInterview",
-    tab: "final",
-    label: "Final Interview",
-    hint: "Panel round",
-    icon: Users,
-  },
-  {
     key: "final",
     tab: "final",
-    label: "Final Evaluation",
-    hint: "Hiring decision",
+    label: "Final Stage",
+    hint: "Interview & decision",
     icon: Award,
   },
 ];
@@ -1396,7 +1432,7 @@ function RecruitmentPipelineTracker({
         <div className="relative mt-4 px-0 sm:px-2">
           <div
             aria-hidden
-            className="absolute left-[8.3333%] right-[8.3333%] top-[21px] hidden h-[2px] grid-cols-5 sm:grid"
+            className="absolute left-[10%] right-[10%] top-[21px] hidden h-[2px] grid-cols-4 sm:grid"
           >
             {PIPELINE_STAGE_STEPS.slice(0, -1).map((step, index) => (
               <span
@@ -1405,7 +1441,7 @@ function RecruitmentPipelineTracker({
               />
             ))}
           </div>
-          <ol className="relative grid grid-cols-1 gap-2 sm:grid-cols-6 sm:gap-0">
+          <ol className="relative grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-0">
             {PIPELINE_STAGE_STEPS.map((step, index) => {
               const Icon = step.icon;
               const isActive = step.key === active;
@@ -1630,13 +1666,13 @@ const monthNames = [
 
 const yearOptions = Array.from({ length: 11 }, (_, i) => 2021 + i);
 
-/** Default interview slot configuration — 14 interviewers / rooms, 14 time slots, on-site. */
+/** Default interview slot configuration — 14 interviewers / rooms, 48 half-hour slots across the full day, on-site. */
 const DEFAULT_SLOT_SETTINGS = {
   capacityPerSlot: 14,
   interviewersAvailable: 14,
   roomsAvailable: 14,
-  slotCount: 14,
-  startTime: "08:00",
+  slotCount: 48,
+  startTime: "00:00",
   intervalMinutes: 30,
   allowWalkIn: true,
   defaultMode: "On-site" as "On-site" | "Virtual",
@@ -1644,6 +1680,9 @@ const DEFAULT_SLOT_SETTINGS = {
   breakStart: "12:00",
   breakEnd: "13:00",
 };
+
+/** Booking form opens on a working hour; the slot list still covers the full day. */
+const DEFAULT_BOOKING_START = "08:00";
 
 /** Parses "HH:MM" into minutes-from-midnight. */
 const parseTimeToMinutes = (t: string) => {
@@ -3677,32 +3716,60 @@ function ApplicantDocumentsCard({
   docs,
   loading,
   resumeUrl,
+  resumeOriginalName,
+  resumeDate,
 }: {
   docs: ApiApplicantDocument[];
   loading?: boolean | undefined;
   resumeUrl?: string | null | undefined;
+  resumeOriginalName?: string | null | undefined;
+  resumeDate?: string | null | undefined;
 }) {
+  const resumeDisplayName =
+    resumeOriginalName?.trim() ||
+    (resumeUrl ? "Applicant_Resume.pdf" : "No resume uploaded");
   return (
-    <div className="rounded-xl border border-border/70 bg-card p-4">
+    <div className="flex h-full flex-col rounded-xl border border-border/70 bg-card p-4">
       <p className="text-xs font-semibold text-foreground">Documents</p>
 
-      <div className="mt-2.5 flex items-center justify-between gap-3 text-[0.72rem]">
-        <span className="text-muted-foreground">Resume</span>
-        {resumeUrl ? (
-          <a
-            href={resumeUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-          >
-            Open <ExternalLink className="h-3 w-3" />
-          </a>
-        ) : (
-          <span className="font-medium text-muted-foreground">Not uploaded</span>
-        )}
+      <div className="mt-3 space-y-1.5">
+        <p className="text-[0.68rem] font-semibold text-muted-foreground">Resume</p>
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <FileText className="h-3.5 w-3.5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p
+              className="truncate text-[0.72rem] font-medium text-foreground"
+              title={resumeDisplayName}
+            >
+              {resumeDisplayName}
+            </p>
+            <p className="truncate text-[0.62rem] text-muted-foreground">
+              Resume · {resumeDate || "On file"}
+            </p>
+          </div>
+          {resumeUrl ? (
+            <a
+              href={resumeUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex shrink-0 items-center gap-1 text-[0.65rem] font-semibold text-primary hover:underline"
+            >
+              Open <ExternalLink className="h-3 w-3" />
+            </a>
+          ) : (
+            <span className="shrink-0 text-[0.65rem] font-medium text-muted-foreground">
+              Not uploaded
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="mt-2.5 space-y-2 border-t border-border/60 pt-2.5">
+      <div className="mt-3 flex-1 space-y-2 border-t border-border/60 pt-3">
+        <p className="text-[0.68rem] font-semibold text-muted-foreground">
+          Supporting Documents
+        </p>
         {loading ? (
           <p className="text-[0.68rem] text-muted-foreground">Loading documents…</p>
         ) : docs.length === 0 ? (
@@ -6012,7 +6079,10 @@ function ApplicantViewScreen({
                 ? 4
                 : 3
               : panel === "current"
-                ? Math.min(applicantProfileStageIndex(a, requiresFinal), requiresFinal ? 4 : 3)
+                ? Math.min(
+                    profileStageIndexWithBooking(a, requiresFinal, !!finalInterview),
+                    requiresFinal ? 4 : 3,
+                  )
                 : null;
 
   /** Rail click → the section that stage owns. Assessment opens the written
@@ -6283,7 +6353,7 @@ function ApplicantViewScreen({
         <div className="border-b border-border/60 bg-muted/15 px-4 py-4 sm:px-6">
           <ProfileStageRail
             stageIndex={Math.min(
-              applicantProfileStageIndex(a, requiresFinal),
+              profileStageIndexWithBooking(a, requiresFinal, !!finalInterview),
               requiresFinal ? 4 : 3,
             )}
             activeStage={railActiveIndex}
@@ -6310,7 +6380,7 @@ function ApplicantViewScreen({
                     if (activeViewTab !== "stage")
                       openRailStage(
                         Math.min(
-                          applicantProfileStageIndex(a, requiresFinal),
+                          profileStageIndexWithBooking(a, requiresFinal, !!finalInterview),
                           requiresFinal ? 4 : 3,
                         ),
                       );
@@ -6377,8 +6447,8 @@ function ApplicantViewScreen({
                         </div>
 
                         {/* Same cards as the right-side profile drawer. */}
-                        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-                          <div className="rounded-xl border border-border/70 bg-card p-4">
+                        <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
+                          <div className="h-full rounded-xl border border-border/70 bg-card p-4">
                             <p className="text-xs font-semibold text-foreground">Contact</p>
                             <dl className="mt-2 space-y-2 text-[0.72rem]">
                               {[
@@ -6417,6 +6487,8 @@ function ApplicantViewScreen({
                             docs={serverDocList}
                             loading={serverDocsLoading}
                             resumeUrl={a.resumeUrl}
+                            resumeOriginalName={a.resumeOriginalName}
+                            resumeDate={formatDisplayDate(a.appliedAt).date}
                           />
                         </div>
                       </CardContent>
@@ -7477,46 +7549,12 @@ function ApplicantViewScreen({
                           onUnblock={onUnblock ? () => onUnblock(a) : undefined}
                         />
 
-                        <div className="border-t border-border/60 pt-4">
-                          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            <Clock className="h-3.5 w-3.5 text-primary" /> Activity Timeline
-                          </p>
-                        </div>
-
-                        <ol className="relative space-y-3 border-l border-border/70 pl-4">
-                          <li className="relative">
-                            <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />
-                            <p className="text-xs font-semibold text-foreground">
-                              Application submitted
-                            </p>
-                            <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
-                              {displayAppliedAt(a.appliedAt)} · {a.source}
-                            </p>
-                          </li>
-                          {audit.slice(0, 12).map((entry) => (
-                            <li key={entry.id} className="relative">
-                              <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-border ring-2 ring-background" />
-                              <p className="text-xs font-semibold text-foreground">
-                                {entry.actionType}
-                              </p>
-                              <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
-                                {entry.date}
-                                {entry.time ? ` · ${entry.time}` : ""} · {entry.actorName}
-                              </p>
-                              {entry.details && (
-                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                                  {entry.details}
-                                </p>
-                              )}
-                            </li>
-                          ))}
-                        </ol>
-
-                        {audit.length === 0 && (
-                          <div className="mt-2">
-                            {emptyNote("No recorded events after the application was submitted.")}
-                          </div>
-                        )}
+                        <ActivityTimelineSection
+                          appliedAtLabel={displayAppliedAt(a.appliedAt)}
+                          source={a.source}
+                          audit={audit}
+                          initialLimit={12}
+                        />
                       </CardContent>
                     </Card>
                   );
@@ -7831,7 +7869,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [counterNote, setCounterNote] = useState("");
   const [recordCounterBusy, setRecordCounterBusy] = useState(false);
   /* Decide Counter Dialog - for accepting/rejecting counter-offers */
-  const [decidingCounterFor, setDecidingCounterFor] = useState<{ applicant: Applicant; negotiation: any } | null>(null);
+  const [decidingCounterFor, setDecidingCounterFor] = useState<{
+    applicant: Applicant;
+    negotiation: any;
+  } | null>(null);
   const [decisionNote, setDecisionNote] = useState("");
   const [decideCounterBusy, setDecideCounterBusy] = useState(false);
 
@@ -7969,6 +8010,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [viewingFinal, setViewingFinal] = useState<FinalEvaluationRow | null>(null);
   /** Interview result being viewed (View button in the Interview tab). */
   const [viewingInterview, setViewingInterview] = useState<AssessmentResult | null>(null);
+  const [fullResultTarget, setFullResultTarget] = useState<FullResultTarget | null>(null);
   /** Assessment test result being viewed (View button in the Assessment Test tab). */
   const [viewingAssessmentTest, setViewingAssessmentTest] = useState<AssessmentTestRow | null>(
     null,
@@ -8129,6 +8171,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [pipelinePosition, setPipelinePosition] = useState<string>("all");
   const [pipelineStage, setPipelineStage] = useState<string>("all");
   const [pipelineResult, setPipelineResult] = useState<string>("all");
+  const [interviewScheduleFilter, setInterviewScheduleFilter] = useState<string>("all");
+  const [interviewRoundFilter, setInterviewRoundFilter] = useState<string>("all");
+  const [finalPositionFilter, setFinalPositionFilter] = useState<string>("all");
+  const [finalStatusFilter, setFinalStatusFilter] = useState<string>("all");
+  const [lastTabBeforeHistory, setLastTabBeforeHistory] = useState<string>("overview");
   /** Time window for the "Perfect for the Job" metric card (Today / Week / Month). */
   const [perfectRange, setPerfectRange] = useState<"today" | "week" | "month" | "all">("today");
   /** Pipeline Overview filter: only applicants with a live interview booked on
@@ -8139,6 +8186,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [slotSettings] = useState(DEFAULT_SLOT_SETTINGS);
   /** Day shown in the Interview Schedule calendar — picks the month and week. */
   const [interviewWeekAnchor, setInterviewWeekAnchor] = useState<string>(TODAY_ISO);
+  const [focusedInterviewId, setFocusedInterviewId] = useState<string | null>(null);
+  const [bookingReadOnly, setBookingReadOnly] = useState<Interview | null>(null);
+  /** Week grid scroller, positioned once per week so the full-day view does
+   *  not open on empty midnight hours. */
+  const weekScrollRef = useRef<HTMLDivElement | null>(null);
+  const weekScrollAnchor = useRef<string>("");
   /** Month or Monday–Sunday week view of the Interview Schedule calendar. */
   const [scheduleView, setScheduleView] = useState<"month" | "week">("week");
   /** Booking-mode layout — true once an applicant is picked for scheduling
@@ -8157,14 +8210,18 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [cancelInterview, setCancelInterview] = useState<Interview | null>(null);
   const [schedule, setSchedule] = useState(() => {
     const startLabel = buildTimeSlots(
-      DEFAULT_SLOT_SETTINGS.startTime,
+      DEFAULT_BOOKING_START,
       DEFAULT_SLOT_SETTINGS.intervalMinutes,
       DEFAULT_SLOT_SETTINGS.slotCount,
     )[0]!;
-    const startMins = parseTimeToMinutes(DEFAULT_SLOT_SETTINGS.startTime);
+    const startMins = parseTimeToMinutes(DEFAULT_BOOKING_START);
     const endMins = (startMins + Math.max(5, DEFAULT_SLOT_SETTINGS.intervalMinutes)) % (24 * 60);
     return {
       applicant: "",
+      /** Stable applicant identity — names are not unique, so booking/reschedule
+       *  must resolve the exact row, never the first name match. */
+      applicantId: "",
+      applicantDbId: null as number | null,
       date: TODAY_ISO,
       time: startLabel,
       endTime: formatMinutesAsTime(endMins),
@@ -8221,12 +8278,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const [schedulePosition, setSchedulePosition] = useState<string>("all");
   /** Interview start time ("HH:MM", 24h) from the time inputs — any clock
    *  time works. Empty = nothing picked yet (the form gates on it). */
-  const [customTime, setCustomTime] = useState<string>(DEFAULT_SLOT_SETTINGS.startTime);
+  const [customTime, setCustomTime] = useState<string>(DEFAULT_BOOKING_START);
   /** End time ("HH:MM", 24h) — auto-filled to start + interval (30 min by
    *  default) whenever the start changes, but stays editable afterwards. */
   const [customEnd, setCustomEnd] = useState<string>(() =>
     minutesToInputTime(
-      (parseTimeToMinutes(DEFAULT_SLOT_SETTINGS.startTime) +
+      (parseTimeToMinutes(DEFAULT_BOOKING_START) +
         Math.max(5, DEFAULT_SLOT_SETTINGS.intervalMinutes)) %
         (24 * 60),
     ),
@@ -8767,31 +8824,6 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const hiddenStages = ["Hired"];
   const isHiddenStage = (a: Applicant) => hiddenStages.includes(a.stage);
 
-  /**
-   * Pipeline Overview position label — "Step X of 5" for the five visible
-   * stages (Screening → Interview → Assessment → Practical → Final).
-   * Returns null when the applicant is no longer moving through the steps.
-   */
-  const pipelineStepOf = (stage: Applicant["stage"]): string | null => {
-    switch (stage) {
-      case "Screened":
-      case "Accepted":
-        return "Step 1 of 5";
-      case "Interview Scheduled":
-      case "Assessed":
-        return "Step 2 of 5";
-      case "Assessment Test":
-        return "Step 3 of 5";
-      case "Practical Test":
-        return "Step 4 of 5";
-      case "Final Evaluation":
-      case "Offer":
-        return "Step 5 of 5";
-      default:
-        return null;
-    }
-  };
-
   /** Stages where the hiring decision is already made — these applicants can
    *  no longer be accepted & scheduled, rejected, or referred to another role
    *  from the applicant list review. */
@@ -8800,6 +8832,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     "Assessed",
     "Assessment Test",
     "Practical Test",
+    "Final Interview",
     "Final Evaluation",
     "Accepted",
     "Offer",
@@ -8816,19 +8849,24 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     applicant: string;
     applicantId?: string;
     applicantDbId?: number;
+    round?: "Initial" | "Final";
   }): boolean => {
     if (i.status === "Cancelled") return false;
     // Completed is final, whether or not an assessment record exists yet.
     if (i.status === "Completed") return true;
     // An assessment record means the interview is truly done — locking it
-    // protects the saved scorecard from being orphaned.
+    // protects the saved scorecard from being orphaned. Only the same round
+    // counts: an Initial scorecard must not lock the Final booking.
+    const round = i.round ?? "Initial";
     if (
-      assessments.some((x) =>
-        i.applicantDbId !== undefined && x.applicantDbId !== undefined
-          ? i.applicantDbId === x.applicantDbId
-          : i.applicantId && x.applicantId
-            ? i.applicantId === x.applicantId
-            : x.name === i.applicant,
+      assessments.some(
+        (x) =>
+          (x.round ?? "Initial") === round &&
+          (i.applicantDbId !== undefined && x.applicantDbId !== undefined
+            ? i.applicantDbId === x.applicantDbId
+            : i.applicantId && x.applicantId
+              ? i.applicantId === x.applicantId
+              : x.name === i.applicant),
       )
     )
       return true;
@@ -8978,11 +9016,67 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
    *  candidates the screener marked perfect for the job (status = fit). */
   const goToPerfectForJob = () => goToStatus("fit");
 
-  /** "View interview schedule" — opens the applicant profile panel, where the
-   *  booked interview date, time, interviewer and location are shown. */
+  /** "Calendar" button in Interview Stage — switches to Scheduling week view,
+   *  anchors the calendar on that interview's date, and scrolls/highlights it. */
   const viewScheduledInCalendar = (a: Applicant) => {
+    const iv =
+      interviews.find((i) => matchesInterviewApplicant(i, a) && i.status !== "Cancelled") ??
+      interviews.find((i) => matchesInterviewApplicant(i, a));
     setTab("scheduling");
-    setPreviewApplicant(a);
+    setScheduleView("week");
+    if (iv?.date) {
+      weekScrollAnchor.current = "";
+      setInterviewWeekAnchor(iv.date);
+      setFocusedInterviewId(iv.id);
+    } else {
+      setFocusedInterviewId(null);
+    }
+  };
+
+  /** Clicking a booked block on the Week calendar opens Book an Interview.
+   *  Completed/locked bookings open in read-only inspection mode. */
+  const openBookingFromCalendar = (iv: Interview) => {
+    if (!isInterviewLocked(iv)) {
+      setBookingReadOnly(null);
+      rescheduleInterview(iv);
+      return;
+    }
+    const src = rows.find((r) => matchesInterviewApplicant(iv, r));
+    const dept = src
+      ? (displayPositions.find((p) => p.title === src.position)?.department ??
+        positions.find((p) => p.title === src.position)?.department ??
+        jobs.find((j) => j.id === src.jobId)?.department)
+      : undefined;
+    const known = dept && displayDepartments.some((d) => d.name === dept) ? dept : "all";
+    const startMins = parseInterviewTimeToMinutes(iv.time);
+    const step = Math.max(5, slotSettings.intervalMinutes);
+    const endMins =
+      iv.endTime && startMins !== null
+        ? parseInterviewTimeToMinutes(iv.endTime)
+        : startMins !== null
+          ? (startMins + step) % (24 * 60)
+          : null;
+    setCustomTime(
+      startMins !== null ? minutesToInputTime(startMins) : DEFAULT_SLOT_SETTINGS.startTime,
+    );
+    setCustomEnd(endMins !== null ? minutesToInputTime(endMins) : "");
+    setScheduleDept(known);
+    setSchedule({
+      applicant: iv.applicant,
+      applicantId: src?.id ?? iv.applicantId ?? "",
+      applicantDbId: src?.dbId ?? iv.applicantDbId ?? null,
+      date: iv.date,
+      time: iv.time || slotsForSelected[0]!,
+      endTime: endMins !== null ? formatMinutesAsTime(endMins) : "",
+      mode: iv.mode,
+      interviewer: iv.interviewer,
+      facilityId:
+        iv.mode === "Virtual" ? "" : (facilities.find((f) => f.name === iv.facilityName)?.id ?? ""),
+      round: iv.round ?? "Initial",
+    });
+    setRescheduling(null);
+    setBookingReadOnly(iv);
+    setBookingFocus(true);
   };
 
   const applicantSort = useSort(filtered, {
@@ -9093,7 +9187,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     setOfferDetails("");
   };
   /** Sends the offer email with the specified wage. */
-  const sendOfferEmail = async (a: Applicant, salary: number, details?: string): Promise<boolean> => {
+  const sendOfferEmail = async (
+    a: Applicant,
+    salary: number,
+    details?: string,
+  ): Promise<boolean> => {
     if (!a.dbId) {
       toast.error("This applicant has no database record — cannot send the offer email.");
       return false;
@@ -9108,8 +9206,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         actionType: "Offer Email Sent",
         target: a.name,
         module: "Applicant Management",
-        details:
-          `Offer emailed to the applicant with monthly wage PHP ${salary.toLocaleString()} — 7-day response window before the offer is treated as declined.`,
+        details: `Offer emailed to the applicant with monthly wage PHP ${salary.toLocaleString()} — 7-day response window before the offer is treated as declined.`,
       });
       toast.success(`Offer email sent to ${a.name}`, {
         description:
@@ -9525,7 +9622,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       jobs.find((j) => j.id === a.jobId)?.department;
     const known = dept && displayDepartments.some((d) => d.name === dept) ? dept : "all";
     setScheduleDept(known);
-    setSchedule((s) => ({ ...s, applicant: a.name }));
+    setSchedule((s) => ({
+      ...s,
+      applicant: a.name,
+      applicantId: a.id,
+      applicantDbId: a.dbId ?? null,
+    }));
     setBookingFocus(true);
     // Accepted applicants (stage) become selectable for interview booking
     setStage(a.id, "Accepted");
@@ -9573,6 +9675,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     setScheduleDept(known);
     setSchedule({
       applicant: i.applicant,
+      applicantId: src?.id ?? i.applicantId ?? "",
+      applicantDbId: src?.dbId ?? i.applicantDbId ?? null,
       date: i.date,
       time: slotTime,
       endTime: endLabel,
@@ -10031,6 +10135,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     setScheduleDept(known);
     setSchedule({
       applicant: i.applicant,
+      applicantId: src?.id ?? i.applicantId ?? "",
+      applicantDbId: src?.dbId ?? i.applicantDbId ?? null,
       date: i.date,
       time: slotTime,
       endTime: endLabel,
@@ -10079,7 +10185,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       jobs.find((j) => j.id === a.jobId)?.department;
     const known = dept && displayDepartments.some((d) => d.name === dept) ? dept : "all";
     setScheduleDept(known);
-    setSchedule((s) => ({ ...s, applicant: a.name }));
+    setSchedule((s) => ({
+      ...s,
+      applicant: a.name,
+      applicantId: a.id,
+      applicantDbId: a.dbId ?? null,
+    }));
     setBookingFocus(true);
     setStage(a.id, "Accepted");
     addAudit({
@@ -10117,15 +10228,59 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     }
     // When the applicant already has a live interview booked, this booking acts
     // as a reschedule of that interview instead of blocking the action.
-    // Cancelled interviews don't count — they're re-bookable.
-    const schedTargetApplicant = rows.find((a) => a.name === schedule.applicant);
+    // Cancelled interviews don't count — they're re-bookable. Only the same
+    // round matches: a Final booking must never overwrite the Initial one.
+    // Resolve the exact row by id first: two applicants can share a name, and
+    // a name match could book/advance the wrong person.
+    const scheduledApplicant =
+      (schedule.applicantDbId != null
+        ? rows.find((a) => a.dbId === schedule.applicantDbId)
+        : undefined) ??
+      (schedule.applicantId ? rows.find((a) => a.id === schedule.applicantId) : undefined) ??
+      rows.find((a) => a.name === schedule.applicant);
+    const targetRound = schedule.round ?? "Initial";
     const existingInterview = interviews.find(
       (i) =>
-        (schedTargetApplicant
-          ? matchesInterviewApplicant(i, schedTargetApplicant)
-          : i.applicant === schedule.applicant) && i.status !== "Cancelled",
+        (scheduledApplicant
+          ? matchesInterviewApplicant(i, scheduledApplicant)
+          : i.applicant === schedule.applicant) &&
+        (i.round ?? "Initial") === targetRound &&
+        i.status !== "Cancelled",
     );
-    const updateTarget = rescheduling ?? existingInterview ?? null;
+    const updateTarget =
+      rescheduling &&
+      (scheduledApplicant
+        ? matchesInterviewApplicant(rescheduling, scheduledApplicant)
+        : rescheduling.applicant === schedule.applicant) &&
+      (rescheduling.round ?? "Initial") === targetRound
+        ? rescheduling
+        : (existingInterview ?? null);
+    // A Final booking is only allowed once the Initial interview and required
+    // tests are passed. Stop before the optimistic insert so a refused booking
+    // never looks saved.
+    if (targetRound === "Final" && scheduledApplicant && !updateTarget) {
+      const blocker = finalBookingBlocker({
+        requiresTest: requiresAssessment(
+          scheduledApplicant.position,
+          scheduledApplicant.requiresAssessment,
+        ),
+        requiresPractical: requiresPractical(
+          scheduledApplicant.position,
+          scheduledApplicant.requiresPractical,
+        ),
+        stage: scheduledApplicant.stage,
+        initialResult: assessments.find(
+          (x) => x.applicantId === scheduledApplicant.id && (x.round ?? "Initial") === "Initial",
+        )?.result,
+        testResult: assessmentTests.find((t) => t.applicantId === scheduledApplicant.id)?.result,
+        practicalResult: practicalTests.find((t) => t.applicantId === scheduledApplicant.id)
+          ?.result,
+      });
+      if (blocker) {
+        toast.error(blocker);
+        return;
+      }
+    }
     const taken = interviews.filter(
       (i) => i.date === schedule.date && i.time === schedule.time && i.id !== updateTarget?.id,
     ).length;
@@ -10176,12 +10331,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       // Re-book / reschedule always (re)activates the applicant into the
       // interview stage — e.g. Cancelled (Screened) or Rejected back to
       // Interview Scheduled so the pipeline resumes.
-      const srcForStage = rows.find((a) => a.name === schedule.applicant);
-      if (srcForStage && srcForStage.stage !== "Interview Scheduled") {
-        setStage(srcForStage.id, "Interview Scheduled");
+      const srcForStage = scheduledApplicant;
+      const nextStage = schedule.round === "Final" ? "Final Interview" : "Interview Scheduled";
+      if (srcForStage && srcForStage.stage !== nextStage) {
+        setStage(srcForStage.id, nextStage);
         try {
-          if (srcForStage.dbId)
-            await applicantsApi.update(srcForStage.dbId, { stage: "Interview Scheduled" });
+          if (srcForStage.dbId) await applicantsApi.update(srcForStage.dbId, { stage: nextStage });
         } catch (e) {
           console.warn("Could not advance applicant stage on database API:", e);
         }
@@ -10241,7 +10396,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       return;
     }
 
-    const src = rows.find((a) => a.name === schedule.applicant);
+    const src = scheduledApplicant;
     let applicantId = src?.dbId;
     if (!applicantId) {
       if (!src) {
@@ -10509,8 +10664,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     }
   };
 
-  const reject = async (a: Applicant) => {
-    if (isActionLocked(a)) return;
+  const reject = async (a: Applicant, opts?: { force?: boolean }) => {
+    if (isActionLocked(a) && !opts?.force) return;
     setStage(a.id, "Rejected");
     addAudit({
       actionType: "Applicant Rejected",
@@ -10618,15 +10773,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         await applicantsApi
           .update(evaluating.dbId, { stage: nextStage })
           .catch((e) => console.warn("Stage sync deferred for interview assessment:", e));
-        // Persist the verdict time on the interview record as well.
+        // Close the booking. Do NOT touch scheduled_time: the backend treats a
+        // time change on a Completed interview as a reschedule and rejects it.
         if (completedInterview?.dbId) {
           await interviewsApi
-            .update(completedInterview.dbId, {
-              status: "Completed",
-              scheduled_time: `${String(now.getHours()).padStart(2, "0")}:${String(
-                now.getMinutes(),
-              ).padStart(2, "0")}`,
-            })
+            .update(completedInterview.dbId, { status: "Completed" })
             .catch(() => undefined);
         }
       } catch (e) {
@@ -10670,9 +10821,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         ),
       );
     }
+    // Only the round being evaluated is completed — the other round's booking
+    // must stay Scheduled, or saving one interview silently closes the other.
     setInterviews((prev) =>
       prev.map((i) =>
-        matchesInterviewApplicant(i, evaluating)
+        matchesInterviewApplicant(i, evaluating) && (i.round ?? "Initial") === evalRound
           ? { ...i, time: stampedTime, status: "Completed" as Interview["status"] }
           : i,
       ),
@@ -11170,14 +11323,19 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const finalSnapshotFor = (a: Applicant) => {
     const test = assessmentTests.find((t) => t.applicantId === a.id);
     const practical = practicalTests.find((t) => t.applicantId === a.id);
-    const assessment = assessments.find((x) => x.applicantId === a.id);
+    const initialAssessment = assessments.find((x) => x.applicantId === a.id && (x.round ?? "Initial") !== "Final");
+    const finalAssessment = assessments.find((x) => x.applicantId === a.id && x.round === "Final");
+    const finalInterviewRequired = requiresFinalInterview(a.position, a.requiresFinalInterview);
     const practicalRequired = requiresPractical(a.position, a.requiresPractical);
     const assessmentRequired = requiresAssessment(a.position, a.requiresAssessment);
     return {
       screeningScore: a.score,
       screeningStatus: statusMeta[a.status].label,
-      interviewScore: assessment?.total ?? null,
-      interviewResult: assessment?.result ?? null,
+      interviewScore: initialAssessment?.total ?? null,
+      interviewResult: initialAssessment?.result ?? null,
+      finalInterviewRequired,
+      finalInterviewScore: finalInterviewRequired ? (finalAssessment?.total ?? null) : null,
+      finalInterviewResult: finalInterviewRequired ? (finalAssessment?.result ?? null) : null,
       testScore: assessmentRequired ? (test?.total ?? null) : null,
       testResult: assessmentRequired ? (test?.result ?? null) : null,
       assessmentRequired,
@@ -11382,6 +11540,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     /** False when the applicant was never screened (no resume) — shown as "Not applied". */
     screeningApplicable?: boolean;
     interviewScore: number | null;
+    finalInterviewRequired?: boolean;
+    finalInterviewScore?: number | null;
     assessmentScore: number | null;
     assessmentRequired: boolean;
     practicalScore: number | null;
@@ -11440,7 +11600,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             </div>
           )}
           <div className="min-w-0 space-y-1.5">
-            <p className="eyebrow text-primary">Total Score — System Calculated</p>
+            <p className="text-xs font-semibold text-primary">Total Score — System Calculated</p>
             {info.loading ? (
               <p className="text-xs text-muted-foreground">
                 Calculating scores from completed evaluations…
@@ -11449,7 +11609,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <>
                 <div className="flex flex-wrap gap-1">
                   {chip("Screening", info.screeningScore, info.screeningApplicable === false)}
-                  {chip("Interview", info.interviewScore)}
+                  {info.finalInterviewRequired ? (
+                    <>
+                      {chip("Initial", info.interviewScore)}
+                      {chip("Final", info.finalInterviewScore ?? null)}
+                    </>
+                  ) : (
+                    chip("Interview", info.interviewScore)
+                  )}
                   {chip("Test", info.assessmentScore, !info.assessmentRequired)}
                   {chip("Practical", info.practicalScore, !info.practicalRequired)}
                 </div>
@@ -11495,19 +11662,26 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     screeningApplicable?: boolean;
     interviewScore: number | null;
     interviewResult: PassFail | null;
+    finalInterviewRequired?: boolean;
+    finalInterviewScore?: number | null;
+    finalInterviewResult?: PassFail | null;
     assessmentRequired: boolean;
     assessmentScore: number | null;
     assessmentResult: PassFail | null;
     practicalRequired: boolean;
     practicalScore: number | null;
     practicalResult: PassFail | null;
+    finalEvaluationRow?: FinalEvaluationRow | null;
   }) => {
     const a = info.applicant;
-    const interview = assessments.find((x) => x.applicantId === a.id);
-    const test = assessmentTests.find((x) => x.applicantId === a.id);
-    const practical = practicalTests.find((x) => x.applicantId === a.id);
+    const initialInterview =
+      assessments.find((x) => x.applicantId === a.id && (x.round ?? "Initial") !== "Final") ?? null;
+    const finalInterview =
+      assessments.find((x) => x.applicantId === a.id && x.round === "Final") ?? null;
+    const test = assessmentTests.find((x) => x.applicantId === a.id) ?? null;
+    const practical = practicalTests.find((x) => x.applicantId === a.id) ?? null;
     const cardClass =
-      "flex h-full min-h-[112px] flex-col gap-1.5 rounded-lg border border-border/70 bg-card px-3 py-2.5";
+      "flex h-full min-h-[124px] flex-col justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2.5";
     const verdictBadge = (result: PassFail | null) =>
       result ? (
         <Badge
@@ -11529,111 +11703,233 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         </Badge>
       );
     const scoreLine = (score: number | null) => (
-      <span className="font-display text-lg font-semibold leading-none text-primary">
+      <span className="font-display text-lg font-semibold leading-none tabular-nums text-primary">
         {score != null ? `${Math.round(score)}%` : "—"}
       </span>
+    );
+    const viewFullBtn = (onClick: () => void) => (
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex cursor-pointer items-center gap-1 self-start text-[0.7rem] font-semibold text-primary hover:underline"
+      >
+        <Eye className="h-3 w-3" /> View Full Result
+      </button>
     );
     return (
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="eyebrow">Process results — preview</p>
+          <p className="text-sm font-semibold text-foreground">Process Results</p>
           <p className="text-xs text-muted-foreground">
-            Stages the position does not apply are marked "Not applied".
+            Click View Full Result on any stage to inspect its complete record.
           </p>
         </div>
-        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {/* Resume screening */}
           <div className={cardClass}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                <FileText className="h-3.5 w-3.5 text-primary" /> Resume Screening
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <FileText className="h-3.5 w-3.5 text-primary" /> Resume Screening
+                </p>
+                {info.screeningApplicable === false ? (
+                  <Badge variant="outline" className="border-border text-muted-foreground">
+                    Not applied
+                  </Badge>
+                ) : (
+                  scoreLine(info.screeningScore)
+                )}
+              </div>
+              <p className="line-clamp-2 text-xs text-muted-foreground">
+                {info.screeningApplicable === false
+                  ? "Not applicable — no resume on file."
+                  : (info.screeningStatus ?? "No screening record yet.")}
               </p>
-              {info.screeningApplicable === false ? (
-                <Badge variant="outline" className="border-border text-muted-foreground">
-                  Not applied
-                </Badge>
-              ) : (
-                scoreLine(info.screeningScore)
-              )}
             </div>
-            <p className="line-clamp-2 text-xs text-muted-foreground">
-              {info.screeningApplicable === false
-                ? "Not applicable — no resume on file."
-                : (info.screeningStatus ?? "No screening record yet.")}
-            </p>
+            {info.screeningApplicable !== false &&
+              viewFullBtn(() =>
+                setFullResultTarget({
+                  kind: "screening",
+                  applicant: a,
+                  screeningScore: info.screeningScore,
+                  screeningStatus: info.screeningStatus,
+                  screeningApplicable: info.screeningApplicable,
+                }),
+              )}
           </div>
 
-          {/* Interview assessment */}
+          {/* Initial / Interview assessment */}
           <div className={cardClass}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                <User className="h-3.5 w-3.5 text-primary" /> Interview Assessment
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <User className="h-3.5 w-3.5 text-primary" />{" "}
+                  {info.finalInterviewRequired ? "Initial Interview" : "Interview Assessment"}
+                </p>
+                {scoreLine(info.interviewScore)}
+              </div>
+              <div className="flex items-center gap-1.5">{verdictBadge(info.interviewResult)}</div>
+              <p className="line-clamp-2 text-xs text-muted-foreground">
+                {initialInterview?.remarks?.trim()
+                  ? initialInterview.remarks
+                  : initialInterview
+                    ? `Outcome: ${initialInterview.outcome}`
+                    : "No interview recorded yet."}
               </p>
-              {scoreLine(info.interviewScore)}
             </div>
-            <div className="flex items-center gap-1.5">{verdictBadge(info.interviewResult)}</div>
-            <p className="line-clamp-2 text-xs text-muted-foreground">
-              {interview?.remarks?.trim()
-                ? interview.remarks
-                : interview
-                  ? `Outcome: ${interview.outcome}`
-                  : "No interview recorded yet."}
-            </p>
+            {(initialInterview || info.interviewScore != null) &&
+              viewFullBtn(() =>
+                setFullResultTarget({
+                  kind: "initial_interview",
+                  applicant: a,
+                  assessment: initialInterview,
+                  fallbackScore: info.interviewScore,
+                  fallbackResult: info.interviewResult,
+                }),
+              )}
           </div>
+
+          {/* Final interview (when required by position) */}
+          {info.finalInterviewRequired && (
+            <div className={cardClass}>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-sm font-medium">
+                    <User className="h-3.5 w-3.5 text-primary" /> Final Interview
+                  </p>
+                  {scoreLine(info.finalInterviewScore ?? null)}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {verdictBadge(info.finalInterviewResult ?? null)}
+                </div>
+                <p className="line-clamp-2 text-xs text-muted-foreground">
+                  {finalInterview?.remarks?.trim()
+                    ? finalInterview.remarks
+                    : finalInterview
+                      ? `Outcome: ${finalInterview.outcome}`
+                      : "No final interview recorded yet."}
+                </p>
+              </div>
+              {(finalInterview || info.finalInterviewScore != null) &&
+                viewFullBtn(() =>
+                  setFullResultTarget({
+                    kind: "final_interview",
+                    applicant: a,
+                    assessment: finalInterview,
+                    fallbackScore: info.finalInterviewScore ?? null,
+                    fallbackResult: info.finalInterviewResult ?? null,
+                  }),
+                )}
+            </div>
+          )}
 
           {/* Assessment test */}
           <div className={cardClass}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                <ClipboardCheck className="h-3.5 w-3.5 text-primary" /> Assessment Test
-              </p>
-              {info.assessmentRequired ? scoreLine(info.assessmentScore) : null}
-            </div>
-            {info.assessmentRequired ? (
-              <>
-                <div className="flex items-center gap-1.5">
-                  {verdictBadge(info.assessmentResult)}
-                </div>
-                <p className="line-clamp-2 text-xs text-muted-foreground">
-                  {test
-                    ? `${test.title} — passing score ${test.passing}%`
-                    : "No assessment test recorded yet."}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <ClipboardCheck className="h-3.5 w-3.5 text-primary" /> Assessment Test
                 </p>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Not applied — this position does not require an assessment test.
-              </p>
-            )}
+                {info.assessmentRequired ? scoreLine(info.assessmentScore) : null}
+              </div>
+              {info.assessmentRequired ? (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {verdictBadge(info.assessmentResult)}
+                  </div>
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
+                    {test
+                      ? `${test.title} — passing score ${test.passing}%`
+                      : "No assessment test recorded yet."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Not applied — this position does not require an assessment test.
+                </p>
+              )}
+            </div>
+            {info.assessmentRequired &&
+              (test || info.assessmentScore != null) &&
+              viewFullBtn(() =>
+                setFullResultTarget({
+                  kind: "assessment_test",
+                  applicant: a,
+                  test,
+                  fallbackScore: info.assessmentScore,
+                  fallbackResult: info.assessmentResult,
+                }),
+              )}
           </div>
 
           {/* Practical assessment */}
           <div className={cardClass}>
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-sm font-medium">
-                <GraduationCap className="h-3.5 w-3.5 text-primary" /> Practical Assessment
-              </p>
-              {info.practicalRequired ? scoreLine(info.practicalScore) : null}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-medium">
+                  <GraduationCap className="h-3.5 w-3.5 text-primary" /> Practical Assessment
+                </p>
+                {info.practicalRequired ? scoreLine(info.practicalScore) : null}
+              </div>
+              {info.practicalRequired ? (
+                <>
+                  <div className="flex items-center gap-1.5">
+                    {verdictBadge(info.practicalResult)}
+                  </div>
+                  <p className="line-clamp-2 text-xs text-muted-foreground">
+                    {practical?.remarks?.trim()
+                      ? practical.remarks
+                      : practical
+                        ? "Practical assessment recorded."
+                        : "No practical assessment recorded yet."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Not applied — this position does not require a practical assessment.
+                </p>
+              )}
             </div>
-            {info.practicalRequired ? (
-              <>
-                <div className="flex items-center gap-1.5">
-                  {verdictBadge(info.practicalResult)}
+            {info.practicalRequired &&
+              (practical || info.practicalScore != null) &&
+              viewFullBtn(() =>
+                setFullResultTarget({
+                  kind: "practical_assessment",
+                  applicant: a,
+                  practical,
+                  fallbackScore: info.practicalScore,
+                  fallbackResult: info.practicalResult,
+                }),
+              )}
+          </div>
+
+          {/* Final evaluation result (when already recorded) */}
+          {info.finalEvaluationRow && (
+            <div className={cardClass}>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-sm font-medium">
+                    <Award className="h-3.5 w-3.5 text-primary" /> Final Evaluation
+                  </p>
+                  {scoreLine(
+                    info.finalEvaluationRow.overallScoreRounded ??
+                      info.finalEvaluationRow.overallScore ??
+                      null,
+                  )}
                 </div>
                 <p className="line-clamp-2 text-xs text-muted-foreground">
-                  {practical?.remarks?.trim()
-                    ? practical.remarks
-                    : practical
-                      ? "Practical assessment recorded."
-                      : "No practical assessment recorded yet."}
+                  {info.finalEvaluationRow.recommendation} · {info.finalEvaluationRow.date}
                 </p>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Not applied — this position does not require a practical assessment.
-              </p>
-            )}
-          </div>
+              </div>
+              {viewFullBtn(() =>
+                setFullResultTarget({
+                  kind: "final_evaluation",
+                  applicant: a,
+                  finalEvaluation: info.finalEvaluationRow!,
+                }),
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -11721,7 +12017,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       !(offer?.expired ?? false);
     return (
       <div className="space-y-2">
-        <p className="eyebrow">Applicant's reply to the offer</p>
+        <p className="text-xs font-semibold text-muted-foreground">
+          Applicant&apos;s reply to the offer
+        </p>
         <p className="text-xs text-muted-foreground">
           HR records the applicant's reply here and how it arrived (Email, SMS, call or in person).
           Accepting also asks for the start-of-work date — it anchors the New Hire Onboarding
@@ -11768,7 +12066,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     };
     return (
       <div className="space-y-2">
-        <p className="eyebrow">HR decision</p>
+        <p className="text-xs font-semibold text-muted-foreground">HR decision</p>
         <p className="text-xs text-muted-foreground">
           Passed and Recommend email the offer — the applicant has 7 days to reply, otherwise they
           are treated as declined. Not Passed fails the candidate in the pipeline.
@@ -12218,6 +12516,22 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
         }
         if (pipelinePosition !== "all" && a.position !== pipelinePosition) return false;
         if (pipelineStage !== "all" && a.stage !== pipelineStage) return false;
+        if (interviewScheduleFilter !== "all") {
+          const hasLive = !!liveInterview && liveInterview.status !== "Cancelled";
+          const isCompleted = interview?.status === "Completed" || !!assessment;
+          const isCancelled = !hasLive && interview?.status === "Cancelled";
+          if (interviewScheduleFilter === "booked" && !hasLive) return false;
+          if (interviewScheduleFilter === "unscheduled" && (hasLive || isCompleted)) return false;
+          if (interviewScheduleFilter === "completed" && !isCompleted) return false;
+          if (interviewScheduleFilter === "cancelled" && !isCancelled) return false;
+        }
+        if (interviewRoundFilter !== "all") {
+          const round =
+            liveInterview?.round ??
+            interview?.round ??
+            (a.stage === "Final Interview" ? "Final" : "Initial");
+          if (round !== interviewRoundFilter) return false;
+        }
         if (
           pipelineSearch &&
           !`${a.name} ${a.id} ${a.position}`.toLowerCase().includes(pipelineSearch.toLowerCase())
@@ -12243,6 +12557,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     finalEvaluations,
     pipelinePosition,
     pipelineStage,
+    interviewScheduleFilter,
+    interviewRoundFilter,
     pipelineSearch,
     pipelineResult,
     pipelineScheduledDate,
@@ -12283,8 +12599,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       ).length,
       assessment: rows.filter((a) => ["Assessment Test", "Practical Test"].includes(a.stage))
         .length,
-      finalInterview: rows.filter((a) => a.stage === "Final Interview").length,
-      final: rows.filter((a) => ["Final Evaluation", "Offer"].includes(a.stage)).length,
+      final: rows.filter((a) => ["Final Interview", "Final Evaluation", "Offer"].includes(a.stage))
+        .length,
     }),
     [rows],
   );
@@ -12371,13 +12687,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     const booked = interviews.filter(
       (i) => i.status !== "Cancelled" && interviewWeek.some((d) => d.iso === i.date),
     );
-    // Keep a predictable working-day frame (8 AM – 6 PM) so every hour stays
-    // readable; only stretch when an interview sits outside that window.
-    const startHour = Math.min(8, ...booked.map((i) => Math.floor(minutesOf(i.time) / 60)));
-    const endHour = Math.min(
-      23,
-      Math.max(18, ...booked.map((i) => Math.floor(minutesOf(i.time) / 60) + 1)),
-    );
+    // Full day: 12:00 AM through 11:59 PM, so early and late interviews
+    // stay visible without stretching the frame per booking.
+    const startHour = 0;
+    const endHour = 24;
     return {
       startHour,
       endHour,
@@ -12425,6 +12738,34 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       }),
     };
   }, [interviews, interviewWeek]);
+
+  // Scroll the full-day grid to the focused interview (or first booking / current hour)
+  // once per week; otherwise the 24-hour frame opens on empty midnight rows.
+  useEffect(() => {
+    if (scheduleView !== "week") return;
+    const el = weekScrollRef.current;
+    if (!el) return;
+    if (
+      !focusedInterviewId &&
+      weekScrollAnchor.current === interviewWeekAnchor &&
+      el.scrollTop !== 0
+    ) {
+      return;
+    }
+    weekScrollAnchor.current = interviewWeekAnchor;
+    const focusedItem = focusedInterviewId
+      ? interviewWeekGrid.days
+          .flatMap((d) => d.items)
+          .find((item) => item.iv.id === focusedInterviewId)
+      : undefined;
+    const firstTop = interviewWeekGrid.days
+      .flatMap((d) => d.items.map((item) => item.top))
+      .sort((a, b) => a - b)[0];
+    const target = focusedItem
+      ? Math.max(0, focusedItem.top - 24)
+      : (firstTop ?? Math.max(0, (new Date().getHours() - 1) * interviewWeekGrid.hourHeight));
+    el.scrollTop = Math.max(0, Math.min(target, el.scrollHeight - el.clientHeight));
+  }, [focusedInterviewId, interviewWeekAnchor, interviewWeekGrid, scheduleView]);
 
   /** Aggregate screening requirement match across every applicant, grouped by
    *  the same four criteria HR configures in Recruitment Management. */
@@ -12518,73 +12859,138 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   });
   const assessmentQueuePage = usePagination(assessmentQueueSort.sorted, assessmentBoardPageSize);
 
-  /** Final Evaluation queue: every applicant with a whole-process verdict
-   *  (plus candidates already eligible for one). */
-  const finalBoardRows = useMemo(() => {
-    return rows
-      .map((a) => {
-        const initialAssessment = assessments.find(
-          (x) => x.applicantId === a.id && (x.round ?? "Initial") === "Initial",
-        );
-        const finalAssessment = assessments.find(
-          (x) => x.applicantId === a.id && x.round === "Final",
-        );
-        const assessment = initialAssessment;
-        const test = assessmentTests.find((t) => t.applicantId === a.id);
-        const practical = practicalTests.find((t) => t.applicantId === a.id);
-        const requiresTest = requiresAssessment(a.position, a.requiresAssessment);
-        const requiresPrac = requiresPractical(a.position, a.requiresPractical);
-        const requiresFinal = requiresFinalInterview(a.position, a.requiresFinalInterview);
-        const finalInterviewPassed = !requiresFinal || finalAssessment?.result === "Passed";
-        const ready =
-          finalInterviewPassed &&
-          (((requiresTest
-            ? [
-                "Practical Test",
-                "Assessment Test",
-                "Assessed",
-                "Final Interview",
-                "Final Evaluation",
-              ].includes(a.stage) && test?.result === "Passed"
-            : ["Assessed", "Final Interview", "Final Evaluation"].includes(a.stage) &&
-              assessment?.result === "Passed") &&
-            (!requiresPrac || practical?.result === "Passed")) ||
-            (!requiresTest &&
-              ["Practical Test", "Assessed", "Final Interview", "Final Evaluation"].includes(
-                a.stage,
-              ) &&
-              (!requiresPrac || practical?.result === "Passed")));
-        return {
-          a,
-          final: finalEvaluations.find((f) => f.applicantId === a.id),
-          offer: offerStateOf(a),
-          ready,
-          finalAssessment,
-        };
-      })
-      .filter(
+  /** Final Stage rows: one mapping shared by the interview and evaluation queues. */
+  const finalStageRows = useMemo(() => {
+    return rows.map((a) => {
+      const initialAssessment = assessments.find(
+        (x) => x.applicantId === a.id && (x.round ?? "Initial") === "Initial",
+      );
+      const finalAssessment = assessments.find(
+        (x) => x.applicantId === a.id && x.round === "Final",
+      );
+      const finalInterview =
+        interviews.find(
+          (i) => matchesInterviewApplicant(i, a) && i.round === "Final" && i.status !== "Cancelled",
+        ) ?? interviews.find((i) => matchesInterviewApplicant(i, a) && i.round === "Final");
+      const assessment = initialAssessment;
+      const test = assessmentTests.find((t) => t.applicantId === a.id);
+      const practical = practicalTests.find((t) => t.applicantId === a.id);
+      const requiresTest = requiresAssessment(a.position, a.requiresAssessment);
+      const requiresPrac = requiresPractical(a.position, a.requiresPractical);
+      const requiresFinal = requiresFinalInterview(a.position, a.requiresFinalInterview);
+      const finalInterviewPassed = !requiresFinal || finalAssessment?.result === "Passed";
+      // Assessment stage complete — independent of the Final interview so the
+      // row stays in the queue when the position flag is switched on.
+      const assessmentReady =
+        ((requiresTest
+          ? [
+              "Practical Test",
+              "Assessment Test",
+              "Assessed",
+              "Final Interview",
+              "Final Evaluation",
+            ].includes(a.stage) && test?.result === "Passed"
+          : ["Assessed", "Final Interview", "Final Evaluation"].includes(a.stage) &&
+            assessment?.result === "Passed") &&
+          (!requiresPrac || practical?.result === "Passed")) ||
+        (!requiresTest &&
+          ["Practical Test", "Assessed", "Final Interview", "Final Evaluation"].includes(a.stage) &&
+          (!requiresPrac || practical?.result === "Passed"));
+      // A flagged position must pass the final interview before the evaluation.
+      // Include the assessment stages once their prerequisites are done —
+      // otherwise switching the flag on hides rows that were already waiting.
+      const awaitingFinalInterview =
+        requiresFinal &&
+        finalAssessment?.result !== "Passed" &&
+        (["Assessed", "Final Interview"].includes(a.stage) || assessmentReady);
+      const ready = finalInterviewPassed && assessmentReady;
+      const finalBlockedHint = finalBookingBlocker({
+        requiresTest,
+        requiresPractical: requiresPrac,
+        stage: a.stage,
+        initialResult: assessment?.result,
+        testResult: test?.result,
+        practicalResult: practical?.result,
+      });
+      return {
+        a,
+        final: finalEvaluations.find((f) => f.applicantId === a.id),
+        offer: offerStateOf(a),
+        ready,
+        finalAssessment,
+        finalInterview,
+        requiresFinal,
+        awaitingFinalInterview,
+        canBookFinal: finalBlockedHint === null,
+        finalBlockedHint,
+      };
+    });
+  }, [rows, assessments, assessmentTests, practicalTests, finalEvaluations, interviews]);
+
+  /** One Final Stage queue: interview booking and evaluation state per row. */
+  const finalBoardRows = useMemo(
+    () =>
+      finalStageRows.filter(
         (r) =>
+          r.finalInterview ||
+          r.awaitingFinalInterview ||
           !!r.final ||
           r.ready ||
-          ["Final Interview", "Final Evaluation", "Offer", "Hired", "Rejected"].includes(r.a.stage),
-      );
-  }, [rows, assessments, assessmentTests, practicalTests, finalEvaluations]);
+          ["Final Interview", "Final Evaluation", "Offer", "Hired"].includes(r.a.stage) ||
+          (r.a.stage === "Rejected" && !!r.finalAssessment),
+      ),
+    [finalStageRows],
+  );
 
   const finalBoardFiltered = useMemo(() => {
     const q = pipelineSearch.trim().toLowerCase();
-    return finalBoardRows.filter(
-      (r) => !q || `${r.a.name} ${r.a.position}`.toLowerCase().includes(q),
-    );
-  }, [finalBoardRows, pipelineSearch]);
+    return finalBoardRows.filter((r) => {
+      if (q && !`${r.a.name} ${r.a.position}`.toLowerCase().includes(q)) return false;
+      if (finalPositionFilter !== "all" && r.a.position !== finalPositionFilter) return false;
+      if (finalStatusFilter !== "all") {
+        const interviewActive =
+          !!r.finalInterview && r.finalInterview.status !== "Cancelled";
+        const notRecommended =
+          r.final?.recommendation === "Not Recommended" ||
+          r.offer?.status === "Declined" ||
+          (r.offer?.expired ?? false) ||
+          r.a.stage === "Rejected";
+        if (
+          finalStatusFilter === "final_interview" &&
+          !(r.a.stage === "Final Interview" || (interviewActive && !r.finalAssessment))
+        )
+          return false;
+        if (
+          finalStatusFilter === "awaiting_evaluation" &&
+          !(!r.final && !r.awaitingFinalInterview && r.ready)
+        )
+          return false;
+        if (
+          finalStatusFilter === "awaiting_offer" &&
+          !(r.final && !r.offer?.status && r.final.recommendation !== "Not Recommended")
+        )
+          return false;
+        if (finalStatusFilter === "hired" && r.a.stage !== "Hired") return false;
+        if (finalStatusFilter === "not_passed" && !notRecommended) return false;
+      }
+      return true;
+    });
+  }, [finalBoardRows, pipelineSearch, finalPositionFilter, finalStatusFilter]);
 
   const finalBoardSort = useSort<
     (typeof finalBoardRows)[number],
-    "name" | "position" | "score" | "recommendation" | "status"
+    "name" | "position" | "interview" | "score" | "recommendation" | "status"
   >(
     finalBoardFiltered,
     {
       name: (r) => r.a.name,
       position: (r) => r.a.position,
+      interview: (r) =>
+        r.finalInterview
+          ? `${r.finalInterview.date} ${String(
+              parseInterviewTimeToMinutes(r.finalInterview.time) ?? 0,
+            ).padStart(4, "0")}`
+          : null,
       score: (r) => r.final?.overallScoreRounded ?? r.final?.overallScore ?? null,
       recommendation: (r) => r.final?.recommendation ?? null,
       status: (r) => r.offer?.status ?? r.a.stage,
@@ -12631,12 +13037,15 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     // position filter or the booked-interview check would otherwise exclude
     // them (e.g. DB/department name mismatches).
     ...(schedule.applicant
-      ? rows.filter(
-          (a) =>
-            a.name === schedule.applicant &&
-            a.stage === "Accepted" &&
-            !scheduleApplicantsBase.some((b) => b.id === a.id),
-        )
+      ? rows.filter((a) => {
+          const selected =
+            schedule.applicantDbId != null
+              ? a.dbId === schedule.applicantDbId
+              : schedule.applicantId
+                ? a.id === schedule.applicantId
+                : a.name === schedule.applicant;
+          return selected && !scheduleApplicantsBase.some((b) => b.id === a.id);
+        })
       : []),
   ].filter((a, idx, arr) => arr.findIndex((x) => x.id === a.id) === idx);
   /**
@@ -12744,7 +13153,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
           }}
           onScheduleFinalInterview={() => {
             setViewingApplicant(null);
-            setSchedule((s) => ({ ...s, applicant: viewedApplicant.name, round: "Final" }));
+            setSchedule((s) => ({
+              ...s,
+              applicant: viewedApplicant.name,
+              applicantId: viewedApplicant.id,
+              applicantDbId: viewedApplicant.dbId ?? null,
+              round: "Final",
+            }));
             setBookingFocus(true);
             setTab("scheduling");
           }}
@@ -12941,7 +13356,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         ? "final"
                         : "application"
               }
-              onSelect={(next) => setTab(next)}
+              onSelect={(next) => {
+                if (next === "history" && tab !== "history") {
+                  setLastTabBeforeHistory(tab);
+                }
+                setTab(next);
+              }}
             />
           </div>
 
@@ -13675,332 +14095,27 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             {/* SCHEDULING */}
             <TabsContent value="scheduling" className="mt-4 space-y-6">
               <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
-                <Card className="border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-                  <CardContent className="p-4 sm:p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="flex items-center gap-2 font-display text-base font-bold">
-                        <CalendarClock className="h-4.5 w-4.5 text-primary" />
-                        Interview Schedule
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <div
-                          role="group"
-                          aria-label="Calendar view"
-                          className="flex items-center rounded-lg border border-border/70 bg-muted/20 p-0.5"
-                        >
-                          {[
-                            { key: "month" as const, label: "Month", Icon: CalendarDays },
-                            { key: "week" as const, label: "Week", Icon: LayoutGrid },
-                          ].map(({ key, label, Icon }) => (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => setScheduleView(key)}
-                              aria-pressed={scheduleView === key}
-                              className={cn(
-                                "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[0.68rem] font-semibold transition-colors",
-                                scheduleView === key
-                                  ? "bg-background text-primary shadow-xs"
-                                  : "text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              <Icon className="h-3.5 w-3.5" /> {label}
-                            </button>
-                          ))}
-                        </div>
-
-                        <Button
-                          size="sm"
-                          className="h-8 gap-1.5 px-3 text-xs"
-                          onClick={() => setBookingFocus(true)}
-                        >
-                          <CalendarPlus className="h-3.5 w-3.5" /> Schedule Interview
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="mt-4">
-                      {scheduleView === "month" ? (
-                        <div className="overflow-hidden rounded-lg border border-border/50">
-                          <div className="flex items-center justify-between gap-2 border-b border-border/50 bg-muted/25 px-3 py-2">
-                            <p className="font-display text-sm font-bold text-foreground">
-                              {new Date(`${interviewWeekAnchor}T00:00:00`).toLocaleDateString(
-                                "en-US",
-                                { month: "long", year: "numeric" },
-                              )}
-                            </p>
-                            {interviewWeekAnchor !== TODAY_ISO && (
-                              <button
-                                type="button"
-                                onClick={() => setInterviewWeekAnchor(TODAY_ISO)}
-                                className="cursor-pointer text-[0.65rem] font-semibold text-primary hover:underline"
-                              >
-                                Today
-                              </button>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-7 border-b border-border/50 bg-muted/15">
-                            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-                              <span
-                                key={d}
-                                className="py-1.5 text-center text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground"
-                              >
-                                {d}
-                              </span>
-                            ))}
-                          </div>
-                          <div className="grid grid-cols-7">
-                            {scheduleMonthCells.map((cell) => {
-                              const selected = cell.iso === interviewWeekAnchor;
-                              const today = cell.iso === TODAY_ISO;
-                              const count = interviews.filter(
-                                (i) => i.status !== "Cancelled" && i.date === cell.iso,
-                              ).length;
-                              return (
-                                <button
-                                  key={cell.iso}
-                                  type="button"
-                                  onClick={() => {
-                                    setInterviewWeekAnchor(cell.iso);
-                                    setScheduleView("week");
-                                  }}
-                                  aria-pressed={selected}
-                                  aria-label={`${cell.date.toLocaleDateString("en-US", {
-                                    month: "long",
-                                    day: "numeric",
-                                    year: "numeric",
-                                  })}${count > 0 ? ` — ${count} interview${count === 1 ? "" : "s"}` : ""}`}
-                                  title={
-                                    count > 0
-                                      ? `${count} interview${count === 1 ? "" : "s"}`
-                                      : undefined
-                                  }
-                                  className={cn(
-                                    "relative flex h-12 cursor-pointer flex-col items-center justify-center gap-0.5 border-b border-r border-border/40 text-[0.72rem] tabular-nums transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50",
-                                    selected
-                                      ? "bg-primary font-semibold text-primary-foreground"
-                                      : today
-                                        ? "bg-primary/[0.06] font-semibold text-primary hover:bg-primary/10"
-                                        : cell.inMonth
-                                          ? "text-foreground hover:bg-muted/50"
-                                          : "text-muted-foreground/45 hover:bg-muted/40",
-                                  )}
-                                >
-                                  <span>{cell.date.getDate()}</span>
-                                  {count > 0 && (
-                                    <span
-                                      className={cn(
-                                        "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.55rem] font-bold leading-none",
-                                        selected
-                                          ? "bg-primary-foreground text-primary"
-                                          : "bg-primary/10 text-primary",
-                                      )}
-                                    >
-                                      {count}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="overflow-x-auto rounded-lg border border-border/50">
-                          <div className="min-w-[620px]">
-                            <div className="max-h-[288px] overflow-y-auto">
-                              <div
-                                className="sticky top-0 z-10 grid border-b border-border/50 bg-muted/25"
-                                style={{ gridTemplateColumns: "56px repeat(7, minmax(0, 1fr))" }}
-                              >
-                                <div className="flex items-end justify-end px-2 pb-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                                  Time
-                                </div>
-                                {interviewWeek.map((day) => {
-                                  const isToday = day.iso === TODAY_ISO;
-                                  const hasBooking = interviewWeekGrid.days.find(
-                                    (d) => d.iso === day.iso,
-                                  )?.items.length;
-                                  return (
-                                    <div
-                                      key={day.iso}
-                                      className={cn(
-                                        "flex flex-col items-center gap-0.5 border-l border-border/50 px-1 py-1.5",
-                                        isToday && "bg-primary/[0.06]",
-                                      )}
-                                    >
-                                      <span
-                                        className={cn(
-                                          "text-[0.62rem] font-semibold uppercase tracking-wide",
-                                          isToday ? "text-primary" : "text-muted-foreground",
-                                        )}
-                                      >
-                                        {day.date.toLocaleDateString("en-US", { weekday: "short" })}
-                                      </span>
-                                      <span
-                                        className={cn(
-                                          "flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums",
-                                          isToday
-                                            ? "bg-primary text-primary-foreground"
-                                            : "text-foreground",
-                                        )}
-                                      >
-                                        {day.date.getDate()}
-                                      </span>
-                                      <span
-                                        className={cn(
-                                          "h-1 w-1 rounded-full",
-                                          hasBooking ? "bg-primary" : "bg-transparent",
-                                        )}
-                                      />
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              <div
-                                className="grid"
-                                style={{ gridTemplateColumns: "56px repeat(7, minmax(0, 1fr))" }}
-                              >
-                                <div>
-                                  {Array.from(
-                                    {
-                                      length:
-                                        interviewWeekGrid.endHour - interviewWeekGrid.startHour,
-                                    },
-                                    (_, i) => interviewWeekGrid.startHour + i,
-                                  ).map((hour) => (
-                                    <div
-                                      key={hour}
-                                      className="flex items-start justify-end border-b border-border/40 pr-2 pt-1 text-[0.68rem] font-medium tabular-nums text-muted-foreground"
-                                      style={{ height: interviewWeekGrid.hourHeight }}
-                                    >
-                                      {hour > 12
-                                        ? `${hour - 12} PM`
-                                        : hour === 12
-                                          ? "12 PM"
-                                          : `${hour} AM`}
-                                    </div>
-                                  ))}
-                                </div>
-                                {interviewWeekGrid.days.map((day) => {
-                                  const isToday = day.iso === TODAY_ISO;
-                                  return (
-                                    <div
-                                      key={day.iso}
-                                      className={cn(
-                                        "relative border-l border-border/50",
-                                        isToday && "bg-primary/[0.035]",
-                                      )}
-                                      style={{
-                                        height:
-                                          (interviewWeekGrid.endHour -
-                                            interviewWeekGrid.startHour) *
-                                          interviewWeekGrid.hourHeight,
-                                      }}
-                                    >
-                                      {Array.from(
-                                        {
-                                          length:
-                                            interviewWeekGrid.endHour - interviewWeekGrid.startHour,
-                                        },
-                                        (_, i) => (
-                                          <div
-                                            key={i}
-                                            className="border-b border-border/40"
-                                            style={{ height: interviewWeekGrid.hourHeight }}
-                                          />
-                                        ),
-                                      )}
-                                      {day.items.map(({ iv, top, height, lane, laneCount }) => {
-                                        const applicant = rows.find((r) => r.name === iv.applicant);
-                                        const virtual = iv.mode === "Virtual";
-                                        const verdict = interviewOutcomes.get(iv.id);
-                                        return (
-                                          <button
-                                            key={iv.id}
-                                            type="button"
-                                            onClick={() =>
-                                              applicant && setPreviewApplicant(applicant)
-                                            }
-                                            disabled={!applicant}
-                                            title={`${iv.applicant} · ${iv.time}${iv.endTime ? ` – ${iv.endTime}` : ""} · ${iv.mode}${iv.interviewer ? ` · ${iv.interviewer}` : ""}${verdict ? ` · ${verdict}` : ""}`}
-                                            className={cn(
-                                              "absolute cursor-pointer overflow-hidden rounded-md border px-1.5 py-1 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-                                              verdict === "Passed"
-                                                ? "border-emerald-300/80 bg-emerald-100/80 dark:border-emerald-900 dark:bg-emerald-950/50"
-                                                : verdict === "Failed"
-                                                  ? "border-destructive/40 bg-destructive/10"
-                                                  : verdict === "Completed"
-                                                    ? "border-border bg-muted/70"
-                                                    : virtual
-                                                      ? "border-primary/30 bg-primary/[0.07]"
-                                                      : "border-sky-300/80 bg-sky-100/70 dark:border-sky-900 dark:bg-sky-950/40",
-                                            )}
-                                            style={{
-                                              top,
-                                              height,
-                                              left: `calc(${(lane / laneCount) * 100}% + 2px)`,
-                                              width: `calc(${100 / laneCount}% - 4px)`,
-                                            }}
-                                          >
-                                            <span className="block truncate text-[0.68rem] font-semibold leading-tight text-foreground">
-                                              {iv.applicant}
-                                            </span>
-                                            <span className="block truncate text-[0.62rem] leading-tight text-muted-foreground">
-                                              {iv.time}
-                                              {iv.endTime ? ` – ${iv.endTime}` : ""}
-                                            </span>
-                                            {height >= 48 && (
-                                              <span
-                                                className={cn(
-                                                  "mt-0.5 block truncate text-[0.6rem] font-medium",
-                                                  verdict === "Passed"
-                                                    ? "text-emerald-700 dark:text-emerald-300"
-                                                    : verdict === "Failed"
-                                                      ? "text-destructive"
-                                                      : "text-primary",
-                                                )}
-                                              >
-                                                {verdict === "Passed"
-                                                  ? "Passed"
-                                                  : verdict === "Failed"
-                                                    ? "Failed"
-                                                    : verdict === "Completed"
-                                                      ? "Interviewed"
-                                                      : virtual
-                                                        ? "Online"
-                                                        : "On-site"}
-                                                {iv.interviewer ? ` · ${iv.interviewer}` : ""}
-                                              </span>
-                                            )}
-                                          </button>
-                                        );
-                                      })}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            </div>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.62rem] text-muted-foreground">
-                              {[
-                                { label: "Scheduled", dot: "bg-sky-300 dark:bg-sky-700" },
-                                { label: "Interviewed", dot: "bg-muted-foreground/50" },
-                                { label: "Passed", dot: "bg-emerald-400" },
-                                { label: "Failed", dot: "bg-destructive" },
-                              ].map((item) => (
-                                <span key={item.label} className="flex items-center gap-1">
-                                  <span className={cn("h-2 w-2 rounded-full", item.dot)} />
-                                  {item.label}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
+                <InterviewCalendarView
+                  scheduleView={scheduleView}
+                  setScheduleView={setScheduleView}
+                  interviewWeekAnchor={interviewWeekAnchor}
+                  setInterviewWeekAnchor={setInterviewWeekAnchor}
+                  todayIso={TODAY_ISO}
+                  scheduleMonthCells={scheduleMonthCells}
+                  interviewWeek={interviewWeek}
+                  interviewWeekGrid={interviewWeekGrid}
+                  interviews={interviews}
+                  rows={rows}
+                  interviewOutcomes={interviewOutcomes}
+                  weekScrollRef={weekScrollRef}
+                  focusedInterviewId={focusedInterviewId}
+                  onClearFocus={() => setFocusedInterviewId(null)}
+                  onOpenScheduleDialog={() => {
+                    setBookingReadOnly(null);
+                    setBookingFocus(true);
+                  }}
+                  onClickInterviewBlock={(iv) => openBookingFromCalendar(iv)}
+                />
 
                 <div className="flex flex-col gap-4">
                   <Card className="border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
@@ -14112,7 +14227,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
 
               {/* BOOK AN INTERVIEW — modal opened by Schedule Interview, Reschedule,
               Accept & Schedule and Re-book. Confirm closes it on success. */}
-              <Dialog open={bookingFocus} onOpenChange={setBookingFocus}>
+              <Dialog
+                open={bookingFocus}
+                onOpenChange={(open) => {
+                  setBookingFocus(open);
+                  if (!open) setBookingReadOnly(null);
+                }}
+              >
                 <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 font-display text-2xl">
@@ -14123,7 +14244,19 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     </DialogDescription>
                   </DialogHeader>
 
-                  {rescheduling && (
+                  {bookingReadOnly && (
+                    <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs text-foreground">
+                      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <span>
+                        Viewing <b>{bookingReadOnly.applicant}</b> ({bookingReadOnly.date} ·{" "}
+                        {bookingReadOnly.time}). This interview is{" "}
+                        <span className="font-semibold lowercase">{bookingReadOnly.status}</span> and
+                        locked for editing.
+                      </span>
+                    </div>
+                  )}
+
+                  {rescheduling && !bookingReadOnly && (
                     <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
                       <Repeat2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
@@ -14143,7 +14276,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             onValueChange={(v) => {
                               setScheduleDept(v);
                               setSchedulePosition("all");
-                              setSchedule((p) => ({ ...p, applicant: "" }));
+                              setSchedule((p) => ({
+                                ...p,
+                                applicant: "",
+                                applicantId: "",
+                                applicantDbId: null,
+                              }));
                               setRescheduling(null);
                             }}
                           >
@@ -14173,7 +14311,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             value={schedulePosition}
                             onValueChange={(v) => {
                               setSchedulePosition(v);
-                              setSchedule((p) => ({ ...p, applicant: "" }));
+                              setSchedule((p) => ({
+                                ...p,
+                                applicant: "",
+                                applicantId: "",
+                                applicantDbId: null,
+                              }));
                               setRescheduling(null);
                             }}
                           >
@@ -14206,10 +14349,24 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       <div className="space-y-2">
                         <Label className="text-sm">Select Applicant</Label>
                         <Select
-                          value={schedule.applicant}
+                          value={
+                            schedule.applicantId ||
+                            (schedule.applicantDbId != null
+                              ? (scheduleApplicants.find((a) => a.dbId === schedule.applicantDbId)
+                                  ?.id ?? "")
+                              : (scheduleApplicants.find((a) => a.name === schedule.applicant)
+                                  ?.id ?? ""))
+                          }
                           onValueChange={(v) => {
-                            setSchedule({ ...schedule, applicant: v });
-                            if (v !== rescheduling?.applicant) setRescheduling(null);
+                            // Preserve the round when changing applicant selection.
+                            const picked = rows.find((a) => a.id === v);
+                            setSchedule((prev) => ({
+                              ...prev,
+                              applicant: picked?.name ?? "",
+                              applicantId: picked?.id ?? "",
+                              applicantDbId: picked?.dbId ?? null,
+                            }));
+                            if (picked?.name !== rescheduling?.applicant) setRescheduling(null);
                           }}
                         >
                           <SelectTrigger ref={bookSelectRef}>
@@ -14222,8 +14379,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               </div>
                             )}
                             {scheduleApplicants.map((a) => (
-                              <SelectItem key={a.id} value={a.name}>
-                                {a.name}
+                              <SelectItem key={a.id} value={a.id}>
+                                {a.name} — {a.position}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -14388,11 +14545,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <Select
                             value={schedule.mode}
                             onValueChange={(v) =>
-                              setSchedule({
-                                ...schedule,
+                              setSchedule((prev) => ({
+                                ...prev,
                                 mode: v,
-                                facilityId: v === "Virtual" ? "" : schedule.facilityId,
-                              })
+                                facilityId: v === "Virtual" ? "" : prev.facilityId,
+                              }))
                             }
                           >
                             <SelectTrigger>
@@ -14408,7 +14565,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <Label className="text-sm">Interviewer</Label>
                           <Select
                             value={schedule.interviewer}
-                            onValueChange={(v) => setSchedule({ ...schedule, interviewer: v })}
+                            onValueChange={(v) =>
+                              setSchedule((prev) => ({ ...prev, interviewer: v }))
+                            }
                           >
                             <SelectTrigger>
                               <SelectValue placeholder="Select interviewer" />
@@ -14432,7 +14591,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <>
                             <Select
                               value={schedule.facilityId}
-                              onValueChange={(v) => setSchedule({ ...schedule, facilityId: v })}
+                              onValueChange={(v) =>
+                                setSchedule((prev) => ({ ...prev, facilityId: v }))
+                              }
                             >
                               <SelectTrigger>
                                 <SelectValue placeholder="Select facility" />
@@ -14487,7 +14648,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   </div>
 
                   <DialogFooter className="flex-col gap-2 sm:flex-col">
-                    {bookingMissingFields.length > 0 && (
+                    {!bookingReadOnly && bookingMissingFields.length > 0 && (
                       <p className="text-center text-xs text-muted-foreground">
                         Fill in:{" "}
                         <span className="font-medium">{bookingMissingFields.join(", ")}</span> to
@@ -14495,23 +14656,31 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       </p>
                     )}
                     <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                      <Button variant="outline" onClick={() => setBookingFocus(false)}>
-                        Cancel
-                      </Button>
                       <Button
-                        disabled={bookingMissingFields.length > 0}
-                        onClick={confirmSchedule}
-                        title={
-                          bookingMissingFields.length > 0
-                            ? `Please fill in: ${bookingMissingFields.join(", ")}`
-                            : undefined
-                        }
+                        variant="outline"
+                        onClick={() => {
+                          setBookingFocus(false);
+                          setBookingReadOnly(null);
+                        }}
                       >
-                        <Mail className="mr-2 h-4 w-4" />{" "}
-                        {schedule.mode === "On-site"
-                          ? "Request facility & schedule"
-                          : "Schedule interview"}
+                        {bookingReadOnly ? "Close" : "Cancel"}
                       </Button>
+                      {!bookingReadOnly && (
+                        <Button
+                          disabled={bookingMissingFields.length > 0}
+                          onClick={confirmSchedule}
+                          title={
+                            bookingMissingFields.length > 0
+                              ? `Please fill in: ${bookingMissingFields.join(", ")}`
+                              : undefined
+                          }
+                        >
+                          <Mail className="mr-2 h-4 w-4" />{" "}
+                          {schedule.mode === "On-site"
+                            ? "Request facility & schedule"
+                            : "Schedule interview"}
+                        </Button>
+                      )}
                     </div>
                   </DialogFooter>
                 </DialogContent>
@@ -14548,28 +14717,26 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           ))}
                         </SelectContent>
                       </Select>
-                      <Select value={pipelineStage} onValueChange={setPipelineStage}>
-                        <SelectTrigger className="w-44">
-                          <SelectValue placeholder="All stages" />
+                      <Select value={interviewScheduleFilter} onValueChange={setInterviewScheduleFilter}>
+                        <SelectTrigger className="w-40">
+                          <SelectValue placeholder="Schedule status" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="all">All stages</SelectItem>
-                          {[
-                            "Screened",
-                            "Accepted",
-                            "Interview Scheduled",
-                            "Assessed",
-                            "Assessment Test",
-                            "Practical Test",
-                            "Final Evaluation",
-                            "Offer",
-                            "Hired",
-                            "Rejected",
-                          ].map((s) => (
-                            <SelectItem key={s} value={s}>
-                              {s}
-                            </SelectItem>
-                          ))}
+                          <SelectItem value="all">All bookings</SelectItem>
+                          <SelectItem value="booked">Booked</SelectItem>
+                          <SelectItem value="unscheduled">Unscheduled</SelectItem>
+                          <SelectItem value="completed">Completed</SelectItem>
+                          <SelectItem value="cancelled">Cancelled</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Select value={interviewRoundFilter} onValueChange={setInterviewRoundFilter}>
+                        <SelectTrigger className="w-36">
+                          <SelectValue placeholder="All rounds" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All rounds</SelectItem>
+                          <SelectItem value="Initial">Initial Round</SelectItem>
+                          <SelectItem value="Final">Final Round</SelectItem>
                         </SelectContent>
                       </Select>
                       <Select value={pipelineResult} onValueChange={setPipelineResult}>
@@ -14589,39 +14756,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               <SelectItem value="passed">Passed</SelectItem>
                               <SelectItem value="failed">Failed</SelectItem>
                               <SelectItem value="pending">Pending</SelectItem>
-                              <SelectItem value="perfect">Perfect for the Job</SelectItem>
                             </>
                           )}
                         </SelectContent>
                       </Select>
-                      {pipelineResult === "perfect" && (
-                        <div className="flex h-9 items-center gap-1.5 rounded-md border border-success/30 bg-success/10 px-2.5 py-0.5 text-xs text-success">
-                          <span className="font-medium">Perfect:</span>
-                          {(["today", "week", "month", "all"] as const).map((r) => (
-                            <button
-                              key={r}
-                              type="button"
-                              onClick={() => setPerfectRange(r)}
-                              className={cn(
-                                "cursor-pointer rounded px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide transition-colors",
-                                perfectRange === r
-                                  ? "bg-success text-success-foreground shadow-xs"
-                                  : "text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              {r}
-                            </button>
-                          ))}
-                          <button
-                            type="button"
-                            className="ml-1 cursor-pointer hover:opacity-70"
-                            onClick={() => setPipelineResult("all")}
-                            aria-label="Clear perfect for the job filter"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
                       {pipelineScheduledDate && (
                         <Badge
                           variant="outline"
@@ -14640,7 +14778,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       )}
                       {(pipelineSearch ||
                         pipelinePosition !== "all" ||
-                        pipelineStage !== "all" ||
+                        interviewScheduleFilter !== "all" ||
+                        interviewRoundFilter !== "all" ||
                         pipelineResult !== "all" ||
                         pipelineScheduledDate) && (
                         <Button
@@ -14651,6 +14790,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             setPipelineSearch("");
                             setPipelinePosition("all");
                             setPipelineStage("all");
+                            setInterviewScheduleFilter("all");
+                            setInterviewRoundFilter("all");
                             setPipelineResult("all");
                             setPipelineScheduledDate(null);
                           }}
@@ -15022,7 +15163,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                               if (showRebook && interview)
                                                 rebookInterview(interview);
                                               else if (showRebook) rebookRejectedApplicant(a);
-                                              else openReview(a);
+                                              else if (liveInterview && !isInterviewLocked(liveInterview))
+                                                rescheduleInterview(liveInterview);
+                                              else acceptAndSchedule(a);
                                             }}
                                           >
                                             <CalendarPlus className="h-3 w-3 shrink-0" /> Schedule
@@ -15230,7 +15373,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     )}
                                   </TableCell>
                                   <TableCell>
-                                    <div className="flex flex-wrap justify-end gap-1">
+                                    <div className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
                                       {test ? (
                                         <Button
                                           size="sm"
@@ -15308,36 +15451,84 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               </Card>
             </TabsContent>
 
-            {/* FINAL EVALUATION */}
+            {/* FINAL STAGE: one queue for the final interview and evaluation */}
             <TabsContent value="final" className="mt-4 space-y-6">
               <Card className="border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <h2 className="flex items-center gap-2 font-display text-base font-bold">
                       <Award className="h-4.5 w-4.5 text-primary" />
-                      Final Evaluation Queue
+                      Final Stage Queue
                     </h2>
-                    <div className="relative w-full sm:w-64">
-                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        placeholder="Search applicants…"
-                        value={pipelineSearch}
-                        onChange={(e) => setPipelineSearch(e.target.value)}
-                        className="w-full pl-8"
-                      />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative w-full sm:w-56">
+                        <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          placeholder="Search applicants…"
+                          value={pipelineSearch}
+                          onChange={(e) => setPipelineSearch(e.target.value)}
+                          className="w-full pl-8"
+                        />
+                      </div>
+                      <Select value={finalPositionFilter} onValueChange={setFinalPositionFilter}>
+                        <SelectTrigger className="w-44">
+                          <SelectValue placeholder="All positions" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All positions</SelectItem>
+                          {displayPositions.map((p) => (
+                            <SelectItem key={p.id} value={p.title}>
+                              {p.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Select value={finalStatusFilter} onValueChange={setFinalStatusFilter}>
+                        <SelectTrigger className="w-44">
+                          <SelectValue placeholder="All statuses" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All statuses</SelectItem>
+                          <SelectItem value="final_interview">Final Interview</SelectItem>
+                          <SelectItem value="awaiting_evaluation">Awaiting Evaluation</SelectItem>
+                          <SelectItem value="awaiting_offer">Awaiting Offer</SelectItem>
+                          <SelectItem value="hired">Hired</SelectItem>
+                          <SelectItem value="not_passed">Not Passed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {(pipelineSearch ||
+                        finalPositionFilter !== "all" ||
+                        finalStatusFilter !== "all") && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-9 px-2 text-xs"
+                          onClick={() => {
+                            setPipelineSearch("");
+                            setFinalPositionFilter("all");
+                            setFinalStatusFilter("all");
+                          }}
+                        >
+                          <X className="mr-1 h-3.5 w-3.5" /> Clear
+                        </Button>
+                      )}
                     </div>
                   </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Final interview bookings and final evaluation results in one table. Flagged
+                    positions must pass the final interview before evaluation.
+                  </p>
 
                   <div className="mt-3">
                     <ListBody>
-                      <Table className="table-fixed text-xs min-w-[900px]">
+                      <Table className="table-fixed text-xs min-w-[1140px]">
                         <TableHeader>
                           <TableRow className="border-border/50 hover:bg-transparent">
                             <SortHead
                               sortKey="name"
                               sort={finalBoardSort.sort}
                               onSort={finalBoardSort.toggle}
-                              className="w-[24%]"
+                              className="w-[18%]"
                             >
                               Applicant
                             </SortHead>
@@ -15345,35 +15536,35 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               sortKey="position"
                               sort={finalBoardSort.sort}
                               onSort={finalBoardSort.toggle}
-                              className="w-[15%]"
+                              className="w-[12%]"
                             >
                               Position
+                            </SortHead>
+                            <SortHead
+                              sortKey="interview"
+                              sort={finalBoardSort.sort}
+                              onSort={finalBoardSort.toggle}
+                              className="w-[22%]"
+                            >
+                              Final Interview
                             </SortHead>
                             <SortHead
                               sortKey="score"
                               sort={finalBoardSort.sort}
                               onSort={finalBoardSort.toggle}
-                              className="w-[11%]"
+                              className="w-[12%]"
                             >
-                              Overall Score
-                            </SortHead>
-                            <SortHead
-                              sortKey="recommendation"
-                              sort={finalBoardSort.sort}
-                              onSort={finalBoardSort.toggle}
-                              className="w-[15%]"
-                            >
-                              Recommendation
+                              Final Evaluation
                             </SortHead>
                             <SortHead
                               sortKey="status"
                               sort={finalBoardSort.sort}
                               onSort={finalBoardSort.toggle}
-                              className="w-[13%]"
+                              className="w-[10%]"
                             >
                               Approval
                             </SortHead>
-                            <TableHead className="w-[22%] text-center">Action</TableHead>
+                            <TableHead className="w-[26%] text-center">Action</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -15381,17 +15572,19 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             <TableRow>
                               <TableCell colSpan={6} className="py-10 text-center">
                                 <Award className="mx-auto h-8 w-8 text-muted-foreground/50" />
-                                <p className="mt-2 text-sm font-medium">No final evaluations yet</p>
+                                <p className="mt-2 text-sm font-medium">
+                                  No candidates in the final stage
+                                </p>
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                  Candidates appear here once they finish the assessment stage.
+                                  Candidates appear here once the assessment stage is done.
                                 </p>
                               </TableCell>
                             </TableRow>
                           ) : (
                             finalBoardPage.pageItems.map((r) => {
+                              const interview = r.finalInterview;
                               const score =
                                 r.final?.overallScoreRounded ?? r.final?.overallScore ?? null;
-                              const approved = r.final?.recommendation === "Recommended for Hire";
                               const notRecommended = r.final?.recommendation === "Not Recommended";
                               const canSendOffer =
                                 !!r.final &&
@@ -15399,6 +15592,21 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 r.offer === null &&
                                 !["Hired", "Rejected"].includes(r.a.stage);
                               const canRespond = r.offer?.status === "Pending" && !r.offer.expired;
+                              // Start only inside the booked slot, same rule as the profile.
+                              const windowState = interview
+                                ? getInterviewWindow(
+                                    interview.date,
+                                    interview.time,
+                                    interviewDurationMinutes(
+                                      interview.time,
+                                      interview.endTime,
+                                      slotSettings.intervalMinutes,
+                                    ),
+                                    new Date(),
+                                  )
+                                : "past-day";
+                              const interviewActive =
+                                !!interview && interview.status !== "Cancelled";
                               return (
                                 <TableRow key={r.a.id}>
                                   <TableCell className="max-w-0">
@@ -15423,11 +15631,62 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                       {r.a.position}
                                     </p>
                                   </TableCell>
-                                  <TableCell className="text-xs font-semibold tabular-nums">
-                                    {score != null ? `${score}%` : "—"}
+                                  <TableCell className="max-w-0">
+                                    {r.finalAssessment ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-xs font-semibold tabular-nums">
+                                          {r.finalAssessment.total}%
+                                        </span>
+                                        <span
+                                          className={cn(
+                                            "rounded-md px-1.5 py-0.5 text-[0.6rem] font-semibold",
+                                            r.finalAssessment.result === "Failed"
+                                              ? "bg-destructive/10 text-destructive"
+                                              : "bg-success/15 text-success",
+                                          )}
+                                        >
+                                          {r.finalAssessment.result}
+                                        </span>
+                                      </div>
+                                    ) : interview ? (
+                                      <div className="space-y-0.5">
+                                        <p className="truncate font-medium text-foreground">
+                                          {interview.date} · {interview.time}
+                                        </p>
+                                        <p className="flex min-w-0 items-center gap-1 text-[0.7rem] text-muted-foreground">
+                                          <span className="truncate">
+                                            {interview.interviewer || "Unassigned"}
+                                          </span>
+                                          <span
+                                            className={cn(
+                                              "shrink-0 rounded px-1 py-px text-[0.6rem] font-semibold",
+                                              interview.status === "Completed"
+                                                ? "bg-success/15 text-success"
+                                                : interview.status === "Cancelled"
+                                                  ? "bg-destructive/10 text-destructive"
+                                                  : "bg-primary/10 text-primary",
+                                            )}
+                                          >
+                                            {interview.status}
+                                          </span>
+                                        </p>
+                                      </div>
+                                    ) : r.requiresFinal ? (
+                                      <span className="text-muted-foreground">Not scheduled</span>
+                                    ) : (
+                                      <span className="text-muted-foreground">Not required</span>
+                                    )}
                                   </TableCell>
-                                  <TableCell className="max-w-0 truncate text-[0.72rem] text-muted-foreground">
-                                    {r.final ? r.final.recommendation : "Pending"}
+                                  <TableCell className="max-w-0">
+                                    <p className="text-xs font-semibold tabular-nums">
+                                      {score != null ? `${score}%` : "—"}
+                                    </p>
+                                    <p
+                                      className="truncate text-[0.7rem] text-muted-foreground"
+                                      title={r.final ? r.final.recommendation : "Pending"}
+                                    >
+                                      {r.final ? r.final.recommendation : "Pending"}
+                                    </p>
                                   </TableCell>
                                   <TableCell>
                                     <span
@@ -15441,7 +15700,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                               ? "bg-destructive/10 text-destructive"
                                               : r.offer?.status === "Pending"
                                                 ? "bg-gold-soft text-gold"
-                                                : r.a.stage === "Final Interview"
+                                                : r.a.stage === "Final Interview" || interviewActive
                                                   ? "bg-primary/10 text-primary"
                                                   : "bg-muted text-muted-foreground",
                                       )}
@@ -15452,7 +15711,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                             ? "Not passed — recorded as failed"
                                             : r.final
                                               ? "Awaiting offer"
-                                              : r.a.stage === "Final Interview"
+                                              : r.a.stage === "Final Interview" || interviewActive
                                                 ? "Final Interview round in progress"
                                                 : "Awaiting evaluation"
                                       }
@@ -15469,38 +15728,102 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           ? "Not Passed"
                                           : r.final
                                             ? "Awaiting Offer"
-                                            : r.a.stage === "Final Interview"
+                                            : r.a.stage === "Final Interview" || interviewActive
                                               ? "Final Interview"
                                               : "Pending"}
                                     </span>
                                   </TableCell>
                                   <TableCell>
-                                    <div className="flex flex-wrap justify-end gap-1">
-                                      {r.a.requiresFinalInterview &&
+                                    <div className="flex flex-nowrap items-center justify-end gap-1 whitespace-nowrap">
+                                      {r.requiresFinal &&
                                         !r.finalAssessment &&
-                                        [
-                                          "Assessed",
-                                          "Assessment Test",
-                                          "Practical Test",
-                                          "Final Interview",
-                                        ].includes(r.a.stage) && (
+                                        !["Offer", "Hired", "Rejected"].includes(r.a.stage) &&
+                                        (!interview || interview.status === "Cancelled") && (
                                           <Button
                                             size="sm"
                                             variant="outline"
+                                            disabled={!r.canBookFinal}
                                             className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
-                                            title="Schedule final interview for this candidate"
+                                            title={
+                                              !r.canBookFinal
+                                                ? (r.finalBlockedHint ??
+                                                  "Complete the earlier stages first")
+                                                : interview
+                                                  ? "Re-book the cancelled final interview"
+                                                  : "Schedule the final interview for this candidate"
+                                            }
                                             onClick={() => {
+                                              if (interview) {
+                                                rebookInterview(interview);
+                                                return;
+                                              }
                                               setSchedule((s) => ({
                                                 ...s,
                                                 applicant: r.a.name,
+                                                applicantId: r.a.id,
+                                                applicantDbId: r.a.dbId ?? null,
                                                 round: "Final",
                                               }));
                                               setBookingFocus(true);
                                               setTab("scheduling");
                                             }}
                                           >
-                                            <CalendarPlus className="h-3 w-3" /> Schedule final
-                                            interview
+                                            <CalendarPlus className="h-3 w-3" />
+                                            {interview ? "Re-book" : "Schedule"}
+                                          </Button>
+                                        )}
+
+                                      {interviewActive &&
+                                        interview.status !== "Completed" &&
+                                        !isInterviewLocked(interview) &&
+                                        !r.finalAssessment && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                            title="Reschedule the final interview"
+                                            onClick={() => rescheduleInterview(interview)}
+                                          >
+                                            <Repeat2 className="h-3 w-3" /> Reschedule
+                                          </Button>
+                                        )}
+
+                                      {interviewActive &&
+                                        interview.status !== "Completed" &&
+                                        !r.finalAssessment &&
+                                        windowState === "live" && (
+                                          <Button
+                                            size="sm"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full px-2.5 text-[0.65rem]"
+                                            title="Start the final interview now"
+                                            onClick={() =>
+                                              interview.mode === "Virtual"
+                                                ? openZoomRoom(r.a, "Final")
+                                                : startInterviewFor(r.a, "Final")
+                                            }
+                                          >
+                                            {interview.mode === "Virtual" ? (
+                                              <Video className="h-3 w-3" />
+                                            ) : (
+                                              <ClipboardCheck className="h-3 w-3" />
+                                            )}
+                                            {interview.mode === "Virtual"
+                                              ? "Start Zoom"
+                                              : "Start Interview"}
+                                          </Button>
+                                        )}
+
+                                      {interviewActive &&
+                                        !r.finalAssessment &&
+                                        (windowState === "ended" || windowState === "past-day") && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                            title="Record the final interview result"
+                                            onClick={() => startInterviewFor(r.a, "Final")}
+                                          >
+                                            <ClipboardCheck className="h-3 w-3" /> Evaluate
                                           </Button>
                                         )}
 
@@ -15569,7 +15892,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           title={
                                             r.ready
                                               ? "Complete the final evaluation"
-                                              : "Assessment stage is not finished yet"
+                                              : r.requiresFinal &&
+                                                  r.finalAssessment?.result === "Failed"
+                                                ? "Final interview failed — this applicant cannot be evaluated"
+                                                : r.requiresFinal && !r.finalAssessment
+                                                  ? "Final interview must be passed first"
+                                                  : "Assessment stage is not finished yet"
                                           }
                                           onClick={() => openFinalEvaluation(r.a)}
                                         >
@@ -15615,9 +15943,20 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <Card className="border-border/70">
                 <CardContent className="p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="flex items-center gap-2 font-display text-base font-bold">
-                      <History className="h-4.5 w-4.5 text-primary" /> History &amp; Audit
-                    </h2>
+                    <div className="flex items-center gap-2.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 px-2.5 text-xs"
+                        onClick={() => setTab(lastTabBeforeHistory || "overview")}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" /> Back
+                      </Button>
+                      <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                        <History className="h-4.5 w-4.5 text-primary" /> History &amp; Audit
+                      </h2>
+                    </div>
 
                     <div className="flex flex-wrap items-center justify-end gap-2">
                       <div className="relative">
@@ -15903,8 +16242,6 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               const a = previewApplicantLive;
               const requiresFinal = requiresFinalInterview(a.position, a.requiresFinalInterview);
               const maxStage = requiresFinal ? 4 : 3;
-              const stageIndex = Math.min(applicantProfileStageIndex(a, requiresFinal), maxStage);
-              const activeStage = profileStage ?? stageIndex;
               const initialIv =
                 interviews.find(
                   (i) =>
@@ -15922,6 +16259,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     i.round === "Final" &&
                     i.status !== "Cancelled",
                 ) ?? interviews.find((i) => matchesInterviewApplicant(i, a) && i.round === "Final");
+              const stageIndex = Math.min(
+                profileStageIndexWithBooking(a, requiresFinal, !!finalIv),
+                maxStage,
+              );
+              const activeStage = profileStage ?? stageIndex;
               const iv = initialIv;
               const assessment = assessments.find(
                 (x) => x.applicantId === a.id && (x.round ?? "Initial") === "Initial",
@@ -15934,6 +16276,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               const final = finalEvaluations.find((f) => f.applicantId === a.id);
               const requiresTest = requiresAssessment(a.position, a.requiresAssessment);
               const requiresPrac = requiresPractical(a.position, a.requiresPractical);
+              const finalBlockedHint = finalBookingBlocker({
+                requiresTest,
+                requiresPractical: requiresPrac,
+                stage: a.stage,
+                initialResult: assessment?.result,
+                testResult: test?.result,
+                practicalResult: practical?.result,
+              });
               const readyForTest =
                 requiresTest &&
                 (a.stage === "Assessment Test" ||
@@ -16640,11 +16990,15 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 </p>
                                 <Button
                                   className="mt-3 w-full"
+                                  disabled={finalBlockedHint !== null}
+                                  title={finalBlockedHint ?? "Schedule the Final Interview"}
                                   onClick={() => {
                                     setPreviewApplicant(null);
                                     setSchedule((s) => ({
                                       ...s,
                                       applicant: a.name,
+                                      applicantId: a.id,
+                                      applicantDbId: a.dbId ?? null,
                                       round: "Final",
                                     }));
                                     setBookingFocus(true);
@@ -16653,6 +17007,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 >
                                   <CalendarPlus className="h-4 w-4" /> Schedule Final Interview
                                 </Button>
+                                {finalBlockedHint && (
+                                  <p className="mt-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                    {finalBlockedHint}
+                                  </p>
+                                )}
                               </div>
                             )}
 
@@ -16817,6 +17176,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           docs={previewDocs}
                           loading={previewDocsLoading}
                           resumeUrl={a.resumeUrl}
+                          resumeOriginalName={a.resumeOriginalName}
+                          resumeDate={formatDisplayDate(a.appliedAt).date}
                         />
                       </div>
                     )}
@@ -16828,42 +17189,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           loading={previewHistoryLoading}
                         />
 
-                        <div className="border-t border-border/60 pt-4">
-                          <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            <Clock className="h-3.5 w-3.5 text-primary" /> Activity Timeline
-                          </p>
-                        </div>
-
-                        <ol className="relative space-y-3 border-l border-border/70 pl-4">
-                          <li className="relative">
-                            <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary ring-2 ring-background" />
-                            <p className="text-xs font-semibold text-foreground">
-                              Application submitted
-                            </p>
-                            <p className="mt-0.5 text-[0.66rem] text-muted-foreground">
-                              {formatDisplayDate(a.appliedAt).date} · {a.source}
-                            </p>
-                          </li>
-                          {previewAudit.slice(0, 8).map((entry) => (
-                            <li key={entry.id} className="relative">
-                              <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-border ring-2 ring-background" />
-                              <p className="text-xs font-semibold text-foreground">
-                                {entry.actionType}
-                              </p>
-                              <p className="mt-0.5 text-[0.66rem] text-muted-foreground">
-                                {entry.date} · {entry.time} · {entry.actorName}
-                              </p>
-                              <p className="mt-1 line-clamp-3 text-[0.68rem] leading-relaxed text-muted-foreground">
-                                {entry.details}
-                              </p>
-                            </li>
-                          ))}
-                        </ol>
-                        {previewAudit.length === 0 && (
-                          <p className="mt-3 rounded-lg border border-dashed border-border p-4 text-center text-[0.7rem] text-muted-foreground">
-                            No recorded activity after the application was submitted.
-                          </p>
-                        )}
+                        <ActivityTimelineSection
+                          appliedAtLabel={formatDisplayDate(a.appliedAt).date}
+                          source={a.source}
+                          audit={previewAudit}
+                          compact
+                          initialLimit={8}
+                        />
                       </div>
                     )}
                   </div>
@@ -17538,7 +17870,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 onRequestPassed={() =>
                   askConfirm({
                     title: "Mark this interview as Passed?",
-                    description: `${evaluating.name}'s interview will be saved with a Passed verdict and the candidate will advance to the assessment test stage.`,
+                    description: `${evaluating.name}'s interview will be saved with a Passed verdict and the candidate will advance to the ${evalRound === "Final" ? "final evaluation" : "assessment test"} stage.`,
                     confirmLabel: "Yes, mark Passed",
                     onConfirm: () => saveAssessment("Passed"),
                   })
@@ -17551,7 +17883,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     destructive: true,
                     onConfirm: async () => {
                       await saveAssessment("Failed");
-                      await reject(evaluating);
+                      // The save already moved the stage to Rejected, which is
+                      // itself a locked stage — force the rejection record.
+                      await reject(evaluating, { force: true });
                       toast.warning(
                         `Re-apply cooldown started — ${evaluating.name} may re-apply after ${cooldownDays} day(s).`,
                       );
@@ -18000,7 +18334,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       onRequestPassed={() =>
                         askConfirm({
                           title: "Mark this interview as Passed?",
-                          description: `${zoomRoom.applicant.name}'s interview will be saved with a Passed verdict and the candidate will advance to the assessment test stage.`,
+                          description: `${zoomRoom.applicant.name}'s interview will be saved with a Passed verdict and the candidate will advance to the ${evalRound === "Final" ? "final evaluation" : "assessment test"} stage.`,
                           confirmLabel: "Yes, mark Passed",
                           onConfirm: () => saveAssessment("Passed"),
                         })
@@ -18403,7 +18737,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 </div>
 
                 <div className="rounded-md border border-border p-3">
-                  <p className="eyebrow">Computed score</p>
+                  <p className="text-xs font-semibold text-muted-foreground">Computed score</p>
                   <p className="font-display text-3xl font-semibold text-primary">
                     {(() => {
                       // Same 1-5 rating scale as the interview — percentage of
@@ -18482,8 +18816,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 const practicalRequired = preview?.practical_required ?? snap.practicalRequired;
                 const assessmentRequired =
                   (preview as any)?.assessment_required ?? snap.assessmentRequired ?? true;
+                const finalInterviewRequired =
+                  preview?.final_interview_required ?? snap.finalInterviewRequired ?? false;
                 const screening = preview?.scores.screening_score ?? snap.screeningScore;
                 const interview = preview?.scores.interview_score ?? snap.interviewScore;
+                const finalInterviewScore = finalInterviewRequired
+                  ? (preview?.scores.final_interview_score ?? snap.finalInterviewScore ?? null)
+                  : null;
                 const assessment = assessmentRequired
                   ? (preview?.scores.assessment_test_score ?? snap.testScore)
                   : null;
@@ -18494,6 +18833,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   (preview?.scores.interview_result as PassFail | null | undefined) ??
                   snap.interviewResult ??
                   null;
+                const finalInterviewResult = finalInterviewRequired
+                  ? ((preview?.scores.final_interview_result as PassFail | null | undefined) ??
+                    snap.finalInterviewResult ??
+                    null)
+                  : null;
                 const assessmentResult =
                   (preview?.scores.assessment_test_result as PassFail | null | undefined) ??
                   snap.testResult ??
@@ -18508,6 +18852,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 const interviewOk = reqs
                   ? reqs.interview_passed
                   : snap.interviewResult === "Passed";
+                const finalInterviewOk = finalInterviewRequired
+                  ? reqs?.final_interview_passed != null
+                    ? Boolean(reqs.final_interview_passed)
+                    : finalInterviewResult === "Passed"
+                  : true;
                 const assessmentOk = reqs ? reqs.assessment_passed : snap.testResult === "Passed";
                 const practicalOk = reqs
                   ? reqs.practical === "passed"
@@ -18537,6 +18886,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       screeningScore: screening,
                       screeningApplicable: preview?.screening_applicable ?? true,
                       interviewScore: interview,
+                      finalInterviewRequired,
+                      finalInterviewScore,
                       assessmentScore: assessment,
                       assessmentRequired,
                       practicalScore: practical,
@@ -18551,6 +18902,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       screeningApplicable: preview?.screening_applicable ?? true,
                       interviewScore: interview,
                       interviewResult,
+                      finalInterviewRequired,
+                      finalInterviewScore,
+                      finalInterviewResult,
                       assessmentRequired,
                       assessmentScore: assessment,
                       assessmentResult,
@@ -18565,12 +18919,19 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     {/* 3 · Bottom split — HR decision (left) / applicant reply (right) */}
                     <div className="space-y-3 rounded-lg border border-border/70 bg-card p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="eyebrow">Decision &amp; response</p>
+                        <p className="text-xs font-semibold text-muted-foreground">
+                          Decision &amp; response
+                        </p>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {statusBadge(
                             interviewOk,
-                            `Interview ${interviewOk ? "Passed" : "Not Passed"}`,
+                            `${finalInterviewRequired ? "Initial Interview" : "Interview"} ${interviewOk ? "Passed" : "Not Passed"}`,
                           )}
+                          {finalInterviewRequired &&
+                            statusBadge(
+                              finalInterviewOk,
+                              `Final Interview ${finalInterviewOk ? "Passed" : "Not Passed"}`,
+                            )}
                           {assessmentRequired ? (
                             statusBadge(
                               assessmentOk,
@@ -18713,6 +19074,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   jobId: "",
                 } as Applicant);
               const assessmentRequired = requiresAssessment(a.position, a.requiresAssessment);
+              const finalInterviewRequired =
+                row.finalInterviewRequired ??
+                requiresFinalInterview(a.position, a.requiresFinalInterview);
               return (
                 <>
                   <DialogHeader>
@@ -18732,6 +19096,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     screeningApplicable:
                       row.scoreBreakdown?.find((b) => b.key === "screening")?.applied ?? true,
                     interviewScore: row.interviewScore,
+                    finalInterviewRequired,
+                    finalInterviewScore: row.finalInterviewScore ?? null,
                     assessmentScore: row.assessmentTestScore,
                     assessmentRequired,
                     practicalScore: row.practicalTestScore,
@@ -18747,12 +19113,16 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       row.scoreBreakdown?.find((b) => b.key === "screening")?.applied ?? true,
                     interviewScore: row.interviewScore,
                     interviewResult: row.interviewResult ?? null,
+                    finalInterviewRequired,
+                    finalInterviewScore: row.finalInterviewScore ?? null,
+                    finalInterviewResult: row.finalInterviewResult ?? null,
                     assessmentRequired,
                     assessmentScore: row.assessmentTestScore,
                     assessmentResult: row.assessmentTestResult ?? null,
                     practicalRequired: row.practicalRequired,
                     practicalScore: row.practicalTestScore,
                     practicalResult: row.practicalTestResult ?? null,
+                    finalEvaluationRow: row,
                   })}
 
                   {/* Offer state — 7-day response window / recorded reply */}
@@ -18761,7 +19131,9 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   {/* 3 · Bottom split — recorded decision (left) / reply (right) */}
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="space-y-2 rounded-lg border border-border/70 bg-card p-3">
-                      <p className="eyebrow">Recorded decision</p>
+                      <p className="text-xs font-semibold text-muted-foreground">
+                        Recorded decision
+                      </p>
                       <p
                         className={cn(
                           "font-display text-lg font-semibold",
@@ -19040,6 +19412,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       </Dialog>
 
       {/* VIEW INTERVIEW RESULT DIALOG */}
+      <FinalEvaluationFullResultDialog
+        target={fullResultTarget}
+        onClose={() => setFullResultTarget(null)}
+      />
+
       <Dialog open={!!viewingInterview} onOpenChange={(o) => !o && setViewingInterview(null)}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
           {viewingInterview && (
@@ -19055,7 +19432,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
                   <div>
-                    <p className="eyebrow">Total score</p>
+                    <p className="text-xs font-semibold text-muted-foreground">Total score</p>
                     <p className="font-display text-3xl font-semibold text-primary">
                       {viewingInterview.total}%
                     </p>
@@ -19118,7 +19495,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   ))}
                 </div>
                 <div className="rounded-md border border-border p-3">
-                  <p className="eyebrow">Overall Evaluation</p>
+                  <p className="text-xs font-semibold text-muted-foreground">Overall Evaluation</p>
                   <p className="text-sm text-muted-foreground">{viewingInterview.remarks}</p>
                 </div>
               </div>
@@ -19152,7 +19529,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
                   <div>
-                    <p className="eyebrow">Score result</p>
+                    <p className="text-xs font-semibold text-muted-foreground">Score result</p>
                     <p className="font-display text-3xl font-semibold text-primary">
                       {viewingAssessmentTest.total}%
                     </p>
@@ -19212,7 +19589,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
                   <div>
-                    <p className="eyebrow">Computed score</p>
+                    <p className="text-xs font-semibold text-muted-foreground">Computed score</p>
                     <p className="font-display text-3xl font-semibold text-primary">
                       {viewingPractical.total}%
                     </p>

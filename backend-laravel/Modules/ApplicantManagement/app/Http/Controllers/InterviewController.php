@@ -12,13 +12,16 @@ use App\Services\NotificationService;
 use App\Services\ZoomMeetingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Modules\ApplicantManagement\Http\Requests\StoreInterviewRequest;
 use Modules\ApplicantManagement\Http\Requests\UpdateInterviewRequest;
 use Modules\ApplicantManagement\Http\Resources\InterviewResource;
 use Modules\ApplicantManagement\Models\Applicant;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Models\Interview;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 
 class InterviewController extends Controller
 {
@@ -82,42 +85,53 @@ class InterviewController extends Controller
         if ($round === 'Final') {
             $applicantForCheck = Applicant::with('jobPost.position')->findOrFail($data['applicant_id']);
 
+            // Only positions flagged for a final round may be booked for one.
+            if (! FinalInterviewRequirement::required(
+                $applicantForCheck->jobPost,
+                null,
+                $applicantForCheck->jobPost?->position,
+            )) {
+                return response()->json([
+                    'message' => 'This position does not require a Final Interview.',
+                ], 422);
+            }
+
+            // Never pull an applicant back from a terminal stage.
+            if (! in_array($applicantForCheck->stage, ['Assessed', 'Assessment Test', 'Practical Test', 'Final Interview'], true)) {
+                return response()->json([
+                    'message' => 'The Final Interview can only be booked after the initial interview and required tests.',
+                ], 422);
+            }
+
             // Must have a passed Initial interview assessment (round = 'Initial' or legacy null)
-            $initialPassed = \Modules\ApplicantManagement\Models\ApplicantAssessment
-                ::where('applicant_id', $data['applicant_id'])
-                ->where('result', 'Passed')
-                ->whereIn('round', ['Initial', null])
-                ->exists();
-            if (! $initialPassed) {
+            $initialAssessment = ApplicantAssessment::where('applicant_id', $data['applicant_id'])
+                ->where(function ($query) {
+                    $query->where('round', 'Initial')->orWhereNull('round');
+                })
+                ->latest('evaluation_id')
+                ->first();
+            if (! $initialAssessment || $initialAssessment->result !== 'Passed') {
                 return response()->json([
                     'message' => 'Complete the initial interview assessment (Passed) before booking the Final Interview.',
                 ], 422);
             }
 
-            // Assessment test must be passed when required
+            // Assessment test must be passed when required — latest attempt wins.
             if (\Modules\ApplicantManagement\Services\AssessmentRequirement::required(
                 $applicantForCheck->jobPost, null, $applicantForCheck->jobPost?->position
             )) {
-                $assessmentPassed = \Modules\ApplicantManagement\Models\ApplicantAssessment
-                    ::where('applicant_id', $data['applicant_id'])
-                    ->where('eval_type', 'assessment_test')
-                    ->where('result', 'Passed')
-                    ->exists();
-                if (! $assessmentPassed) {
+                $assessmentTest = $applicantForCheck->latestAssessmentTest()->first();
+                if (! $assessmentTest || $assessmentTest->result !== 'Passed') {
                     return response()->json(['message' => 'Assessment test must be passed before booking the Final Interview.'], 422);
                 }
             }
 
-            // Practical test must be passed when required
+            // Practical test must be passed when required — latest attempt wins.
             if (\Modules\ApplicantManagement\Services\PracticalRequirement::required(
                 $applicantForCheck->jobPost, null, $applicantForCheck->jobPost?->position
             )) {
-                $practicalPassed = \Modules\ApplicantManagement\Models\ApplicantAssessment
-                    ::where('applicant_id', $data['applicant_id'])
-                    ->where('eval_type', 'practical_test')
-                    ->where('result', 'Passed')
-                    ->exists();
-                if (! $practicalPassed) {
+                $practicalTest = $applicantForCheck->latestPracticalTest()->first();
+                if (! $practicalTest || $practicalTest->result !== 'Passed') {
                     return response()->json(['message' => 'Practical test must be passed before booking the Final Interview.'], 422);
                 }
             }
@@ -142,7 +156,32 @@ class InterviewController extends Controller
             $data['facility_status'] = 'Not Required';
         }
 
-        $interview = Interview::create($data);
+        try {
+            $interview = DB::transaction(function () use ($data, $round) {
+                // Serialise bookings per applicant so two simultaneous requests
+                // cannot both pass the duplicate guard.
+                Applicant::whereKey($data['applicant_id'])->lockForUpdate()->first();
+
+                $duplicate = Interview::where('applicant_id', $data['applicant_id'])
+                    ->where('round', $round)
+                    ->whereIn('status', ['Scheduled', 'Completed'])
+                    ->exists();
+
+                if ($duplicate) {
+                    throw new \RuntimeException('duplicate_interview_round');
+                }
+
+                return Interview::create($data);
+            });
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() === 'duplicate_interview_round') {
+                return response()->json([
+                    'message' => 'This applicant already has a booked interview for this round.',
+                ], 422);
+            }
+
+            throw $e;
+        }
 
         // Virtual interviews auto-generate Zoom links (1st join + 2nd continue
         // + password) so the applicant email contains everything to join.

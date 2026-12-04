@@ -4399,28 +4399,6 @@ function DepartmentAndPositionManager({
                       onChange={(e) => setDeptTableSearch(e.target.value)}
                     />
                   </div>
-                  {role === "superadmin" && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setDeptCode(`DEP-0${deptList.length + 1}`);
-                        setDeptName("");
-                        setDeptHead("");
-                        setIsNewDept(true);
-                        setEditingDept({
-                          code: "",
-                          name: "",
-                          description: "",
-                          head: "Unassigned",
-                          staff: 0,
-                          openRequisitions: 0,
-                          budget: 0,
-                        });
-                      }}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4" /> Add Department
-                    </Button>
-                  )}
                 </div>
               </div>
             </CardHeader>

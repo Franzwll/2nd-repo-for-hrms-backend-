@@ -709,6 +709,9 @@ export type FinalEvaluationRow = {
   screeningStatus: string | null;
   interviewScore: number | null;
   interviewResult: PassFail | null;
+  finalInterviewRequired?: boolean;
+  finalInterviewScore?: number | null;
+  finalInterviewResult?: PassFail | null;
   assessmentTestScore: number | null;
   assessmentTestResult: PassFail | null;
   practicalRequired: boolean;
@@ -738,6 +741,8 @@ export type FinalEvaluationRow = {
 export const FINAL_EVALUATION_WEIGHTS = {
   screening: 20,
   interview: 30,
+  initialInterview: 15,
+  finalInterview: 15,
   assessment: 25,
   practical: 25,
 } as const;

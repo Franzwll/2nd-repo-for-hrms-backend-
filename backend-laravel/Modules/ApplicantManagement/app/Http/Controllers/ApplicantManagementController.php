@@ -28,6 +28,7 @@ use Modules\ApplicantManagement\Models\ApplicantBlockHistory;
 use Modules\ApplicantManagement\Models\AssessmentInvite;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
 use Modules\ApplicantManagement\Services\DocumentVerificationService;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
 use Modules\ApplicantManagement\Services\ScreeningService;
 use Modules\NewHireOnboarding\Models\NewHire;
@@ -778,6 +779,26 @@ class ApplicantManagementController extends Controller
         }
         unset($data['resume']);
 
+        // A flagged position must pass the final interview before the final
+        // evaluation (or any later stage) can be entered directly.
+        if (isset($data['stage']) && $data['stage'] !== $oldStage
+            && in_array($data['stage'], ['Final Evaluation', 'Offer', 'Hired'], true)
+            && FinalInterviewRequirement::required(
+                $model->jobPost,
+                $model->jobPost?->title,
+                $model->jobPost?->position,
+            )) {
+            $latestFinalAssessment = $model->assessments()
+                ->where('round', 'Final')
+                ->latest('evaluation_id')
+                ->first();
+            if (! $latestFinalAssessment || $latestFinalAssessment->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'Complete the final interview (Passed) before moving to the final evaluation.',
+                ], 422);
+            }
+        }
+
         $model->update($data);
         $model->refresh()->load(['jobPost.department', 'jobPost.position', 'interviews', 'assessment', 'latestScreening']);
 
@@ -1047,7 +1068,9 @@ class ApplicantManagementController extends Controller
         }
 
         if (ApplicantAssessment::where('applicant_id', $model->applicant_id)->where('round', 'Final')->exists()
-            || $model->interviews()->where('round', 'Final')->exists()) {
+            || $model->interviews()->where('round', 'Final')
+                ->whereIn('status', ['Scheduled', 'Completed'])
+                ->exists()) {
             return 'Final Interview';
         }
 
@@ -1435,6 +1458,22 @@ class ApplicantManagementController extends Controller
                 }
             }
             if ($targetIndex >= 7) {
+                $requiresFinal = FinalInterviewRequirement::required(
+                    $model->jobPost,
+                    $model->jobPost?->title,
+                    $model->jobPost?->position
+                );
+                if ($requiresFinal) {
+                    $latestFinalAssessment = $model->assessments()
+                        ->where('round', 'Final')
+                        ->latest('evaluation_id')
+                        ->first();
+                    if (! $latestFinalAssessment || $latestFinalAssessment->result !== 'Passed') {
+                        return response()->json(['message' => "Moving to {$targetStage} requires a passed final interview."], 422);
+                    }
+                }
+            }
+            if ($targetIndex >= 7) {
                 $final = $model->finalEvaluation()->latest('evaluation_id')->first();
                 if (! $final || $final->recommendation === 'Not Recommended') {
                     return response()->json(['message' => "Moving to {$targetStage} requires a passing final evaluation."], 422);
@@ -1493,7 +1532,7 @@ class ApplicantManagementController extends Controller
         }
 
         $validated = $request->validate([
-            'target_stage' => ['nullable', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation'],
+            'target_stage' => ['nullable', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation'],
             'reason'       => ['required', 'string', 'max:1000'],
         ]);
 
