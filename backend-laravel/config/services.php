@@ -38,7 +38,7 @@ return [
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
         'fallback_key' => env('GEMINI_FALLBACK_API_KEY'),
-        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+        'model' => env('GEMINI_MODEL', 'gemini-3.1-flash-lite'),
         'fallback_model' => env('GEMINI_FALLBACK_MODEL'),
         'timeout' => (int) env('GEMINI_TIMEOUT', 30),
         'max_tokens' => (int) env('GEMINI_MAX_TOKENS', 2048),
@@ -49,7 +49,7 @@ return [
     | AI chat (Landing + ESS share one chain)
     |--------------------------------------------------------------------------
     | 1st Groq (openai/gpt-oss-20b) -> 2nd OpenRouter
-    | (nvidia/nemotron-3-super-120b-a12b:free) -> 3rd shared Gemini.
+    | (nvidia/nemotron-3.5-lightning:free) -> 3rd shared Gemini.
     */
     'chat_groq' => [
         'key' => env('CHAT_GROQ_API_KEY'),
@@ -58,13 +58,15 @@ return [
 
     'chat_openrouter' => [
         'key' => env('CHAT_OPENROUTER_API_KEY'),
-        'model' => env('CHAT_OPENROUTER_MODEL', 'nvidia/nemotron-3-super-120b-a12b:free'),
+        'model' => env('CHAT_OPENROUTER_MODEL', 'nvidia/nemotron-3.5-lightning:free'),
     ],
 
     /*
     |--------------------------------------------------------------------------
     | AI job-post drafts (own Groq/OpenRouter keys, shared Gemini key)
     |--------------------------------------------------------------------------
+    | Chain: 1st shared Gemini -> 2nd Groq -> 3rd OpenRouter.
+    | Per-provider timeout/attempt budget: services.job_ai.
     */
     'job_groq' => [
         'key' => env('JOB_GROQ_API_KEY'),
@@ -73,7 +75,7 @@ return [
 
     'job_openrouter' => [
         'key' => env('JOB_OPENROUTER_API_KEY'),
-        'model' => env('JOB_OPENROUTER_MODEL', 'nvidia/nemotron-3-super-120b-a12b:free'),
+        'model' => env('JOB_OPENROUTER_MODEL', 'nvidia/nemotron-3.5-lightning:free'),
     ],
 
     'turnstile' => [
@@ -84,7 +86,7 @@ return [
         'key' => env('OPENROUTER_API_KEY'),
         // Free auto-router across all free models (not a Gemini model — it
         // picks whatever free model is available). Pin a specific slug
-        // (e.g. "google/gemini-2.5-flash" or "...:free") to fix the model.
+        // (e.g. "nvidia/nemotron-3.5-lightning:free" or "...:free") to fix the model.
         'model' => env('OPENROUTER_MODEL', 'openrouter/free'),
     ],
 
@@ -93,6 +95,26 @@ return [
         // (0 = unlimited). When set, the builder's AI usage indicator shows
         // "used X of N today" and the API answers 429 past the cap.
         'daily_limit' => (int) env('JOB_AI_DAILY_LIMIT', 0),
+        /*
+        | Per-provider HTTP timeout (seconds) and attempt budget for the
+        | job-post chain. The first provider gets a short timeout and a
+        | single attempt, so a slow answer fails over to the next provider
+        | in seconds instead of stalling the whole request.
+        */
+        'timeouts' => [
+            'gemini' => (int) env('JOB_GEMINI_TIMEOUT', 10),
+            'groq' => (int) env('JOB_GROQ_TIMEOUT', 20),
+            'openrouter' => (int) env('JOB_OPENROUTER_TIMEOUT', 20),
+        ],
+        'attempts' => [
+            'gemini' => (int) env('JOB_GEMINI_ATTEMPTS', 1),
+            'groq' => (int) env('JOB_GROQ_ATTEMPTS', 2),
+            'openrouter' => (int) env('JOB_OPENROUTER_ATTEMPTS', 2),
+        ],
+        // Ceiling (seconds) for one generation across all providers. When it
+        // is reached no further provider is started, so a fully degraded chain
+        // answers with a clean error instead of a hanging request.
+        'total_budget' => (int) env('JOB_AI_TOTAL_BUDGET', 40),
     ],
 
     /*
@@ -116,6 +138,26 @@ return [
         'account_id'    => env('ZOOM_ACCOUNT_ID'),
         'client_id'     => env('ZOOM_CLIENT_ID'),
         'client_secret' => env('ZOOM_CLIENT_SECRET'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tier-1 thin LMS (ESS Performance: handbook -> AI quiz -> auto-score)
+    |--------------------------------------------------------------------------
+    | Kill switch: set ESS_LMS_QUIZ_ENABLED=false to unregister the new ESS
+    | learning routes so the cards fall back to updateLearningProgress +
+    | HR verification (verifyLearning). The quiz spec is fixed at
+    | 10 items / 10 minutes / pass >= 80%.
+    */
+    'ess_lms' => [
+        'enabled' => filter_var(env('ESS_LMS_QUIZ_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'pass_mark' => (int) env('ESS_LMS_PASS_MARK', 80),
+        'time_limit_seconds' => (int) env('ESS_LMS_TIME_LIMIT', 600),
+        'question_count' => (int) env('ESS_LMS_QUESTION_COUNT', 10),
+        // Wall-clock cap for one quiz-generation call. Kept well under PHP's
+        // 60s max_execution_time so a slow AI provider falls back to the
+        // deterministic bank instead of fatalling the request.
+        'quiz_budget_seconds' => (int) env('ESS_LMS_QUIZ_BUDGET', 45),
     ],
 
 ];

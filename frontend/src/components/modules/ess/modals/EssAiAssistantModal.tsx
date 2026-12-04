@@ -31,7 +31,6 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { getUser } from "@/lib/auth";
-import { myProfile, myPayroll, myAttendance } from "@/data/ess";
 import { essApi, type ApiEssOverview } from "@/lib/api";
 
 interface Message {
@@ -62,15 +61,15 @@ export function EssAiAssistantModal({
   onNavigateCategory,
 }: EssAiAssistantModalProps) {
   const user = getUser();
-  const userName = user?.full_name || myProfile.name;
-  const firstName = userName.split(" ")[0];
-  const userDept = user?.department_name || myProfile.department;
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [mounted, setMounted] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [overview, setOverview] = useState<ApiEssOverview | null>(null);
+  const userName = overview?.employee?.name || user?.full_name || "";
+  const firstName = userName.split(" ")[0] || "there";
+  const userDept = overview?.employee?.department || user?.department_name || "";
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -108,9 +107,9 @@ export function EssAiAssistantModal({
   const handleActionClick = (actionType?: string, linkTo?: string) => {
     onOpenChange(false);
     if (actionType) {
-      if (actionType === "leave") onNavigateCategory?.("Attendance");
+      if (actionType === "leave") onNavigateCategory?.("MyRequest:attendance");
       else if (actionType === "payslip") onNavigateCategory?.("Payroll");
-      else if (actionType === "coe") onNavigateCategory?.("Documents");
+      else if (actionType === "coe") onNavigateCategory?.("MyRequest:documents");
       else if (actionType === "attendance") onNavigateCategory?.("Attendance");
       else if (actionType === "recognition") onNavigateCategory?.("Recognition");
     } else if (linkTo) {
@@ -126,7 +125,7 @@ export function EssAiAssistantModal({
     if (q.includes("leave") || q.includes("vacation") || q.includes("sick") || q.includes("vl") || q.includes("sl") || q.includes("credit")) {
       const balances = overview?.leave_balances?.length
         ? overview.leave_balances.map((b) => `• **${b.type}**: ${b.available} days remaining (out of ${b.total} days)`).join("\n")
-        : `• **Vacation Leave (VL)**: 12 days remaining\n• **Sick Leave (SL)**: 10 days remaining\n• **Emergency Leave**: 3 days remaining`;
+        : `No leave balances have been assigned to your employee record yet. Please contact HR Administration.`;
 
       return {
         id: `bot-${Date.now()}`,
@@ -136,8 +135,7 @@ export function EssAiAssistantModal({
         actionCard: {
           title: "File a Leave Request",
           description: "Submit vacation, sick, or emergency leave for supervisor review.",
-          buttonText: "Open Leave Application →",
-          actionType: "leave",
+          buttonText: "Open Leave Application →",          actionType: "leave",
         },
       };
     }
@@ -147,7 +145,7 @@ export function EssAiAssistantModal({
       return {
         id: `bot-${Date.now()}`,
         sender: "bot",
-        text: `**Oxford Suites Makati Payroll Schedule & Guidelines:**\n\n• **Payout Dates**: 15th and 30th/31st of each month.\n• **Cut-off Periods**:\n  - 1st–15th: Paid on the 30th.\n  - 16th–end of month: Paid on the 15th of the following month.\n• **Next Upcoming Payout**: **${myPayroll.nextPayout || "August 30, 2026"}**.\n• **Night Differential**: 10% premium for hotel shifts rendered between 10:00 PM and 6:00 AM.\n• **13th Month Pay**: Disbursed on or before December 15 annually.`,
+        text: `**Oxford Suites Makati Payroll Schedule & Guidelines:**\n\n• **Payout Dates**: 15th and 30th/31st of each month.\n• **Cut-off Periods**:\n  - 1st–15th: Paid on the 30th.\n  - 16th–end of month: Paid on the 15th of the following month.\n• **Next Upcoming Payout**: **${overview?.payroll_summary?.next_payout || "not available yet"}**.\n• **Night Differential**: 10% premium for hotel shifts rendered between 10:00 PM and 6:00 AM.\n• **13th Month Pay**: Disbursed on or before December 15 annually.`,
         timestamp: timeStr,
         actionCard: {
           title: "View Payslips & Breakdown",
@@ -195,7 +193,7 @@ export function EssAiAssistantModal({
       return {
         id: `bot-${Date.now()}`,
         sender: "bot",
-        text: `**Employee Benefits & Statutory Support:**\n\n• **HMO Healthcare (Maxicare)**:\n  - Comprehensive Inpatient & Outpatient medical coverage.\n  - Annual Physical Examination (APE) scheduled every Q1.\n  - Dependent enrollment window is open during regularization or annual renewal.\n• **Statutory Government Contributions**:\n  - SSS, PhilHealth, and Pag-IBIG are automatically computed and remitted.\n• **Salary & Calamity Loans**:\n  - Apply directly on Member SSS / Virtual Pag-IBIG portals; HR verifies billing statements within 3 working days.`,
+        text: `**Employee Benefits & Statutory Support:**\n\n• **HMO Healthcare (iCare - Insular Health Care)**:\n  - Comprehensive Inpatient & Outpatient medical coverage.\n  - Annual Physical Examination (APE) scheduled every Q1.\n  - Dependent enrollment window is open during regularization or annual renewal.\n• **Statutory Government Contributions**:\n  - SSS, PhilHealth, and Pag-IBIG are automatically computed and remitted.\n• **Salary & Calamity Loans**:\n  - Apply directly on Member SSS / Virtual Pag-IBIG portals; HR verifies billing statements within 3 working days.`,
         timestamp: timeStr,
       };
     }
@@ -231,7 +229,7 @@ export function EssAiAssistantModal({
       return {
         id: `bot-${Date.now()}`,
         sender: "bot",
-        text: `Hello ${firstName}! 👋 I am your Oxford Suites Makati HR AI Concierge.\n\nI can help you with:\n• Leave requests & remaining balances\n• Payroll cut-offs & payslip copies\n• Official COE & BIR 2316 requests\n• HMO insurance & government statutory benefits\n• Hotel policies, shifts & biometrics timekeeping\n\nWhat would you like to know today?`,
+        text: `Hello ${firstName}! 👋 I am your Oxford Suites Makati HR AI Assistant.\n\nI can help you with:\n• Leave requests & remaining balances\n• Payroll cut-offs & payslip copies\n• Official COE & BIR 2316 requests\n• HMO insurance & government statutory benefits\n• Hotel policies, shifts & biometrics timekeeping\n\nWhat would you like to know today?`,
         timestamp: timeStr,
       };
     }
@@ -301,7 +299,7 @@ export function EssAiAssistantModal({
     {
       icon: ShieldCheck,
       title: "HMO & Medical",
-      desc: "What does my Maxicare HMO cover?",
+      desc: "What does my iCare HMO cover?",
       color: "text-purple-600 bg-purple-500/10",
       query: "What does my HMO healthcare cover?",
     },
@@ -312,13 +310,13 @@ export function EssAiAssistantModal({
       <DialogContent
         className="max-w-3xl w-[95vw] h-[85vh] max-h-[720px] p-0 gap-0 overflow-hidden bg-background border-border/80 shadow-2xl flex flex-col rounded-2xl [&>button]:hidden"
       >
-        <DialogTitle className="sr-only">Oxford Suites HR AI Concierge</DialogTitle>
+        <DialogTitle className="sr-only">Oxford Suites HR AI Assistant</DialogTitle>
         {/* Top Minimalist Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-border/60 bg-card/60 backdrop-blur-md shrink-0">
           <div className="flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold flex items-center gap-1 py-0.5">
-              <Sparkles className="h-3 w-3" /> Oxford HR AI Concierge
+              <Sparkles className="h-3 w-3" /> Oxford HR AI Assistant
             </Badge>
           </div>
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Circle,
   Download,
   ClipboardCheck,
@@ -10,18 +11,17 @@ import {
   FileCheck2,
   FileText,
   Hourglass,
-  Inbox,
   Info,
   Loader2,
   Lock,
   Pencil,
   Plus,
-  Printer,
   RefreshCw,
   RotateCcw,
   Save,
   Search,
   Send,
+  Settings2,
   ShieldCheck,
   Trash2,
   Upload,
@@ -29,23 +29,17 @@ import {
   Users,
   X,
   ArrowUpDown,
-  Compass,
-  Flag,
-  Clock,
-  Calendar,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useNavigate } from "@tanstack/react-router";
 
-import { PageHeader } from "@/components/portal/PageHeader";
-import { ListBody } from "@/components/portal/ListBody";
 import { ListEmptyState } from "@/components/portal/ListEmptyState";
-import { StatCard } from "@/components/portal/StatCard";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Dialog,
   DialogContent,
@@ -73,23 +67,22 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
-import { ListSkeleton } from "@/components/ui/loading-skeletons";
+import { ListSkeleton, TableRowsSkeleton } from "@/components/ui/loading-skeletons";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { usePagination } from "@/hooks/usePagination";
 import { type NewHire } from "@/data/hr";
-import { myProfile } from "@/data/ess";
 import {
   DEFAULT_ACCOUNT_PASSWORD,
   hireStore,
   useHires,
+  useHiresLoading,
   useMasterChecklists,
   usePendingHire,
 } from "@/data/hires";
@@ -106,12 +99,14 @@ import {
   settingsApi,
   type ApiChecklistRequest,
   type ApiNewHire,
-  type ApiOnboardingSubmission,
 } from "@/lib/api";
 import {
+  describeExport,
+  exportReport,
   type ReportData,
+  type ReportFormat,
 } from "@/lib/report-export";
-import { ReportMenu } from "@/components/ui/report-menu";
+import { SecureExportDialog } from "@/components/ui/secure-export-dialog";
 import { getUser } from "@/lib/auth";
 import {
   isValidEmail,
@@ -153,12 +148,19 @@ function DocumentPreviewModal({
   open,
   onOpenChange,
 }: {
-  fileUrl: string;
-  fileName?: string | undefined;
+  fileUrl?: string | null | undefined;
+  fileName?: string | null | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const ext = (fileName || fileUrl).split(".").pop()?.toLowerCase() ?? "";
+  if (!open || !fileUrl) {
+    return null;
+  }
+
+  const safeNameOrUrl = fileName || fileUrl || "";
+  const ext = safeNameOrUrl.includes(".")
+    ? (safeNameOrUrl.split(".").pop()?.toLowerCase() ?? "")
+    : "";
   const kind: "image" | "pdf" | "other" = ["png", "jpg", "jpeg", "gif", "webp", "bmp"].includes(ext)
     ? "image"
     : ext === "pdf"
@@ -278,6 +280,416 @@ const initialsOf = (name: string) =>
     .join("")
     .toUpperCase();
 
+/** What an employee submitted for one onboarding checklist item
+ *  (document upload + notes), read from employee_onboarding_items. */
+type EmployeeSubmission = {
+  itemText: string;
+  done: boolean;
+  submittedAt?: string;
+  fileName?: string;
+  fileUrl?: string;
+  notes?: string;
+  completedAt?: string;
+  /** Database item id — lets Verify / Return act on the row directly. */
+  dbItemId?: number;
+  /** HR's correction note when returned (cleared automatically on verify). */
+  reviewNote?: string | null;
+  /** How many times HR has returned this requirement. */
+  returnedCount?: number;
+};
+
+/** Checklist items from the mock store and the API share the same text. */
+const normalizeChecklistKey = (text: string) => text.trim().toLowerCase();
+
+/** Renders the employee's submission (uploaded document + note) for admins,
+ *  plus an HR attach dropzone so staff can file a document on the hire's
+ *  behalf when the employee cannot submit it themself (no scanner, walk-in
+ *  with paper originals, etc.). HR uploads re-enter "pending review" —
+ *  they never auto-verify.
+ *  `done` is the row's live (toggled) state, so unchecking a verified item
+ *  immediately flips the file name red instead of staying green. */
+function EmployeeSubmissionDetails({
+  submission,
+  done,
+  onVerify,
+  onReturn,
+  verifyBusy,
+  onHrAttach,
+  hrAttachBusy,
+  hrCanAttach,
+}: {
+  submission: EmployeeSubmission;
+  done: boolean;
+  onVerify?: (() => void) | undefined;
+  onReturn?: (() => void) | undefined;
+  verifyBusy?: boolean | undefined;
+  /** Called with the picked file when HR attaches on the hire's behalf. */
+  onHrAttach?: ((file: File) => void) | undefined;
+  hrAttachBusy?: boolean | undefined;
+  /** False hides the dropzone (e.g. read-only staff role). Defaults true. */
+  hrCanAttach?: boolean | undefined;
+}) {
+  const [docOpen, setDocOpen] = useState(false);
+  /** HR already returned this submission once — it carries a correction note. */
+  const returned = !done && Boolean(submission.reviewNote?.trim());
+  const [hrDragActive, setHrDragActive] = useState(false);
+  const hrFileRef = useRef<HTMLInputElement | null>(null);
+  const showHrAttach = hrCanAttach !== false && !done && onHrAttach;
+  const pickHrFile = (file: File | null | undefined) => {
+    if (!file || hrAttachBusy) return;
+    onHrAttach?.(file);
+  };
+  return (
+    <div className="mb-1 mt-1 space-y-1 rounded-md border border-border/60 bg-muted/20 px-3 py-2">
+      <p
+        className={cn(
+          "flex items-center gap-1.5 text-xs font-medium",
+          done
+            ? "text-success"
+            : returned
+              ? "text-orange-600 dark:text-orange-400"
+              : "text-destructive",
+        )}
+      >
+        {done ? (
+          <>
+            <ShieldCheck className="h-3.5 w-3.5" /> Verified by HR
+            {submission.completedAt &&
+              ` · ${new Date(submission.completedAt).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}`}
+          </>
+        ) : returned ? (
+          <>
+            <RotateCcw className="h-3.5 w-3.5" /> Returned for correction
+            {(submission.returnedCount ?? 0) > 1 && ` · returned ${submission.returnedCount}×`}
+          </>
+        ) : (
+          <>
+            <Hourglass className="h-3.5 w-3.5" /> Awaiting HR verification
+          </>
+        )}
+      </p>
+      {submission.submittedAt && !submission.done && (
+        <p className="text-[11px] text-muted-foreground">
+          Submitted{" "}
+          {new Date(submission.submittedAt).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })}{" "}
+          by the employee — verify it or return it for correction below.
+        </p>
+      )}
+      {returned && (
+        <p className="rounded-md border border-orange-500/30 bg-orange-500/10 px-2 py-1.5 text-[11px] leading-relaxed dark:border-orange-400/20 dark:bg-orange-400/10">
+          <span className="font-semibold text-orange-600 dark:text-orange-400">HR feedback: </span>
+          <span className="text-foreground">{submission.reviewNote}</span>
+        </p>
+      )}
+      {submission.fileName && (
+        <div
+          className={cn(
+            "flex items-center justify-between gap-2 rounded-md border px-2 py-1.5",
+            done ? "border-success/30 bg-success/5" : "border-destructive/30 bg-destructive/5",
+          )}
+        >
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-foreground">
+            <FileCheck2
+              className={cn("h-3.5 w-3.5 shrink-0", done ? "text-success" : "text-destructive")}
+            />
+            <span className="truncate" title={submission.fileName}>
+              {submission.fileName}
+            </span>
+          </span>
+          {submission.fileUrl && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 shrink-0 cursor-pointer px-2 text-[11px]"
+              onClick={() => setDocOpen(true)}
+            >
+              <ExternalLink className="mr-1 h-3 w-3" /> View
+            </Button>
+          )}
+        </div>
+      )}
+      {submission.notes && (
+        <p className="rounded-md bg-card px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+          <span className="font-semibold text-foreground">Employee note: </span>
+          {submission.notes}
+        </p>
+      )}
+      {/* HR attach — file on the hire's behalf when they cannot submit it
+          themself. Same 10MB / PDF-DOCX-image rules as the employee zone;
+          the file re-enters pending review and still needs Verify. */}
+      {showHrAttach && (
+        <div className="space-y-1 pt-1">
+          <input
+            ref={hrFileRef}
+            type="file"
+            className="hidden"
+            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
+            disabled={hrAttachBusy}
+            onChange={(e) => {
+              pickHrFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={
+              submission.fileName
+                ? "Replace the attached document (HR attach)"
+                : "Attach a document on the hire's behalf"
+            }
+            onClick={() => hrFileRef.current?.click()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                hrFileRef.current?.click();
+              }
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setHrDragActive(true);
+            }}
+            onDragLeave={() => setHrDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setHrDragActive(false);
+              pickHrFile(e.dataTransfer.files?.[0]);
+            }}
+            className={cn(
+              "flex cursor-pointer items-center gap-2 rounded-md border border-dashed px-2.5 py-2 text-[11px] transition-colors",
+              hrDragActive
+                ? "border-primary bg-primary/10 text-foreground"
+                : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
+              hrAttachBusy && "pointer-events-none opacity-60",
+            )}
+          >
+            {hrAttachBusy ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+            ) : (
+              <Upload
+                className={cn(
+                  "h-3.5 w-3.5 shrink-0",
+                  hrDragActive ? "text-primary" : "text-muted-foreground",
+                )}
+              />
+            )}
+            <span className="min-w-0 flex-1 truncate">
+              {hrAttachBusy
+                ? "Attaching file…"
+                : hrDragActive
+                  ? "Drop the file to attach it"
+                  : `${
+                      submission.fileName
+                        ? "Replace file (HR attach)"
+                        : "Attach file on hire's behalf"
+                    } — click or drag & drop (PDF, DOCX, PNG, JPG, up to 10MB)`}
+            </span>
+          </div>
+        </div>
+      )}
+      {!done && (onVerify || onReturn) && (
+        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+          {onVerify && (
+            <Button
+              size="sm"
+              className="h-7 cursor-pointer px-2.5 text-[11px]"
+              disabled={verifyBusy}
+              onClick={onVerify}
+            >
+              {verifyBusy ? (
+                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+              ) : (
+                <ShieldCheck className="mr-1 h-3 w-3" />
+              )}
+              Verify
+            </Button>
+          )}
+          {onReturn && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 cursor-pointer border-orange-500/50 px-2.5 text-[11px] text-orange-600 hover:bg-orange-500/10 hover:text-orange-600 dark:text-orange-400 dark:hover:text-orange-400 dark:border-orange-400/30 dark:hover:bg-orange-400/10"
+              disabled={verifyBusy}
+              onClick={onReturn}
+            >
+              <RotateCcw className="mr-1 h-3 w-3" /> Return for correction
+            </Button>
+          )}
+        </div>
+      )}
+      {docOpen && submission.fileUrl && (
+        <DocumentPreviewModal
+          open={docOpen}
+          onOpenChange={setDocOpen}
+          fileUrl={submission.fileUrl}
+          fileName={submission.fileName}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One admin/superadmin checklist row — a single bordered pill that contains
+ *  the toggle, the "Submitted · pending review" badge and the collapsible
+ *  "View employee submission" trigger. Pending items render in red; verified
+ *  items get a green background with default text color. */
+function AdminChecklistRow({
+  done,
+  submitted,
+  label,
+  disabled,
+  onClick,
+  submission,
+  onVerify,
+  onReturn,
+  verifyBusy,
+  onHrAttach,
+  hrAttachBusy,
+  hrCanAttach,
+}: {
+  done: boolean;
+  submitted: boolean;
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  submission?: EmployeeSubmission | undefined;
+  onVerify?: (() => void) | undefined;
+  onReturn?: (() => void) | undefined;
+  verifyBusy?: boolean | undefined;
+  /** HR attaches a file on the hire's behalf (reuses the upload endpoint). */
+  onHrAttach?: ((file: File) => void) | undefined;
+  hrAttachBusy?: boolean | undefined;
+  hrCanAttach?: boolean | undefined;
+}) {
+  const hasSubmission = Boolean(
+    submission && (submission.submittedAt || submission.fileName || submission.notes),
+  );
+  /** HR returned this submission with a correction note. */
+  const returned = !done && Boolean(submission?.reviewNote?.trim());
+  /** No employee file yet — still show the row expander so HR can attach. */
+  const showAttachExpander = !done && onHrAttach && hrCanAttach !== false;
+
+  return (
+    <Collapsible className="group w-full">
+      <div
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left text-sm transition-colors",
+          done
+            ? "border-success/30 bg-success/10"
+            : "border-border bg-card hover:border-primary/40",
+        )}
+      >
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onClick}
+          aria-label={label}
+          className={cn(
+            "flex min-w-0 flex-1 items-center gap-2.5 bg-transparent text-left",
+            disabled ? "cursor-not-allowed opacity-80" : "cursor-pointer",
+          )}
+        >
+          {done ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" />
+          ) : returned ? (
+            <RotateCcw className="h-4 w-4 shrink-0 text-orange-500 dark:text-orange-400" />
+          ) : submitted ? (
+            <Hourglass className="h-4 w-4 shrink-0 text-destructive" />
+          ) : (
+            <Circle className="h-4 w-4 shrink-0 text-caution" />
+          )}
+          <span
+            className={cn(
+              "min-w-0",
+              returned
+                ? "text-orange-600 dark:text-orange-400"
+                : !done && submitted
+                  ? "text-destructive"
+                  : "text-foreground",
+            )}
+          >
+            {label}
+          </span>
+        </button>
+        {!done && returned && (
+          <Badge
+            variant="outline"
+            className="shrink-0 border-orange-500/40 bg-orange-500/10 text-[10px] text-orange-600 dark:border-orange-400/25 dark:bg-orange-400/10 dark:text-orange-400"
+          >
+            Returned
+          </Badge>
+        )}
+        {!done && !returned && submitted && (
+          <Badge
+            variant="outline"
+            className="shrink-0 border-destructive/40 bg-destructive/10 text-[10px] text-destructive"
+          >
+            Submitted
+          </Badge>
+        )}
+        {hasSubmission && (
+          <CollapsibleTrigger
+            title="View employee submission"
+            aria-label="View employee submission"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </CollapsibleTrigger>
+        )}
+        {!hasSubmission && showAttachExpander && (
+          <CollapsibleTrigger
+            title="Attach a document on the hire's behalf"
+            aria-label="Attach a document on the hire's behalf"
+            className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Upload className="h-3.5 w-3.5" />
+          </CollapsibleTrigger>
+        )}
+      </div>
+      {hasSubmission && submission && (
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+          <div className="pb-1 pt-1">
+            <EmployeeSubmissionDetails
+              submission={submission}
+              done={done}
+              onVerify={onVerify}
+              onReturn={onReturn}
+              verifyBusy={verifyBusy}
+              onHrAttach={onHrAttach}
+              hrAttachBusy={hrAttachBusy}
+              hrCanAttach={hrCanAttach}
+            />
+          </div>
+        </CollapsibleContent>
+      )}
+      {!hasSubmission && showAttachExpander && (
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+          <div className="pb-1 pt-1">
+            <EmployeeSubmissionDetails
+              submission={{
+                itemText: label,
+                done: false,
+              }}
+              done={done}
+              onHrAttach={onHrAttach}
+              hrAttachBusy={hrAttachBusy}
+              hrCanAttach={hrCanAttach}
+            />
+          </div>
+        </CollapsibleContent>
+      )}
+    </Collapsible>
+  );
+}
+
 export function NewHireOnboarding({ role }: { role: "superadmin" | "admin" | "employee" }) {
   if (role === "employee") {
     return <EmployeeOnboarding />;
@@ -287,8 +699,30 @@ export function NewHireOnboarding({ role }: { role: "superadmin" | "admin" | "em
 
 function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   const isSuperAdmin = role === "superadmin";
-  const navigate = useNavigate();
+
+  /** Pending delete confirmation shared by the checklist template, checklist
+   *  item and requested-checklist delete buttons. */
+  const [confirmDelete, setConfirmDelete] = useState<
+    | { kind: "template"; id: string; label: string }
+    | { kind: "item"; index: number; label: string }
+    | { kind: "requested"; id: string; label: string }
+    | null
+  >(null);
+
+  const confirmDeleteNow = () => {
+    if (!confirmDelete) return;
+    if (confirmDelete.kind === "template") {
+      deleteMasterChecklist(confirmDelete.id);
+    } else if (confirmDelete.kind === "item") {
+      setEditChecklistRichItems((prev) => prev.filter((_, i) => i !== confirmDelete.index));
+      toast.success("Checklist item removed");
+    } else {
+      deleteRequestedItem(confirmDelete.id);
+    }
+    setConfirmDelete(null);
+  };
   const hires = useHires();
+  const hiresLoading = useHiresLoading();
   const setHires = (updater: (prev: NewHire[]) => NewHire[]) => hireStore.setHires(updater);
   const pending = usePendingHire();
   const masterChecklists = useMasterChecklists();
@@ -311,12 +745,17 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   const [autoRegularizeDays, setAutoRegularizeDays] = useState(180);
   const [autoRegOpen, setAutoRegOpen] = useState(false);
   const [autoRegDraft, setAutoRegDraft] = useState(180);
+  /** Hire ids whose checklist edit was explicitly saved — gates advancing. */
+  const [checklistSaved, setChecklistSaved] = useState<string[]>([]);
   /** Reference-only checklist items requested by Performance, scoped to a position. */
   const [requestedItems, setRequestedItems] = useState<RequestedChecklistItem[]>([]);
 
   /** Default password for new portal accounts, read from the database
    *  (system_settings.default_password); falls back to the shipped default. */
   const [defaultPassword, setDefaultPassword] = useState(DEFAULT_ACCOUNT_PASSWORD);
+  /** True once the DB value loaded. When false we're showing the shipped
+   *  fallback, which may differ from the real default password. */
+  const [passwordFromDb, setPasswordFromDb] = useState(false);
 
   /** Departments & positions from the Core HCM database. */
   const [knownDepartments, setKnownDepartments] = useState<
@@ -325,10 +764,11 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   const [knownPositions, setKnownPositions] = useState<
     { dbId: number; id: string; title: string; department: string }[]
   >([]);
-  /** Hired/accepted applicants from the live database, for the add-hire form. */
+  /** Hired/candidate applicants from the live database, for the add-hire form. */
   const [candidateApplicants, setCandidateApplicants] = useState<
-    { id: string; name: string; position: string; email: string; phone: string }[]
+    { id: string; name: string; position: string; email: string; phone: string; stage?: string }[]
   >([]);
+  const [isManualName, setIsManualName] = useState(false);
 
   useEffect(() => {
     checklistRequestsApi
@@ -337,15 +777,22 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
         setRequestedItems((res?.data ?? []).map(transformApiRequest));
       })
       .catch((err) => console.warn("Could not fetch checklist requests from API:", err));
-    // default_password is sensitive (Settings:Full only) — non-Full roles 404
-    // by design. Silently keep the shipped default instead of warning.
     settingsApi
       .get("default_password")
       .then((res) => {
         const pw = res?.setting_value?.password;
-        if (pw) setDefaultPassword(pw);
+        if (pw) {
+          setDefaultPassword(pw);
+          setPasswordFromDb(true);
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        // 404 is expected for accounts without Settings:Full — the page keeps
+        // the shipped default, so only warn on real failures.
+        if ((err as { status?: number })?.status !== 404) {
+          console.warn("Could not fetch default password from database:", err);
+        }
+      });
     // Auto-regularization threshold (days worked, default 180 = 6 months) —
     // shared through system_settings so every admin session follows the
     // same DOLE cap. Readable by all roles with Settings:View.
@@ -359,7 +806,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
         // setting not created yet — keep the 6-month default
       });
     coreHcmApi
-      .departments({ per_page: 100 })
+      .departments({ per_page: 500 })
       .then((res) => {
         if (res?.data) {
           setKnownDepartments(
@@ -373,7 +820,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       })
       .catch((err) => console.warn("Could not fetch departments from API:", err));
     coreHcmApi
-      .positions({ per_page: 100 })
+      .positions({ per_page: 500 })
       .then((res) => {
         if (res?.data) {
           setKnownPositions(
@@ -381,7 +828,10 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               dbId: p.position_id,
               id: p.position_code || String(p.position_id),
               title: p.title,
-              department: p.department || "General",
+              // PositionResource exposes the relation as department_name; the
+              // old `department` key was usually null, so hires defaulted to
+              // "General" and never matched a real department.
+              department: p.department_name || p.department || "General",
             })),
           );
         }
@@ -391,28 +841,18 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       .list({ per_page: 100 })
       .then((res) => {
         if (res?.data) {
-          const hired = res.data
-            .filter((a) => a.stage === "Accepted" || a.stage === "Hired")
-            .map((a) => ({
-              id: String(a.applicant_id),
-              name: a.name,
-              position: a.job_post?.title || "Staff",
-              email: a.email || "",
-              phone: a.phone || "",
-            }));
-          setCandidateApplicants(hired);
+          const candidates = res.data.map((a) => ({
+            id: String(a.applicant_id),
+            name: a.name,
+            position: a.job_post?.title || "Staff",
+            email: a.email || "",
+            phone: a.phone || "",
+            stage: a.stage || "Screened",
+          }));
+          setCandidateApplicants(candidates);
         }
       })
-      .catch((err) => {
-        // 401 (expired token) is handled globally (redirect to /login);
-        // NetworkError (CORS/offline) and SyntaxError (proxy returned HTML,
-        // e.g. stale-Vite/SSR fallback) both fall back to mock data, so only
-        // log unexpected failures.
-        const status = (err as { status?: number } | null)?.status;
-        if (status !== 401 && !(err instanceof TypeError) && !(err instanceof SyntaxError)) {
-          console.warn("Could not fetch applicants from API:", err);
-        }
-      });
+      .catch((err) => console.warn("Could not fetch applicants from API:", err));
   }, []);
 
   const [reqItemDraft, setReqItemDraft] = useState("");
@@ -433,68 +873,6 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   const [newItemUploadPlaceholder, setNewItemUploadPlaceholder] = useState("");
   const [showItemDetails, setShowItemDetails] = useState(false);
   const [tab, setTab] = useState("pipeline");
-  /** HR review queue: submitted-but-unverified onboarding items across hires. */
-  const [submissions, setSubmissions] = useState<ApiOnboardingSubmission[]>([]);
-  const [subLoading, setSubLoading] = useState(false);
-  const [verifyingId, setVerifyingId] = useState<number | null>(null);
-  /** Submission being returned for correction + the HR note. */
-  const [returnTarget, setReturnTarget] = useState<ApiOnboardingSubmission | null>(null);
-  const [returnNote, setReturnNote] = useState("");
-  const [returnBusy, setReturnBusy] = useState(false);
-
-  const loadSubmissions = useCallback(async () => {
-    setSubLoading(true);
-    try {
-      const res = await onboardingItemsApi.submissions();
-      setSubmissions(res?.data ?? []);
-    } catch {
-      // Keep previous state on error
-    } finally {
-      setSubLoading(false);
-    }
-  }, []);
-
-  /** Refresh the review queue whenever HR opens the Submissions tab. */
-  useEffect(() => {
-    if (tab === "submissions") {
-      loadSubmissions();
-    }
-  }, [tab, loadSubmissions]);
-
-  const handleVerifySubmission = async (s: ApiOnboardingSubmission) => {
-    setVerifyingId(s.employee_onboarding_item_id);
-    try {
-      await onboardingItemsApi.toggle(s.employee_onboarding_item_id, { done: true });
-      toast.success(`Verified "${s.item_text}" for ${s.hire_name}.`);
-      await loadSubmissions();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not verify submission.");
-    } finally {
-      setVerifyingId(null);
-    }
-  };
-
-  const handleReturnSubmission = async () => {
-    if (!returnTarget) return;
-    if (!returnNote.trim()) {
-      toast.error("Please add a correction note so the employee knows what to fix.");
-      return;
-    }
-    setReturnBusy(true);
-    try {
-      await onboardingItemsApi.returnItem(returnTarget.employee_onboarding_item_id, {
-        note: returnNote.trim(),
-      });
-      toast.success(`Returned "${returnTarget.item_text}" for correction.`);
-      setReturnTarget(null);
-      setReturnNote("");
-      await loadSubmissions();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not return submission.");
-    } finally {
-      setReturnBusy(false);
-    }
-  };
   const [draftItems, setDraftItems] = useState<
     {
       item_text: string;
@@ -503,8 +881,13 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       upload_placeholder?: string;
     }[]
   >([]);
-  /** Collapsible create-checklist form in the Checklist Builder. */
+  /** Create-checklist dialog in the Checklist Builder. */
   const [showCreateChecklist, setShowCreateChecklist] = useState(false);
+  const [showAddRequest, setShowAddRequest] = useState(false);
+  const [checklistSearch, setChecklistSearch] = useState("");
+  const [checklistPhaseFilter, setChecklistPhaseFilter] = useState("all");
+  const [requestSearch, setRequestSearch] = useState("");
+  const [requestPositionFilter, setRequestPositionFilter] = useState("all");
   /** Master checklist currently being edited inline (title + items + stage + positions). */
   const [editingChecklistId, setEditingChecklistId] = useState<string | null>(null);
   const [editChecklistTitle, setEditChecklistTitle] = useState("");
@@ -527,7 +910,11 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   );
   const [editChecklistAllPositions, setEditChecklistAllPositions] = useState(true);
   const [editChecklistPositions, setEditChecklistPositions] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const [editSnapshot, setEditSnapshot] = useState<{ item: string; done: boolean }[] | null>(null);
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState<string>("all");
   const [form, setForm] = useState({
@@ -575,7 +962,10 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
         position: intake.position,
         department: intake.department,
         stage: "Pre-onboarding",
-        startDate: todayIso,
+        // The start-of-work date chosen when the offer was accepted — the
+        // day-count anchor for this hire. Handovers without one fall back to
+        // today, like before.
+        startDate: intake.startDate ?? todayIso,
         initials: initialsOf(intake.name),
         email: intake.email,
         phone: intake.phone,
@@ -587,10 +977,256 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       },
       intake.applicantId,
     );
+    setSelectedId(id);
     setStage("Pre-onboarding");
     setShowAllStages(false);
     toast.success(`${intake.name} filed under Pre-onboarding`);
   }, [pending]);
+
+  const selected = hires.find((h) => h.id === selectedId) ?? null;
+
+  /** Employee submissions (uploads / notes / completion dates) per hire id,
+   *  fetched live from employee_onboarding_items via the backend API so
+   *  admins see exactly what each new hire submitted per checklist item. */
+  const [submissionsByHire, setSubmissionsByHire] = useState<Record<string, EmployeeSubmission[]>>(
+    {},
+  );
+  /** Bump to re-pull submissions after a Verify / Return applied in the panel. */
+  const [submissionsRefresh, setSubmissionsRefresh] = useState(0);
+  const [verifyingKey, setVerifyingKey] = useState<string | null>(null);
+  /** Per-row busy flag while an HR attach upload is in flight. */
+  const [hrAttachKey, setHrAttachKey] = useState<string | null>(null);
+  /** Submission being returned for correction (opened from a checklist row). */
+  const [returnTarget, setReturnTarget] = useState<EmployeeSubmission | null>(null);
+  const [returnNote, setReturnNote] = useState("");
+  const [returnBusy, setReturnBusy] = useState(false);
+
+  useEffect(() => {
+    const dbId = selected?.dbId;
+    if (!selected || !dbId) return;
+    let cancelled = false;
+    onboardingItemsApi
+      .listForNewHire(dbId)
+      .then((items) => {
+        if (cancelled) return;
+        setSubmissionsByHire((prev) => ({
+          ...prev,
+          [selected.id]: items.map((i) => ({
+            itemText: i.item_text,
+            done: Boolean(i.done),
+            submittedAt: i.submitted_at ?? undefined,
+            fileName: i.file_name ?? undefined,
+            fileUrl:
+              i.employee_onboarding_item_id != null
+                ? onboardingItemsApi.documentUrl(i.employee_onboarding_item_id)
+                : (i.file_url ?? (i.file_path ? resolveStorageUrl(i.file_path) : undefined)),
+            notes: i.notes ?? undefined,
+            completedAt: i.completed_at ?? undefined,
+            dbItemId: i.employee_onboarding_item_id ?? undefined,
+            reviewNote: (i.review_note ?? null) as string | null,
+            returnedCount: (i.returned_count ?? 0) as number,
+          })),
+        }));
+      })
+      .catch((err) => console.warn("Could not load employee submissions:", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, submissionsRefresh]);
+
+  /** Quick lookup: normalized checklist item text → employee submission. */
+  const selectedSubmissions = useMemo(() => {
+    if (!selected) return {} as Record<string, EmployeeSubmission>;
+    const list = submissionsByHire[selected.id] ?? [];
+    return Object.fromEntries(list.map((s) => [normalizeChecklistKey(s.itemText), s])) as Record<
+      string,
+      EmployeeSubmission
+    >;
+  }, [selected, submissionsByHire]);
+
+  const toggleItem = (hireId: string, item: string) => {
+    if (editingId !== hireId) return;
+    const target = hires.find((h) => h.id === hireId);
+    const index = target?.checklist.findIndex((c) => c.item === item) ?? -1;
+    const checklistItem = target?.checklist[index];
+    if (!target || !checklistItem) return;
+    const next = !checklistItem.done;
+    // Optimistic local update + persistence to the DB API (real-time sync).
+    hireStore.toggleItem(hireId, index, next);
+  };
+
+  /** Verify a submitted requirement straight from the checklist panel — the
+   *  same persistence as ticking it in Edit Checklist, without the edit mode. */
+  const verifySubmission = async (submission: EmployeeSubmission) => {
+    if (!selected) return;
+    const key = normalizeChecklistKey(submission.itemText);
+    const index = selected.checklist.findIndex((c) => normalizeChecklistKey(c.item) === key);
+    if (index < 0) return;
+    setVerifyingKey(key);
+    try {
+      await hireStore.toggleItem(selected.id, index, true);
+      // An explicit verification counts as saving the checklist, so a fully
+      // verified hire can advance without a separate Save round-trip.
+      setChecklistSaved((prev) => (prev.includes(selected.id) ? prev : [...prev, selected.id]));
+      toast.success(`"${submission.itemText}" verified`);
+    } finally {
+      setVerifyingKey(null);
+      setSubmissionsRefresh((n) => n + 1);
+    }
+  };
+
+  /** Return one submission for correction with HR's note. */
+  const submitReturn = async () => {
+    if (!returnTarget?.dbItemId) return;
+    const note = returnNote.trim();
+    if (!note) {
+      toast.error("Add a short reason so the employee knows what to fix");
+      return;
+    }
+    setReturnBusy(true);
+    try {
+      await onboardingItemsApi.returnItem(returnTarget.dbItemId, { note });
+      toast.success(`"${returnTarget.itemText}" returned for correction`);
+      setReturnTarget(null);
+      setReturnNote("");
+    } catch (e) {
+      console.warn("Return for correction failed:", e);
+      toast.error("Could not return this requirement for correction");
+    } finally {
+      setReturnBusy(false);
+      setSubmissionsRefresh((n) => n + 1);
+    }
+  };
+
+  /** Verify / return props for one checklist row — undefined while the row has
+   *  nothing pending HR review (verified or not yet submitted). Always carries
+   *  the HR attach handler so staff can file on the hire's behalf. */
+  const submissionActions = (itemText: string, done: boolean) => {
+    const submission = selectedSubmissions[normalizeChecklistKey(itemText)];
+    const key = normalizeChecklistKey(itemText);
+    // This is the staff (HR) module — everyone here may attach on the hire's
+    // behalf. The upload endpoint itself is read-level; Verify stays the
+    // Edit-gated step.
+    const attach = selected?.dbId
+      ? {
+          onHrAttach: (file: File) => void hrAttachDocument(itemText, file),
+          hrAttachBusy: hrAttachKey === key,
+          hrCanAttach: true,
+        }
+      : { onHrAttach: undefined, hrAttachBusy: undefined, hrCanAttach: false };
+    if (!submission || done || submission.done) {
+      return { onVerify: undefined, onReturn: undefined, verifyBusy: undefined, ...attach };
+    }
+    return {
+      onVerify: () => void verifySubmission(submission),
+      onReturn: () => {
+        setReturnNote("");
+        setReturnTarget(submission);
+      },
+      verifyBusy: verifyingKey === normalizeChecklistKey(itemText),
+      ...attach,
+    };
+  };
+
+  /** HR attaches a document on the hire's behalf — same upload endpoint the
+   *  employee uses. The file re-enters "pending review" (submitted_at is
+   *  refreshed server-side); it is NOT auto-verified — HR still clicks
+   *  Verify afterwards. Virtual template rows need materializing first. */
+  const hrAttachDocument = async (itemText: string, file: File) => {
+    if (!selected?.dbId) {
+      toast.error("Select a saved hire first");
+      return;
+    }
+    const key = normalizeChecklistKey(itemText);
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("File is too large — 10MB max");
+      return;
+    }
+    setHrAttachKey(key);
+    try {
+      const submission = selectedSubmissions[key];
+      let dbItemId = submission?.dbItemId;
+      if (!dbItemId) {
+        // Template-only row with no materialized item yet — resolve it via
+        // the hire's visible items, then materialize from the template
+        // (the endpoint returns the new row id directly).
+        const res = await onboardingItemsApi.listForNewHire(selected.dbId);
+        const match = res.find((i) => normalizeChecklistKey(i.item_text) === key);
+        if (match?.template_item_id) {
+          const created = await onboardingItemsApi.materialize(
+            selected.dbId,
+            match.template_item_id,
+          );
+          dbItemId = created.employee_onboarding_item_id;
+        } else {
+          dbItemId = match?.employee_onboarding_item_id;
+        }
+      }
+      if (!dbItemId) {
+        toast.error("Could not find this checklist item on the server");
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await onboardingItemsApi.upload(dbItemId, formData);
+      toast.success(res.message || `Document '${file.name}' attached — awaiting verification.`);
+    } catch (e) {
+      console.warn("HR attach failed:", e);
+      toast.error(e instanceof Error ? e.message : "Could not attach this file");
+    } finally {
+      setHrAttachKey(null);
+      setSubmissionsRefresh((n) => n + 1);
+    }
+  };
+
+  const startEditChecklist = (hire: NewHire) => {
+    setEditingId(hire.id);
+    setEditSnapshot(hire.checklist.map((c) => ({ ...c })));
+    setSelectedId(hire.id);
+  };
+
+  const cancelEditChecklist = () => {
+    if (editingId && editSnapshot) {
+      setHires((prev) =>
+        prev.map((h) => (h.id === editingId ? { ...h, checklist: editSnapshot } : h)),
+      );
+    }
+    setEditingId(null);
+    setEditSnapshot(null);
+  };
+
+  const saveEditChecklist = () => {
+    if (editingId)
+      setChecklistSaved((prev) => (prev.includes(editingId) ? prev : [...prev, editingId]));
+    setEditingId(null);
+    setEditSnapshot(null);
+    toast.success("Checklist saved");
+  };
+
+  /** Closing the checklist card also drops out of edit mode (reverting changes). */
+  const closeChecklistPanel = () => {
+    cancelEditChecklist();
+    setSelectedId(null);
+  };
+
+  /** Pre-onboarding hires advance into Probationary through the Add New Hire modal. */
+  const advance = (hire: NewHire) => {
+    if (hire.stage !== "Pre-onboarding") return;
+    setEditingId(null);
+    setEditSnapshot(null);
+    setForm({
+      name: hire.name,
+      position: hire.position,
+      department: hire.department,
+      startDate: hire.startDate,
+      email: hire.email ?? "",
+      phone: hire.phone ?? "",
+    });
+    setNameLocked(true);
+    setCompletingId(hire.id);
+    setSelectedId(hire.id);
+    setAddOpen(true);
+  };
 
   const addDraftItem = () => {
     const item = newItem.trim();
@@ -632,6 +1268,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
     ]);
     setReqItemDraft("");
     setReqPositionDraft("all");
+    setShowAddRequest(false);
     toast.success("Requested checklist item added");
 
     try {
@@ -780,6 +1417,18 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
     toast.success("Checklist deleted");
   };
 
+  /** Hands a probationary hire over for performance evaluation — persisted on
+   *  the hire record (evaluation_requested_at) so every admin session sees it. */
+  const requestEvaluation = (hire: NewHire) => {
+    hireStore.requestEvaluation(hire.id);
+    toast.success(`Evaluation requested for ${hire.name}`);
+  };
+
+  /** Restores the checklist card / list row to its normal state. */
+  const cancelEvaluationRequest = (hire: NewHire) => {
+    hireStore.cancelEvaluationRequest(hire.id);
+  };
+
   const progress = (h: NewHire) => {
     // Probationary progress reflects only the Probationary phase items
     // (falls back to the whole checklist when items are not phase-tagged).
@@ -788,26 +1437,211 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
     return Math.round((pool.filter((c) => c.done).length / pool.length) * 100);
   };
 
-  /** Pending delete confirmation shared by the checklist template, checklist
-   *  item and requested-checklist delete buttons. */
-  const [confirmDelete, setConfirmDelete] = useState<
-    | { kind: "template"; id: string; label: string }
-    | { kind: "item"; index: number; label: string }
-    | { kind: "requested"; id: string; label: string }
-    | null
-  >(null);
+  /** Predefined onboarding reports — the only reports this module exports. */
+  const onboardingReportOptions = [
+    {
+      id: "summary" as const,
+      title: "Onboarding Summary",
+      description: "Every active hire with stage, days of work and overall progress.",
+    },
+    {
+      id: "progress" as const,
+      title: "Checklist Progress",
+      description: "Verified vs. pending requirements per hire.",
+    },
+    {
+      id: "overdue" as const,
+      title: "Overdue & At-Risk",
+      description:
+        "Incomplete hires past the expected timeline (pre-onboarding > 7 days, probationary > 30 days).",
+    },
+  ];
+  type OnboardingReportId = (typeof onboardingReportOptions)[number]["id"];
 
-  const confirmDeleteNow = () => {
-    if (!confirmDelete) return;
-    if (confirmDelete.kind === "template") {
-      deleteMasterChecklist(confirmDelete.id);
-    } else if (confirmDelete.kind === "item") {
-      setEditChecklistRichItems((prev) => prev.filter((_, i) => i !== confirmDelete.index));
-      toast.success("Checklist item removed");
-    } else {
-      deleteRequestedItem(confirmDelete.id);
+  /** Password-protected export flow — predefined report + format awaiting a file password. */
+  const [reportsOpen, setReportsOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
+  const [csvPending, setCsvPending] = useState<{
+    id: OnboardingReportId;
+    format: ReportFormat;
+  } | null>(null);
+
+  const pendingCountOf = (h: NewHire) => h.checklist.filter((c) => !c.done).length;
+
+  const buildSummaryReport = (): ReportData => {
+    const pool = hires.filter((h) => h.stage !== "Regular");
+    const rowsData = pool.map((h) => ({
+      name: h.name,
+      position: h.position,
+      department: h.department,
+      stage: h.stage,
+      daysOfWork: daysOfWork(h.startDate),
+      progress: `${progress(h)}%`,
+      startDate: h.startDate,
+    }));
+    return {
+      title: "New Hire Onboarding Report",
+      subtitle: `Oxford Suites Makati HRMS · ${new Date().toLocaleDateString("en-US", { dateStyle: "long" })} · Predefined report: Onboarding Summary`,
+      columns: [
+        { header: "New Hire", key: "name", width: "17%" },
+        { header: "Position", key: "position", width: "17%" },
+        { header: "Department", key: "department", width: "15%" },
+        { header: "Stage", key: "stage", width: "13%" },
+        { header: "Days count of start working", key: "daysOfWork", width: "11%" },
+        { header: "Progress", key: "progress", width: "11%" },
+        { header: "Start Date", key: "startDate", width: "16%" },
+      ],
+      rows: rowsData,
+      summary: [
+        { label: "Total Hires", value: pool.length },
+        {
+          label: "Pre-onboarding",
+          value: pool.filter((h) => h.stage === "Pre-onboarding").length,
+        },
+        {
+          label: "Probationary",
+          value: pool.filter((h) => h.stage === "Probationary").length,
+        },
+      ],
+    };
+  };
+
+  const buildProgressReport = (): ReportData => {
+    const pool = hires.filter((h) => h.stage !== "Regular");
+    const rowsData = pool.map((h) => ({
+      name: h.name,
+      position: h.position,
+      department: h.department,
+      stage: h.stage,
+      total: h.checklist.length,
+      verified: h.checklist.filter((c) => c.done).length,
+      pending: pendingCountOf(h),
+      progress: `${progress(h)}%`,
+    }));
+    return {
+      title: "Onboarding Checklist Progress Report",
+      subtitle: `Oxford Suites Makati HRMS · ${new Date().toLocaleDateString("en-US", { dateStyle: "long" })} · Predefined report: Checklist Progress`,
+      columns: [
+        { header: "New Hire", key: "name", width: "18%" },
+        { header: "Position", key: "position", width: "18%" },
+        { header: "Department", key: "department", width: "16%" },
+        { header: "Stage", key: "stage", width: "14%" },
+        { header: "Total Items", key: "total", width: "9%" },
+        { header: "Verified", key: "verified", width: "9%" },
+        { header: "Pending", key: "pending", width: "9%" },
+        { header: "Progress", key: "progress", width: "9%" },
+      ],
+      rows: rowsData,
+      summary: [
+        { label: "Total Hires", value: pool.length },
+        {
+          label: "Fully Verified",
+          value: pool.filter((h) => progress(h) === 100).length,
+        },
+        {
+          label: "In Progress",
+          value: pool.filter((h) => progress(h) < 100).length,
+        },
+      ],
+    };
+  };
+
+  const buildOverdueReport = (): ReportData => {
+    const pool = hires.filter((h) => h.stage !== "Regular");
+    const flagged = pool
+      .map((h) => {
+        const dw = daysOfWork(h.startDate);
+        const pct = progress(h);
+        const overdue =
+          pct < 100 &&
+          ((h.stage === "Pre-onboarding" && dw > 7) || (h.stage === "Probationary" && dw > 30));
+        const flag =
+          pct === 100
+            ? "Complete"
+            : !overdue
+              ? "On track"
+              : h.stage === "Pre-onboarding"
+                ? "Overdue pre-onboarding"
+                : "At-risk probationary";
+        return {
+          name: h.name,
+          position: h.position,
+          department: h.department,
+          stage: h.stage,
+          startDate: h.startDate,
+          daysOfWork: dw,
+          progress: `${pct}%`,
+          pending: pendingCountOf(h),
+          flag,
+          overdue,
+        };
+      })
+      .filter((r) => r.overdue);
+    return {
+      title: "Onboarding Overdue & At-Risk Report",
+      subtitle: `Oxford Suites Makati HRMS · ${new Date().toLocaleDateString("en-US", { dateStyle: "long" })} · Predefined report: Overdue & At-Risk`,
+      columns: [
+        { header: "New Hire", key: "name", width: "16%" },
+        { header: "Position", key: "position", width: "16%" },
+        { header: "Department", key: "department", width: "14%" },
+        { header: "Stage", key: "stage", width: "12%" },
+        { header: "Start Date", key: "startDate", width: "11%" },
+        { header: "Days count of start working", key: "daysOfWork", width: "9%" },
+        { header: "Progress", key: "progress", width: "8%" },
+        { header: "Pending", key: "pending", width: "8%" },
+        { header: "Flag", key: "flag", width: "16%" },
+      ],
+      rows: flagged.map(({ overdue: _o, ...rest }) => rest),
+      summary: [
+        { label: "Active Hires", value: pool.length },
+        { label: "Overdue / At-Risk", value: flagged.length },
+        {
+          label: "Overdue Pre-onboarding",
+          value: flagged.filter((r) => r.stage === "Pre-onboarding").length,
+        },
+        {
+          label: "At-Risk Probationary",
+          value: flagged.filter((r) => r.stage === "Probationary").length,
+        },
+      ],
+    };
+  };
+
+  const buildOnboardingReport = (id: OnboardingReportId): ReportData => {
+    if (id === "progress") return buildProgressReport();
+    if (id === "overdue") return buildOverdueReport();
+    return buildSummaryReport();
+  };
+
+  /** Every format is password-protected: picking one opens the password gate. */
+  const handleExportOnboardingReportById = (id: OnboardingReportId, format: ReportFormat) => {
+    if (buildOnboardingReport(id).rows.length === 0) {
+      toast.error("No onboarding records to export.");
+      return;
     }
-    setConfirmDelete(null);
+    setCsvPending({ id, format });
+    setCsvOpen(true);
+  };
+
+  const confirmOnboardingCsv = async (password: string) => {
+    if (!csvPending) return;
+    setCsvBusy(true);
+    try {
+      const data = buildOnboardingReport(csvPending.id);
+      await exportReport(data, csvPending.format, { password });
+      const { zipName } = describeExport(data, csvPending.format);
+      toast.success(
+        `${data.title} exported as password-protected ${csvPending.format.toUpperCase()} (${zipName}).`,
+      );
+      setCsvOpen(false);
+      setCsvPending(null);
+    } catch (e) {
+      console.error("Protected export failed:", e);
+      toast.error(e instanceof Error ? e.message : "Protected export failed.");
+    } finally {
+      setCsvBusy(false);
+    }
   };
 
   /**
@@ -889,78 +1723,36 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
   );
 
   const hirePage = usePagination(visible);
-  const reqPage = usePagination(requestedItems, 6);
-  const checklistPage = usePagination(masterChecklists, 3);
+  // Search + filters for the two management lists, computed before paging so
+  // the counts and empty states stay truthful.
+  const filteredMasterChecklists = useMemo(() => {
+    const q = checklistSearch.trim().toLowerCase();
+    return masterChecklists.filter((c) => {
+      if (checklistPhaseFilter !== "all" && (c.phase ?? "Probationary") !== checklistPhaseFilter)
+        return false;
+      if (!q) return true;
+      return `${c.title} ${c.items.join(" ")}`.toLowerCase().includes(q);
+    });
+  }, [masterChecklists, checklistSearch, checklistPhaseFilter]);
 
-  /**
-   * Org-chart–aligned report payload: Position immediately followed by
-   * Department, rows ordered Department → Position → Name (same hierarchy
-   * as the Organizational Chart), departments resolved against the Core HCM
-   * master. Exports the currently filtered pipeline view (department filter
-   * + search + stage), not the unfiltered store.
-   */
-  const buildOnboardingReportData = (): ReportData => {
-    const deptOfHire = (h: NewHire) =>
-      knownPositions.find((p) => p.title === h.position)?.department ?? h.department;
-    const rowsData = [...filtered]
-      .map((h) => ({
-        name: h.name,
-        position: h.position,
-        department: deptOfHire(h),
-        stage: h.stage,
-        daysOfWork: daysOfWork(h.startDate),
-        progress: `${progress(h)}%`,
-        startDate: h.startDate,
-      }))
-      .sort(
-        (a, b) =>
-          a.department.localeCompare(b.department) ||
-          a.position.localeCompare(b.position) ||
-          a.name.localeCompare(b.name),
-      );
-    const scope = awaitingOnly
-      ? "Awaiting evaluation"
-      : showAllStages
-        ? "All stages"
-        : stage;
-    return {
-      title: "New Hire Onboarding Report",
-      subtitle: `Oxford Suites Makati HRMS · ${new Date().toLocaleDateString("en-US", { dateStyle: "long" })} · Department: ${deptFilter} | Stage: ${scope}`,
-      columns: [
-        { header: "New Hire", key: "name", width: "17%" },
-        { header: "Position", key: "position", width: "17%" },
-        { header: "Department", key: "department", width: "15%" },
-        { header: "Stage", key: "stage", width: "13%" },
-        { header: "Days of Work", key: "daysOfWork", width: "11%" },
-        { header: "Progress", key: "progress", width: "11%" },
-        { header: "Start Date", key: "startDate", width: "16%" },
-      ],
-      rows: rowsData,
-      // Same security logic as every other module: hire rows carry PII.
-      sensitive: true,
-      summary: [
-        { label: "Total Hires", value: hires.length },
-        {
-          label: "Pre-onboarding",
-          value: hires.filter((h) => h.stage === "Pre-onboarding").length,
-        },
-        {
-          label: "Probationary",
-          value: hires.filter((h) => h.stage === "Probationary").length,
-        },
-        {
-          label: "Departments Covered",
-          value: new Set(rowsData.map((r) => r.department)).size,
-        },
-        { label: "Rows in Report", value: rowsData.length },
-      ],
-    };
-  };
+  const filteredRequestedItems = useMemo(() => {
+    const q = requestSearch.trim().toLowerCase();
+    return requestedItems.filter((r) => {
+      if (requestPositionFilter !== "all" && r.position !== requestPositionFilter) return false;
+      if (!q) return true;
+      return `${r.item} ${r.position} ${r.requestedBy}`.toLowerCase().includes(q);
+    });
+  }, [requestedItems, requestSearch, requestPositionFilter]);
+
+  const reqPage = usePagination(filteredRequestedItems, 6);
+  const checklistPage = usePagination(filteredMasterChecklists, 3);
 
   const selectStage = (s: Stage) => {
     setStage(s);
     setShowAllStages(false);
     setAwaitingOnly(false);
+    // Keep the checklist panel closed until the user opens a hire with View.
+    setSelectedId(null);
   };
 
   const resetHireForm = () => {
@@ -1027,21 +1819,26 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       );
       setStage("Probationary");
       setShowAllStages(false);
+      setSelectedId(id);
       const name = form.name;
       const targetEmail = form.email;
       resetHireForm();
       toast.success(
-        `${name} moved to Probationary — portal account created & login credentials sent to ${targetEmail} (default password: ${defaultPassword})`,
+        passwordFromDb
+          ? `${name} moved to Probationary — portal account created & login credentials sent to ${targetEmail} (default password: ${defaultPassword})`
+          : `${name} moved to Probationary — portal account created & login credentials sent to ${targetEmail}`,
       );
-      hireStore.updateHire(id, {
+      await hireStore.updateHire(id, {
         name: form.name,
         email: form.email,
         phone: form.phone,
         position: form.position,
         department: form.department,
+        positionId,
+        departmentId,
         startDate: form.startDate,
       });
-      hireStore.promoteHire(id);
+      await hireStore.promoteHire(id);
       return;
     }
 
@@ -1066,6 +1863,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       })),
     });
 
+    setSelectedId(id);
     setStage("Pre-onboarding");
     setShowAllStages(false);
     const name = form.name;
@@ -1079,66 +1877,203 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
 
   return (
     <div>
-      <PageHeader
-        eyebrow={role === "superadmin" ? "Super Admin · Recruitment" : "Admin · Recruitment"}
-        title="New Hire Onboarding"
-        description="Pre-onboarding, probationary and regularization tracking with requirement checklists."
-        actions={
-          <ReportMenu report={() => buildOnboardingReportData()} recordCount={onboardingHires.length} />
+      <div className="-mx-1 mb-4 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <UserPlus className="h-11 w-11 fill-current" strokeWidth={1.25} />
+            </span>
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                New Hire Onboarding
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Track pre-employment requirements, contracts, and onboarding progress.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 self-start">
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              onClick={() => setReportsOpen(true)}
+            >
+              <Download className="h-4 w-4" /> Generate Report
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label="Auto-regularization settings"
+              title="Auto-regularization settings"
+              onClick={() => {
+                setAutoRegDraft(autoRegularizeDays);
+                setAutoRegOpen(true);
+              }}
+            >
+              <Settings2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* PREDEFINED REPORTS DIALOG */}
+      <Dialog open={reportsOpen} onOpenChange={setReportsOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Generate Report</DialogTitle>
+            <DialogDescription>
+              Every export is sealed in a password-protected ZIP (AES-256).
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            {onboardingReportOptions.map((r) => (
+              <div
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3 sm:flex-nowrap"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{r.title}</p>
+                  <p className="text-xs text-muted-foreground">{r.description}</p>
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline" className="shrink-0 cursor-pointer">
+                      <Download className="mr-2 h-4 w-4" /> Generate
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    <DropdownMenuItem onClick={() => handleExportOnboardingReportById(r.id, "pdf")}>
+                      <FileText className="mr-2 h-4 w-4" />
+                      <span className="flex items-center gap-1.5">
+                        Export as PDF <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleExportOnboardingReportById(r.id, "docx")}
+                    >
+                      <FileText className="mr-2 h-4 w-4" />
+                      <span className="flex items-center gap-1.5">
+                        Export as DOCX <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => handleExportOnboardingReportById(r.id, "excel")}
+                    >
+                      <FileText className="mr-2 h-4 w-4" />
+                      <span className="flex items-center gap-1.5">
+                        Export as Excel <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                      </span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleExportOnboardingReportById(r.id, "csv")}>
+                      <FileText className="mr-2 h-4 w-4" />
+                      <span className="flex items-center gap-1.5">
+                        Export as CSV <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                      </span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <SecureExportDialog
+        open={csvOpen}
+        onOpenChange={(o) => {
+          if (!csvBusy) {
+            setCsvOpen(o);
+            if (!o) setCsvPending(null);
+          }
+        }}
+        reportTitle={
+          csvPending
+            ? (onboardingReportOptions.find((o) => o.id === csvPending.id)?.title ??
+              "Onboarding report")
+            : "Onboarding report"
         }
+        formatLabel={
+          !csvPending
+            ? ""
+            : csvPending.format === "pdf"
+              ? "PDF"
+              : csvPending.format === "docx"
+                ? "DOCX"
+                : csvPending.format === "excel"
+                  ? "Excel"
+                  : "CSV"
+        }
+        busy={csvBusy}
+        onConfirm={confirmOnboardingCsv}
       />
 
-      <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total New Hires"
-          value={onboardingHires.length}
-          icon={Users}
-          tone="primary"
-          onClick={() => {
-            setShowAllStages(true);
-            setAwaitingOnly(false);
-          }}
-        />
-        <StatCard
-          label="Pre-onboarding"
-          value={onboardingHires.filter((h) => h.stage === "Pre-onboarding").length}
-          icon={ClipboardList}
-          onClick={() => selectStage("Pre-onboarding")}
-        />
-        <StatCard
-          label="Probationary"
-          value={onboardingHires.filter((h) => h.stage === "Probationary").length}
-          icon={ClipboardCheck}
-          tone="gold"
-          onClick={() => selectStage("Probationary")}
-        />
-        <StatCard
-          label="Awaiting Evaluation"
-          value={awaitingHires.length}
-          icon={Hourglass}
-          tone="success"
-          onClick={() => {
-            setAwaitingOnly(true);
-            setShowAllStages(false);
-          }}
-        />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          {
+            label: "Total New Hires",
+            value: onboardingHires.length,
+            hint: "Everyone in the onboarding pipeline",
+            icon: Users,
+            onClick: () => {
+              setShowAllStages(true);
+              setAwaitingOnly(false);
+            },
+          },
+          {
+            label: "Pre-onboarding",
+            value: onboardingHires.filter((h) => h.stage === "Pre-onboarding").length,
+            hint: "Requirements still being completed",
+            icon: ClipboardList,
+            onClick: () => selectStage("Pre-onboarding"),
+          },
+          {
+            label: "Probationary",
+            value: onboardingHires.filter((h) => h.stage === "Probationary").length,
+            hint: "Working through their probation period",
+            icon: ClipboardCheck,
+            onClick: () => selectStage("Probationary"),
+          },
+          {
+            label: "Awaiting Evaluation",
+            value: awaitingHires.length,
+            hint: "Checklist complete, evaluation pending",
+            icon: Hourglass,
+            onClick: () => {
+              setAwaitingOnly(true);
+              setShowAllStages(false);
+            },
+          },
+        ].map((m) => (
+          <button
+            key={m.label}
+            type="button"
+            onClick={m.onClick}
+            title={m.hint}
+            className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <m.icon className="h-6 w-6" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-medium text-muted-foreground">
+                {m.label}
+              </span>
+              <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                {m.value.toLocaleString()}
+              </span>
+            </span>
+          </button>
+        ))}
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="mt-6">
-        <TabsList className="flex h-auto flex-wrap justify-start">
+        <TabsList>
           <TabsTrigger className="flex items-center gap-1.5" value="pipeline">
             <ClipboardList className="h-3.5 w-3.5" /> Onboarding Pipeline
           </TabsTrigger>
           <TabsTrigger className="flex items-center gap-1.5" value="checklists">
             <Send className="h-3.5 w-3.5" /> Requested Checklists
-          </TabsTrigger>
-          <TabsTrigger className="flex items-center gap-1.5" value="submissions">
-            <Inbox className="h-3.5 w-3.5" /> Submissions
-            {submissions.length > 0 && (
-              <span className="ml-1 rounded-full bg-primary/15 px-1.5 text-[10px] font-semibold text-primary">
-                {submissions.length}
-              </span>
-            )}
           </TabsTrigger>
         </TabsList>
 
@@ -1196,9 +2131,6 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                         <span className="mt-1 max-w-[220px] text-[0.7rem] text-muted-foreground">
                           {stageBlurb[s]}
                         </span>
-                        <Badge variant="secondary" className="mt-2">
-                          {onboardingHires.filter((h) => h.stage === s).length} hires
-                        </Badge>
                       </div>
                     );
                   })}
@@ -1207,31 +2139,29 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             </CardContent>
           </Card>
 
-          <div className="mt-6">
+          <div className={cn("mt-6 grid gap-6", selected && "2xl:grid-cols-[1.6fr_1fr]")}>
             <Card className="flex h-[42rem] min-w-0 flex-col border-border/70">
               <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col p-6">
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                        <Users className="h-5 w-5 text-primary" />
-                        {awaitingOnly
-                          ? "Awaiting Evaluation"
-                          : showAllStages
-                            ? "All Hired Applicants"
-                            : `${stage} List`}
-                      </h2>
-                    </div>
+                    <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                      <Users className="h-5 w-5 text-primary" />
+                      {awaitingOnly
+                        ? "Awaiting Evaluation"
+                        : showAllStages
+                          ? "All Hired Applicants"
+                          : `${stage} List`}
+                    </h2>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <div className="relative">
+                  <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:w-auto md:flex-wrap md:justify-end [&_input]:w-full [&_button[role=combobox]]:w-full md:[&_button[role=combobox]]:w-44">
+                    <div className="relative col-span-2 w-full min-w-0 md:col-span-1 md:w-64">
                       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search name, position..."
-                        className="w-56 pl-8"
+                        className="pl-8"
                       />
                     </div>
                     <Select value={deptFilter} onValueChange={setDeptFilter}>
@@ -1272,19 +2202,6 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                         <SelectItem value="awaiting">Awaiting evaluation</SelectItem>
                       </SelectContent>
                     </Select>
-                    <Button
-                      size="icon"
-                      variant="outline"
-                      aria-label="Auto-regularization settings"
-                      title="Auto-regularization settings"
-                      className="h-9 w-9 shrink-0 cursor-pointer border-border bg-card text-foreground hover:bg-muted"
-                      onClick={() => {
-                        setAutoRegDraft(autoRegularizeDays);
-                        setAutoRegOpen(true);
-                      }}
-                    >
-                      <ShieldCheck className="h-4 w-4" />
-                    </Button>
                     <Button size="sm" onClick={openAddHire}>
                       <UserPlus className="mr-2 h-4 w-4" /> Add new hire
                     </Button>
@@ -1292,7 +2209,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                 </div>
 
                 <div className="mt-4 min-h-0 flex-1 overflow-auto overscroll-contain">
-                  <ListBody className="min-w-[720px]">
+                  <div className="min-w-[720px] [&>div]:overflow-visible">
                     <Table>
                       <TableHeader>
                         <TableRow>
@@ -1306,7 +2223,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                             Start Date
                           </SortHead>
                           <SortHead sortKey="daysOfWork" sort={sort} onSort={onSort}>
-                            Days of Work
+                            Days count of start working
                           </SortHead>
                           <SortHead sortKey="requirements" sort={sort} onSort={onSort}>
                             Requirements
@@ -1318,135 +2235,172 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {hirePage.pageItems.map((h) => {
-                          const pct = progress(h);
-                          const complete = pct === 100;
-                          const awaiting = evaluationRequested.includes(h.id);
-                          return (
-                            <TableRow
-                              key={h.id}
-                              className={cn(
-                                complete && !awaiting && "bg-success/5",
-                                awaiting && "bg-gold/5",
-                              )}
-                            >
-                              <TableCell>
-                                <div className="flex items-center gap-3">
-                                  <Avatar className="h-9 w-9">
-                                    <AvatarFallback
-                                      className={cn(
-                                        "text-xs",
-                                        awaiting
-                                          ? "bg-gold/15 text-gold-foreground dark:text-gold"
-                                          : complete
-                                            ? "bg-success/15 text-success"
-                                            : "bg-primary/10 text-primary",
-                                      )}
-                                    >
-                                      {h.initials}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  <div>
-                                    <p className="text-sm font-medium">{h.name}</p>
-                                    <p className="text-xs text-muted-foreground">{h.department}</p>
-                                  </div>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-sm">{h.position}</TableCell>
-                              <TableCell className="text-xs text-muted-foreground">
-                                {h.startDate}
-                              </TableCell>
-                              <TableCell>
-                                {(() => {
-                                  const worked = daysOfWork(h.startDate);
-                                  const remaining = autoRegularizeDays - worked;
-                                  const isProbationary = h.stage === "Probationary";
-                                  return (
-                                    <div className="text-xs">
-                                      <span
+                        {hiresLoading && hires.length === 0 && (
+                          <TableRowsSkeleton cols={7} rows={6} />
+                        )}
+                        {(!hiresLoading || hires.length > 0) &&
+                          hirePage.pageItems.map((h) => {
+                            const pct = progress(h);
+                            const complete = pct === 100;
+                            const awaiting = evaluationRequested.includes(h.id);
+                            return (
+                              <TableRow
+                                key={h.id}
+                                className={cn(
+                                  selectedId === h.id && "bg-primary/5",
+                                  complete && !awaiting && "bg-success/5",
+                                  awaiting && "bg-gold/5",
+                                )}
+                              >
+                                <TableCell>
+                                  <div className="flex items-center gap-3">
+                                    <Avatar className="h-9 w-9">
+                                      <AvatarFallback
                                         className={cn(
-                                          "font-medium",
-                                          isProbationary &&
-                                            remaining <= 0 &&
-                                            "text-gold-foreground dark:text-gold",
+                                          "text-xs",
+                                          awaiting
+                                            ? "bg-gold/15 text-gold-foreground"
+                                            : complete
+                                              ? "bg-success/15 text-success"
+                                              : "bg-primary/10 text-primary",
                                         )}
                                       >
-                                        {worked} {worked === 1 ? "day" : "days"}
-                                      </span>
-                                      {isProbationary && remaining > 0 && (
-                                        <span className="block text-[0.65rem] text-muted-foreground">
-                                          {remaining} {remaining === 1 ? "day" : "days"} to
-                                          auto-regularization
-                                        </span>
-                                      )}
-                                      {isProbationary && remaining <= 0 && (
-                                        <span className="block text-[0.65rem] font-medium text-gold-foreground dark:text-gold">
-                                          Probation cap reached — regularization due
-                                        </span>
-                                      )}
+                                        {h.initials}
+                                      </AvatarFallback>
+                                    </Avatar>
+                                    <div>
+                                      <p className="text-sm font-medium">{h.name}</p>
+                                      <p className="text-xs text-muted-foreground">
+                                        {h.department}
+                                      </p>
                                     </div>
-                                  );
-                                })()}
-                              </TableCell>
-                              <TableCell className="w-48">
-                                <Progress
-                                  value={pct}
-                                  className={cn(
-                                    "h-2 [&>div]:transition-all",
-                                    awaiting ? "[&>div]:bg-gold" : "[&>div]:bg-success",
-                                    complete && awaiting && "[&>div]:shadow-[0_0_10px_var(--gold)]",
-                                  )}
-                                />
-                                {awaiting ? (
-                                  <p className="mt-1 flex items-center gap-1.5 text-[0.7rem] text-gold-foreground dark:text-gold">
-                                    <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
-                                    Waiting for evaluation
-                                  </p>
-                                ) : (
-                                  <p
+                                  </div>
+                                </TableCell>
+                                <TableCell className="text-sm">{h.position}</TableCell>
+                                <TableCell className="text-xs text-muted-foreground">
+                                  {h.startDate}
+                                </TableCell>
+                                <TableCell>
+                                  {(() => {
+                                    const worked = daysOfWork(h.startDate);
+                                    const remaining = autoRegularizeDays - worked;
+                                    const isProbationary = h.stage === "Probationary";
+                                    return (
+                                      <div className="text-xs">
+                                        <span
+                                          className={cn(
+                                            "font-medium",
+                                            isProbationary &&
+                                              remaining <= 0 &&
+                                              "text-gold-foreground",
+                                          )}
+                                        >
+                                          {worked} {worked === 1 ? "day" : "days"} start working
+                                        </span>
+                                        {isProbationary && remaining > 0 && (
+                                          <span className="block text-[0.65rem] text-muted-foreground">
+                                            {remaining} {remaining === 1 ? "day" : "days"} to
+                                            auto-regularization
+                                          </span>
+                                        )}
+                                        {isProbationary && remaining <= 0 && (
+                                          <span className="block text-[0.65rem] font-medium text-gold-foreground">
+                                            Probation cap reached — regularization due
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
+                                </TableCell>
+                                <TableCell className="w-48">
+                                  <Progress
+                                    value={pct}
                                     className={cn(
-                                      "mt-1 text-[0.7rem]",
-                                      complete ? "text-success" : "text-muted-foreground",
+                                      "h-2 [&>div]:transition-all",
+                                      awaiting ? "[&>div]:bg-gold" : "[&>div]:bg-success",
+                                      complete &&
+                                        awaiting &&
+                                        "[&>div]:shadow-[0_0_10px_var(--gold)]",
+                                    )}
+                                  />
+                                  {awaiting ? (
+                                    <p className="mt-1 flex items-center gap-1.5 text-[0.7rem] text-gold-foreground">
+                                      <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                                      Waiting for evaluation
+                                    </p>
+                                  ) : (
+                                    <p
+                                      className={cn(
+                                        "mt-1 text-[0.7rem]",
+                                        complete ? "text-success" : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {h.checklist.filter((c) => c.done).length}/
+                                      {h.checklist.length}{" "}
+                                      {complete ? "· all complete" : "complete"}
+                                    </p>
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant="outline"
+                                    className={cn(
+                                      awaiting
+                                        ? "border-gold/40 bg-gold/15 text-gold-foreground"
+                                        : complete &&
+                                            "border-success/30 bg-success/15 text-success",
                                     )}
                                   >
-                                    {h.checklist.filter((c) => c.done).length}/{h.checklist.length}{" "}
-                                    {complete ? "· all complete" : "complete"}
-                                  </p>
-                                )}
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    awaiting
-                                      ? "border-gold/40 bg-gold/15 text-gold-foreground dark:text-gold"
-                                      : complete && "border-success/30 bg-success/15 text-success",
-                                  )}
-                                >
-                                  {h.stage}
-                                </Badge>
-                              </TableCell>
-                              <TableCell>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="cursor-pointer"
-                                  title="Open this hire's Requirements Checklist in the applicant's View profile — view and modify it there"
-                                  onClick={() => {
-                                    hireStore.setPendingChecklistView({
-                                      applicantId: h.applicantId ?? null,
-                                      applicantName: h.name,
-                                    });
-                                    navigate({ to: `/${role}/applicants` });
-                                  }}
-                                >
-                                  <ClipboardList className="mr-1.5 h-3.5 w-3.5" /> View Checklist
-                                </Button>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
-                        {visible.length === 0 && (
+                                    {h.stage}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex items-center gap-1.5">
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="cursor-pointer"
+                                      onClick={() => {
+                                        if (editingId && editingId !== h.id) cancelEditChecklist();
+                                        setSelectedId(h.id);
+                                      }}
+                                    >
+                                      <Eye className="mr-1.5 h-3.5 w-3.5" /> View
+                                    </Button>
+                                    {editingId === h.id ? (
+                                      <>
+                                        <Button
+                                          size="sm"
+                                          className="cursor-pointer"
+                                          onClick={saveEditChecklist}
+                                        >
+                                          <Save className="mr-1.5 h-3.5 w-3.5" /> Save
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="cursor-pointer"
+                                          onClick={cancelEditChecklist}
+                                        >
+                                          Cancel
+                                        </Button>
+                                      </>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="cursor-pointer"
+                                        onClick={() => startEditChecklist(h)}
+                                      >
+                                        <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit Checklist
+                                      </Button>
+                                    )}
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        {(!hiresLoading || hires.length > 0) && visible.length === 0 && (
                           <TableRow>
                             <TableCell colSpan={7} className="py-8">
                               <ListEmptyState placeholder="Search name, position..." />
@@ -1455,7 +2409,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                         )}
                       </TableBody>
                     </Table>
-                  </ListBody>
+                  </div>
                 </div>
                 <div className="shrink-0 border-t border-border/60 pt-3">
                   <TablePagination
@@ -1471,6 +2425,462 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                 </div>
               </CardContent>
             </Card>
+
+            {/* CHECKLIST PANEL — only shown once a hire is opened with View */}
+            <Card
+              className={cn(
+                "flex h-[42rem] min-w-0 flex-col border-border/70 transition-colors",
+                !selected && "hidden",
+                selected &&
+                  selected.stage === "Probationary" &&
+                  evaluationRequested.includes(selected.id) &&
+                  "border-gold/50 bg-gold/5 ring-1 ring-gold/30",
+                selected &&
+                  !(
+                    selected.stage === "Probationary" && evaluationRequested.includes(selected.id)
+                  ) &&
+                  progress(selected) === 100 &&
+                  "border-success/50 bg-success/5 ring-1 ring-success/30",
+              )}
+            >
+              <CardContent className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-6">
+                {!selected ? (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-3 py-10 text-center text-sm text-muted-foreground">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                      <Users className="h-6 w-6 text-muted-foreground" />
+                    </span>
+                    Select a hire from the list to view their requirements checklist.
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <Avatar className="h-12 w-12">
+                          <AvatarFallback
+                            className={cn(
+                              "font-display",
+                              progress(selected) === 100
+                                ? "bg-success/15 text-success"
+                                : "bg-primary/10 text-primary",
+                            )}
+                          >
+                            {selected.initials}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <h2 className="font-display text-xl font-semibold">{selected.name}</h2>
+                          <p className="text-xs text-muted-foreground">{selected.position}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="cursor-pointer"
+                          onClick={closeChecklistPanel}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 space-y-1 text-xs text-muted-foreground">
+                      <p>{selected.email}</p>
+                      <p>{selected.phone}</p>
+                      <p>Start date: {selected.startDate}</p>
+                    </div>
+
+                    {(() => {
+                      const isWaiting =
+                        selected.stage === "Probationary" &&
+                        evaluationRequested.includes(selected.id);
+                      return (
+                        <>
+                          <div className="mt-4 flex min-h-[16rem] flex-1 flex-col">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <h3 className="text-sm font-semibold">Requirements checklist</h3>
+                              <span
+                                className={cn(
+                                  "text-xs font-medium tabular-nums",
+                                  progress(selected) === 100
+                                    ? "text-gold-foreground"
+                                    : "text-muted-foreground",
+                                )}
+                              >
+                                {selected.checklist.filter((c) => c.done).length}/
+                                {selected.checklist.length} done · {progress(selected)}%
+                              </span>
+                            </div>
+                            <Progress
+                              value={progress(selected)}
+                              className={cn(
+                                "mt-2 h-2 [&>div]:transition-all",
+                                isWaiting ? "[&>div]:bg-gold" : "[&>div]:bg-success",
+                                isWaiting &&
+                                  progress(selected) === 100 &&
+                                  "[&>div]:shadow-[0_0_10px_var(--gold)]",
+                              )}
+                            />
+
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+                              <ul className="mt-3 space-y-1.5">
+                                {[...selected.checklist]
+                                  .filter(
+                                    (c) =>
+                                      ((c.phase ?? "Probationary") === "Pre-onboarding") ===
+                                      (selected.stage === "Pre-onboarding"),
+                                  )
+                                  .map((c, i) => ({
+                                    ...c,
+                                    i,
+                                    submission: selectedSubmissions[normalizeChecklistKey(c.item)],
+                                  }))
+                                  .sort((a, b) => {
+                                    const rank = (x: {
+                                      done: boolean;
+                                      submission: EmployeeSubmission | undefined;
+                                    }) =>
+                                      x.done
+                                        ? 2
+                                        : x.submission &&
+                                            (x.submission.submittedAt ||
+                                              x.submission.fileName ||
+                                              x.submission.notes)
+                                          ? 1
+                                          : 0;
+                                    return rank(a) - rank(b) || a.i - b.i;
+                                  })
+                                  .map((c) => {
+                                    const isEditingThis = editingId === selected.id && !isWaiting;
+                                    const submission =
+                                      selectedSubmissions[normalizeChecklistKey(c.item)];
+                                    return (
+                                      <li
+                                        key={c.item}
+                                        className="rounded-md transition-all duration-300 ease-in-out"
+                                      >
+                                        <AdminChecklistRow
+                                          done={Boolean(c.done)}
+                                          submitted={Boolean(
+                                            submission &&
+                                            (submission.submittedAt ||
+                                              submission.fileName ||
+                                              submission.notes),
+                                          )}
+                                          label={c.item}
+                                          disabled={!isEditingThis}
+                                          onClick={() => toggleItem(selected.id, c.item)}
+                                          submission={submission}
+                                          {...submissionActions(c.item, Boolean(c.done))}
+                                        />
+                                      </li>
+                                    );
+                                  })}
+                              </ul>
+
+                              {selected.checklist.some(
+                                (c) =>
+                                  ((c.phase ?? "Probationary") === "Pre-onboarding") !==
+                                  (selected.stage === "Pre-onboarding"),
+                              ) && (
+                                <Collapsible className="mt-3">
+                                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs font-medium transition-colors hover:bg-muted/50">
+                                    <span className="flex items-center gap-1.5">
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                      {selected.stage === "Pre-onboarding"
+                                        ? "Probationary tasks"
+                                        : "Finished pre-onboarding checklist"}
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                      {
+                                        selected.checklist.filter(
+                                          (c) =>
+                                            ((c.phase ?? "Probationary") === "Pre-onboarding") !==
+                                              (selected.stage === "Pre-onboarding") && c.done,
+                                        ).length
+                                      }
+                                      /
+                                      {
+                                        selected.checklist.filter(
+                                          (c) =>
+                                            ((c.phase ?? "Probationary") === "Pre-onboarding") !==
+                                            (selected.stage === "Pre-onboarding"),
+                                        ).length
+                                      }{" "}
+                                      done
+                                    </span>
+                                  </CollapsibleTrigger>
+                                  <CollapsibleContent className="overflow-hidden transition-all data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+                                    <ul className="mt-2 space-y-1.5 pl-1.5">
+                                      {[...selected.checklist]
+                                        .filter(
+                                          (c) =>
+                                            ((c.phase ?? "Probationary") === "Pre-onboarding") !==
+                                            (selected.stage === "Pre-onboarding"),
+                                        )
+                                        .map((c, i) => ({
+                                          ...c,
+                                          i,
+                                          submission:
+                                            selectedSubmissions[normalizeChecklistKey(c.item)],
+                                        }))
+                                        .sort((a, b) => {
+                                          const rank = (x: {
+                                            done: boolean;
+                                            submission: EmployeeSubmission | undefined;
+                                          }) =>
+                                            x.done
+                                              ? 2
+                                              : x.submission &&
+                                                  (x.submission.submittedAt ||
+                                                    x.submission.fileName ||
+                                                    x.submission.notes)
+                                                ? 1
+                                                : 0;
+                                          return rank(a) - rank(b) || a.i - b.i;
+                                        })
+                                        .map((c) => {
+                                          const isEditingThis =
+                                            editingId === selected.id && !isWaiting;
+                                          const submission =
+                                            selectedSubmissions[normalizeChecklistKey(c.item)];
+                                          return (
+                                            <li
+                                              key={c.item}
+                                              className="rounded-md transition-all duration-300 ease-in-out"
+                                            >
+                                              <AdminChecklistRow
+                                                done={Boolean(c.done)}
+                                                submitted={Boolean(
+                                                  submission &&
+                                                  (submission.submittedAt ||
+                                                    submission.fileName ||
+                                                    submission.notes),
+                                                )}
+                                                label={c.item}
+                                                disabled={!isEditingThis}
+                                                onClick={() => toggleItem(selected.id, c.item)}
+                                                submission={submission}
+                                                {...submissionActions(c.item, Boolean(c.done))}
+                                              />
+                                            </li>
+                                          );
+                                        })}
+                                    </ul>
+                                  </CollapsibleContent>
+                                </Collapsible>
+                              )}
+                            </div>
+
+                            {progress(selected) === 100 && !isWaiting && (
+                              <div className="mt-4 rounded-md border border-success/40 bg-success/10 p-3 text-xs text-success">
+                                All requirements complete — this hire is ready to advance.
+                              </div>
+                            )}
+
+                            {!isWaiting && (
+                              <div className="mt-auto flex flex-wrap items-stretch gap-2 pt-4">
+                                {editingId === selected.id ? (
+                                  <>
+                                    <Button
+                                      variant="outline"
+                                      className="h-10 cursor-pointer"
+                                      onClick={() => hireStore.setAllItemsDone(selected.id, true)}
+                                    >
+                                      Mark all done
+                                    </Button>
+                                    <Button
+                                      className="h-10 cursor-pointer"
+                                      onClick={saveEditChecklist}
+                                    >
+                                      <Save className="mr-1.5 h-4 w-4" /> Save
+                                    </Button>
+                                    <Button
+                                      variant="outline"
+                                      className="h-10 cursor-pointer"
+                                      onClick={cancelEditChecklist}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </>
+                                ) : (
+                                  <Button
+                                    variant="outline"
+                                    className="h-10 cursor-pointer"
+                                    onClick={() => startEditChecklist(selected)}
+                                  >
+                                    <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit Checklist
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+
+                            {selected.stage === "Pre-onboarding" &&
+                              (progress(selected) === 100 &&
+                              checklistSaved.includes(selected.id) ? (
+                                <Button
+                                  className="mt-2 h-10 w-full cursor-pointer"
+                                  onClick={() => advance(selected)}
+                                >
+                                  Advance to Probationary
+                                </Button>
+                              ) : (
+                                <div className="mt-2 flex items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
+                                  <span>Advance to Probationary is locked.</span>
+                                  <Popover>
+                                    <PopoverTrigger asChild>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-6 w-6 shrink-0"
+                                        aria-label="Why advancing is locked"
+                                      >
+                                        <Info className="h-4 w-4" />
+                                      </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-72 text-xs">
+                                      Complete every checklist item and save the checklist to unlock
+                                      “Advance to Probationary”.
+                                    </PopoverContent>
+                                  </Popover>
+                                </div>
+                              ))}
+
+                            {selected.stage === "Probationary" && (
+                              <div className="mt-4">
+                                {isWaiting ? (
+                                  <div className="animate-in overflow-hidden rounded-xl border border-gold/40 bg-gold/5 fade-in duration-500">
+                                    <div className="flex items-center gap-3 border-b border-gold/30 bg-gold/10 px-4 py-3">
+                                      <span className="flex h-9 w-9 shrink-0 items-center justify-center">
+                                        <Loader2 className="h-4.5 w-4.5 animate-spin text-gold-foreground" />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="font-display text-base font-semibold leading-tight text-gold-foreground">
+                                          Waiting for evaluation
+                                        </p>
+                                        <p className="text-[0.7rem] text-muted-foreground">
+                                          Sent to Performance — no result yet
+                                        </p>
+                                      </div>
+                                      <Badge
+                                        variant="outline"
+                                        className="shrink-0 border-gold/40 bg-gold/10 text-[0.65rem] text-gold-foreground"
+                                      >
+                                        In review
+                                      </Badge>
+                                    </div>
+                                    <div className="space-y-3 p-4">
+                                      <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-xs">
+                                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-foreground" />
+                                        {(() => {
+                                          const worked = daysOfWork(selected.startDate);
+                                          const remaining = autoRegularizeDays - worked;
+                                          return (
+                                            <span className="text-muted-foreground">
+                                              {remaining > 0 ? (
+                                                <>
+                                                  Regularized by operation of law after{" "}
+                                                  <span className="font-medium text-foreground">
+                                                    {autoRegularizeDays} days of work
+                                                  </span>{" "}
+                                                  — {worked} worked,{" "}
+                                                  <span className="font-medium text-foreground">
+                                                    {remaining} {remaining === 1 ? "day" : "days"}{" "}
+                                                    remaining
+                                                  </span>{" "}
+                                                  if no evaluation result comes back.
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <span className="font-medium text-gold-foreground">
+                                                    {worked} days of work
+                                                  </span>{" "}
+                                                  — the probation cap of {autoRegularizeDays} days
+                                                  has been reached. Regularization fires as soon as
+                                                  all requirements are complete.
+                                                </>
+                                              )}
+                                            </span>
+                                          );
+                                        })()}
+                                      </div>
+                                      <Button
+                                        variant="outline"
+                                        className="h-9 w-full cursor-pointer"
+                                        onClick={() => cancelEvaluationRequest(selected)}
+                                      >
+                                        <X className="mr-1.5 h-3.5 w-3.5" /> Cancel request
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : progress(selected) === 100 &&
+                                  checklistSaved.includes(selected.id) ? (
+                                  <div className="animate-in overflow-hidden rounded-xl border border-border/70 bg-card fade-in duration-500">
+                                    <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
+                                      <span className="flex h-10 w-10 shrink-0 items-center justify-center">
+                                        <ClipboardCheck className="h-5 w-5 text-primary" />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="font-display text-base font-semibold leading-tight">
+                                          Ready for performance evaluation
+                                        </p>
+                                        <p className="truncate text-[0.7rem] text-muted-foreground">
+                                          {selected.name} · {selected.position}
+                                        </p>
+                                      </div>
+                                      <Badge
+                                        variant="outline"
+                                        className="shrink-0 border-success/40 bg-success/10 text-[0.65rem] font-medium text-success"
+                                      >
+                                        100% complete
+                                      </Badge>
+                                    </div>
+                                    <div className="space-y-3 p-4">
+                                      <Progress value={100} className="h-2 [&>div]:bg-success" />
+                                      <Button
+                                        className="h-10 w-full cursor-pointer"
+                                        onClick={() => requestEvaluation(selected)}
+                                      >
+                                        <Send className="mr-1.5 h-4 w-4" /> Request for evaluation
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-center">
+                                    <div className="flex items-center justify-center gap-2">
+                                      <p className="text-xs font-medium">
+                                        Request for evaluation is locked
+                                      </p>
+                                      <Popover>
+                                        <PopoverTrigger asChild>
+                                          <Button
+                                            size="icon"
+                                            variant="ghost"
+                                            className="h-6 w-6"
+                                            aria-label="Why evaluation is locked"
+                                          >
+                                            <Info className="h-4 w-4" />
+                                          </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-72 text-xs">
+                                          Complete all {selected.checklist.length} checklist items (
+                                          {selected.checklist.filter((c) => c.done).length} done)
+                                          and save the checklist to unlock it.
+                                        </PopoverContent>
+                                      </Popover>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </>
+                )}
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
 
@@ -1479,87 +2889,166 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             {/* MASTER PROBATIONARY CHECKLIST — applies to every employee entering probation. */}
             <Card className="flex h-[46rem] flex-col border-border/70 xl:order-2">
               <CardContent className="flex min-h-0 flex-1 flex-col p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                      <ClipboardCheck className="h-5 w-5 text-primary" /> Checklist Builder
-                    </h2>
+                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                  <ClipboardCheck className="h-5 w-5 text-primary" /> Checklist Builder
+                </h2>
+
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={checklistSearch}
+                      onChange={(e) => setChecklistSearch(e.target.value)}
+                      placeholder="Search checklists…"
+                      className="h-9 pl-8"
+                    />
                   </div>
-                  <Badge variant="secondary">
-                    {hireStore.combinedProbationaryItems().length} combined items
-                  </Badge>
+                  <Select value={checklistPhaseFilter} onValueChange={setChecklistPhaseFilter}>
+                    <SelectTrigger className="h-9 w-full sm:w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All stages</SelectItem>
+                      <SelectItem value="Pre-onboarding">Pre-onboarding</SelectItem>
+                      <SelectItem value="Probationary">Probationary</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="shrink-0 cursor-pointer"
+                    onClick={() => setShowCreateChecklist(true)}
+                  >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Create checklist
+                  </Button>
                 </div>
 
                 <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4">
-                  <div className="order-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+                  <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
                     {checklistPage.pageItems.map((c) => (
                       <div key={c.id} className="rounded-lg border border-border p-4">
-                        {editingChecklistId === c.id ? (
-                          <>
-                            <Input
-                              value={editChecklistTitle}
-                              onChange={(e) => setEditChecklistTitle(e.target.value)}
-                              placeholder="Checklist title"
-                            />
-                            <div className="mt-3 space-y-2">
-                              <Label className="text-xs">Stage</Label>
-                              <Select
-                                value={editChecklistPhase}
-                                onValueChange={(v) =>
-                                  setEditChecklistPhase(v as "Pre-onboarding" | "Probationary")
-                                }
-                              >
-                                <SelectTrigger>
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Pre-onboarding">Pre-onboarding</SelectItem>
-                                  <SelectItem value="Probationary">Probationary</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            <div className="mt-3 space-y-2">
-                              <Label className="text-xs">Applies to</Label>
-                              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                                <Checkbox
-                                  checked={editChecklistAllPositions}
-                                  onCheckedChange={(v) => setEditChecklistAllPositions(v === true)}
-                                />
-                                All positions
-                              </label>
-                              {!editChecklistAllPositions && (
-                                <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-md border border-border p-2">
-                                  {knownPositions.map((p) => (
-                                    <label
-                                      key={p.id}
-                                      className="flex cursor-pointer items-center gap-2 text-xs"
-                                    >
-                                      <Checkbox
-                                        checked={editChecklistPositions.includes(p.title)}
-                                        onCheckedChange={(v) =>
-                                          setEditChecklistPositions((prev) =>
-                                            v === true
-                                              ? [...prev, p.title]
-                                              : prev.filter((t) => t !== p.title),
-                                          )
-                                        }
-                                      />
-                                      {p.title}
-                                    </label>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                            <div className="mt-3 space-y-2 rounded-lg border border-border/70 bg-muted/20 p-2.5">
-                              <div className="flex gap-2">
+                        <Dialog
+                          open={editingChecklistId === c.id}
+                          onOpenChange={(open) => {
+                            if (!open) cancelEditMasterChecklist();
+                          }}
+                        >
+                          <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
+                            <DialogHeader>
+                              <DialogTitle className="font-display text-xl">
+                                Edit checklist
+                              </DialogTitle>
+                              <DialogDescription>
+                                Update the name, stage, positions, and requirements.
+                              </DialogDescription>
+                            </DialogHeader>
+                            <div>
+                              <div className="space-y-2">
+                                <Label className="text-xs">Checklist name</Label>
                                 <Input
-                                  value={editChecklistNewItem}
-                                  onChange={(e) => setEditChecklistNewItem(e.target.value)}
-                                  placeholder="Requirement name…"
-                                  className="h-8 text-xs"
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !showEditItemDetails) {
-                                      e.preventDefault();
+                                  value={editChecklistTitle}
+                                  onChange={(e) => setEditChecklistTitle(e.target.value)}
+                                  placeholder="Checklist title"
+                                />
+                              </div>
+                              <div className="mt-3 space-y-2">
+                                <Label className="text-xs">Stage</Label>
+                                <Select
+                                  value={editChecklistPhase}
+                                  onValueChange={(v) =>
+                                    setEditChecklistPhase(v as "Pre-onboarding" | "Probationary")
+                                  }
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Pre-onboarding">Pre-onboarding</SelectItem>
+                                    <SelectItem value="Probationary">Probationary</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div className="mt-3 space-y-2">
+                                <Label className="text-xs">Applies to</Label>
+                                <label className="flex cursor-pointer items-center gap-2 text-sm">
+                                  <Checkbox
+                                    checked={editChecklistAllPositions}
+                                    onCheckedChange={(v) =>
+                                      setEditChecklistAllPositions(v === true)
+                                    }
+                                  />
+                                  All positions
+                                </label>
+                                {!editChecklistAllPositions && (
+                                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-md border border-border p-2">
+                                    {knownPositions.map((p) => (
+                                      <label
+                                        key={p.id}
+                                        className="flex cursor-pointer items-center gap-2 text-xs"
+                                      >
+                                        <Checkbox
+                                          checked={editChecklistPositions.includes(p.title)}
+                                          onCheckedChange={(v) =>
+                                            setEditChecklistPositions((prev) =>
+                                              v === true
+                                                ? [...prev, p.title]
+                                                : prev.filter((t) => t !== p.title),
+                                            )
+                                          }
+                                        />
+                                        {p.title}
+                                      </label>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="mt-3 space-y-2 rounded-lg border border-border/70 bg-muted/20 p-2.5">
+                                <div className="flex gap-2">
+                                  <Input
+                                    value={editChecklistNewItem}
+                                    onChange={(e) => setEditChecklistNewItem(e.target.value)}
+                                    placeholder="Requirement name…"
+                                    className="h-8 text-xs"
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" && !showEditItemDetails) {
+                                        e.preventDefault();
+                                        const v = editChecklistNewItem.trim();
+                                        if (!v) return;
+                                        setEditChecklistRichItems((prev) => [
+                                          ...prev,
+                                          {
+                                            item_text: v,
+                                            requires_upload: editItemRequiresUpload,
+                                            ...(editItemInstructions.trim()
+                                              ? { instructions: editItemInstructions.trim() }
+                                              : {}),
+                                            ...(editItemUploadPlaceholder.trim()
+                                              ? {
+                                                  upload_placeholder:
+                                                    editItemUploadPlaceholder.trim(),
+                                                }
+                                              : {}),
+                                          },
+                                        ]);
+                                        setEditChecklistNewItem("");
+                                        setEditItemInstructions("");
+                                        setEditItemUploadPlaceholder("");
+                                      }
+                                    }}
+                                  />
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-8 text-xs cursor-pointer"
+                                    onClick={() => setShowEditItemDetails(!showEditItemDetails)}
+                                  >
+                                    {showEditItemDetails ? "Simple" : "Configure"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-8 cursor-pointer"
+                                    onClick={() => {
                                       const v = editChecklistNewItem.trim();
                                       if (!v) return;
                                       setEditChecklistRichItems((prev) => [
@@ -1581,254 +3070,207 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                       setEditChecklistNewItem("");
                                       setEditItemInstructions("");
                                       setEditItemUploadPlaceholder("");
-                                    }
-                                  }}
-                                />
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-8 text-xs cursor-pointer"
-                                  onClick={() => setShowEditItemDetails(!showEditItemDetails)}
-                                >
-                                  {showEditItemDetails ? "Simple" : "Configure"}
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  className="h-8 cursor-pointer"
-                                  onClick={() => {
-                                    const v = editChecklistNewItem.trim();
-                                    if (!v) return;
-                                    setEditChecklistRichItems((prev) => [
-                                      ...prev,
-                                      {
-                                        item_text: v,
-                                        requires_upload: editItemRequiresUpload,
-                                        ...(editItemInstructions.trim()
-                                          ? { instructions: editItemInstructions.trim() }
-                                          : {}),
-                                        ...(editItemUploadPlaceholder.trim()
-                                          ? { upload_placeholder: editItemUploadPlaceholder.trim() }
-                                          : {}),
-                                      },
-                                    ]);
-                                    setEditChecklistNewItem("");
-                                    setEditItemInstructions("");
-                                    setEditItemUploadPlaceholder("");
-                                  }}
-                                >
-                                  <Plus className="h-3.5 w-3.5" />
-                                </Button>
-                              </div>
-
-                              {showEditItemDetails && (
-                                <div className="space-y-2 pt-2 border-t border-border/60 text-xs">
-                                  <div className="space-y-1">
-                                    <Label className="text-[10px] text-muted-foreground">
-                                      Instructions
-                                    </Label>
-                                    <Input
-                                      value={editItemInstructions}
-                                      onChange={(e) => setEditItemInstructions(e.target.value)}
-                                      placeholder="e.g. Upload scanned original document..."
-                                      className="h-7 text-xs"
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <Label className="text-[10px] text-muted-foreground">
-                                      Upload Placeholder / Hint
-                                    </Label>
-                                    <Input
-                                      value={editItemUploadPlaceholder}
-                                      onChange={(e) => setEditItemUploadPlaceholder(e.target.value)}
-                                      placeholder="e.g. Upload PDF or clear scan..."
-                                      className="h-7 text-xs"
-                                    />
-                                  </div>
-                                  <label className="flex items-center gap-2 cursor-pointer pt-0.5">
-                                    <Checkbox
-                                      checked={editItemRequiresUpload}
-                                      onCheckedChange={(v) => setEditItemRequiresUpload(v === true)}
-                                    />
-                                    <span className="font-medium text-[11px]">
-                                      Require document upload
-                                    </span>
-                                  </label>
-                                </div>
-                              )}
-                            </div>
-
-                            <ul className="mt-3 space-y-1.5">
-                              {editChecklistRichItems.map((item, i) => (
-                                <li
-                                  key={`${item.item_text}-${i}`}
-                                  className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
-                                >
-                                  <div className="min-w-0">
-                                    <span className="font-medium">{item.item_text}</span>
-                                    {item.instructions && (
-                                      <p className="text-[10px] text-muted-foreground truncate">
-                                        {item.instructions}
-                                      </p>
-                                    )}
-                                  </div>
-                                  <div className="flex shrink-0 items-center gap-1">
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-6 w-6 cursor-pointer"
-                                      onClick={() =>
-                                        setConfirmDelete({
-                                          kind: "item",
-                                          index: i,
-                                          label: item.item_text,
-                                        })
-                                      }
-                                      aria-label={`Delete ${item.item_text}`}
-                                      title="Delete checklist item"
-                                    >
-                                      <Trash2 className="h-3 w-3" />
-                                    </Button>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-6 w-6 cursor-pointer text-primary"
-                                      aria-label={`Configure ${item.item_text}`}
-                                      title="Configure checklist item"
-                                      onClick={() => configureMasterChecklistItem(i)}
-                                    >
-                                      <Pencil className="h-3 w-3" />
-                                    </Button>
-                                  </div>
-                                </li>
-                              ))}
-                            </ul>
-                            <div className="mt-3 flex justify-end gap-2">
-                              <Button
-                                variant="outline"
-                                className="cursor-pointer text-xs h-8"
-                                onClick={cancelEditMasterChecklist}
-                              >
-                                <X className="mr-1.5 h-3.5 w-3.5" /> Cancel
-                              </Button>
-                              <Button
-                                className="cursor-pointer text-xs h-8"
-                                onClick={saveEditMasterChecklist}
-                              >
-                                <Save className="mr-1.5 h-3.5 w-3.5" /> Save Configuration
-                              </Button>
-                            </div>
-                          </>
-                        ) : (
-                          <>
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="font-medium">{c.title}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {c.items.length} item{c.items.length === 1 ? "" : "s"}
-                                </p>
-                                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                  <Badge variant="outline" className="text-[0.65rem]">
-                                    {c.phase ?? "Probationary"}
-                                  </Badge>
-                                  <Badge variant="outline" className="text-[0.65rem]">
-                                    {c.positions === "all" || !c.positions
-                                      ? "All positions"
-                                      : `${c.positions.length} position${c.positions.length === 1 ? "" : "s"}`}
-                                  </Badge>
-                                  <Badge
-                                    variant="outline"
-                                    className={cn(
-                                      "text-[0.65rem]",
-                                      (c.status ?? "Active") === "Active"
-                                        ? "border-success/30 bg-success/15 text-success"
-                                        : "border-border bg-muted text-muted-foreground",
-                                    )}
+                                    }}
                                   >
-                                    {c.status ?? "Active"}
-                                  </Badge>
+                                    <Plus className="h-3.5 w-3.5" />
+                                  </Button>
                                 </div>
+
+                                {showEditItemDetails && (
+                                  <div className="space-y-2 pt-2 border-t border-border/60 text-xs">
+                                    <div className="space-y-1">
+                                      <Label className="text-[10px] text-muted-foreground">
+                                        Instructions
+                                      </Label>
+                                      <Input
+                                        value={editItemInstructions}
+                                        onChange={(e) => setEditItemInstructions(e.target.value)}
+                                        placeholder="e.g. Upload scanned original document..."
+                                        className="h-7 text-xs"
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-[10px] text-muted-foreground">
+                                        Upload Placeholder / Hint
+                                      </Label>
+                                      <Input
+                                        value={editItemUploadPlaceholder}
+                                        onChange={(e) =>
+                                          setEditItemUploadPlaceholder(e.target.value)
+                                        }
+                                        placeholder="e.g. Upload PDF or clear scan..."
+                                        className="h-7 text-xs"
+                                      />
+                                    </div>
+                                    <label className="flex items-center gap-2 cursor-pointer pt-0.5">
+                                      <Checkbox
+                                        checked={editItemRequiresUpload}
+                                        onCheckedChange={(v) =>
+                                          setEditItemRequiresUpload(v === true)
+                                        }
+                                      />
+                                      <span className="font-medium text-[11px]">
+                                        Require document upload
+                                      </span>
+                                    </label>
+                                  </div>
+                                )}
                               </div>
-                              <div className="flex shrink-0 gap-1">
+
+                              <ul className="mt-3 space-y-1.5">
+                                {editChecklistRichItems.map((item, i) => (
+                                  <li
+                                    key={`${item.item_text}-${i}`}
+                                    className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <span className="font-medium">{item.item_text}</span>
+                                      {item.instructions && (
+                                        <p className="text-[10px] text-muted-foreground truncate">
+                                          {item.instructions}
+                                        </p>
+                                      )}
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-6 w-6 cursor-pointer"
+                                        onClick={() =>
+                                          setConfirmDelete({
+                                            kind: "item",
+                                            index: i,
+                                            label: item.item_text,
+                                          })
+                                        }
+                                        aria-label={`Delete ${item.item_text}`}
+                                        title="Delete checklist item"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </Button>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-6 w-6 cursor-pointer text-primary"
+                                        aria-label={`Configure ${item.item_text}`}
+                                        title="Configure checklist item"
+                                        onClick={() => configureMasterChecklistItem(i)}
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </Button>
+                                    </div>
+                                  </li>
+                                ))}
+                              </ul>
+                              <div className="mt-4 flex justify-end gap-2">
                                 <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-8 cursor-pointer text-xs"
-                                  onClick={() =>
-                                    hireStore.updateMasterChecklist(c.id, {
-                                      status:
-                                        (c.status ?? "Active") === "Active" ? "Closed" : "Active",
-                                    })
-                                  }
+                                  variant="outline"
+                                  className="cursor-pointer"
+                                  onClick={cancelEditMasterChecklist}
                                 >
-                                  {(c.status ?? "Active") === "Active" ? "Close" : "Activate"}
+                                  Cancel
                                 </Button>
                                 <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 cursor-pointer text-primary hover:bg-primary/10"
-                                  aria-label={`Edit configuration for ${c.title}`}
-                                  title="Edit configuration"
-                                  onClick={() => startEditMasterChecklist(c.id)}
+                                  className="cursor-pointer"
+                                  onClick={saveEditMasterChecklist}
                                 >
-                                  <Pencil className="h-4 w-4" />
-                                </Button>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 cursor-pointer hover:text-destructive"
-                                  aria-label={`Delete ${c.title}`}
-                                  title="Delete checklist"
-                                  onClick={() =>
-                                    setConfirmDelete({ kind: "template", id: c.id, label: c.title })
-                                  }
-                                >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Save className="mr-1.5 h-4 w-4" /> Save checklist
                                 </Button>
                               </div>
                             </div>
-                            <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
-                              {c.items.map((item, i) => (
-                                <li key={`${item}-${i}`} className="flex items-center gap-2">
-                                  <Circle className="h-3 w-3 shrink-0" />
-                                  {item}
-                                </li>
-                              ))}
-                            </ul>
-                          </>
-                        )}
+                          </DialogContent>
+                        </Dialog>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-medium">{c.title}</p>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              <Badge variant="outline" className="text-[0.65rem]">
+                                {c.phase ?? "Probationary"}
+                              </Badge>
+                              <Badge variant="outline" className="text-[0.65rem]">
+                                {c.positions === "all" || !c.positions
+                                  ? "All positions"
+                                  : `${c.positions.length} position${c.positions.length === 1 ? "" : "s"}`}
+                              </Badge>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[0.65rem]",
+                                  (c.status ?? "Active") === "Active"
+                                    ? "border-success/30 bg-success/15 text-success"
+                                    : "border-border bg-muted text-muted-foreground",
+                                )}
+                              >
+                                {c.status ?? "Active"}
+                              </Badge>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 cursor-pointer text-xs"
+                              onClick={() =>
+                                hireStore.updateMasterChecklist(c.id, {
+                                  status: (c.status ?? "Active") === "Active" ? "Closed" : "Active",
+                                })
+                              }
+                            >
+                              {(c.status ?? "Active") === "Active" ? "Close" : "Activate"}
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 cursor-pointer text-primary hover:bg-primary/10"
+                              aria-label={`Edit configuration for ${c.title}`}
+                              title="Edit configuration"
+                              onClick={() => startEditMasterChecklist(c.id)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 cursor-pointer hover:text-destructive"
+                              aria-label={`Delete ${c.title}`}
+                              title="Delete checklist"
+                              onClick={() =>
+                                setConfirmDelete({ kind: "template", id: c.id, label: c.title })
+                              }
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <ul className="mt-3 space-y-1 text-sm text-muted-foreground">
+                          {c.items.map((item, i) => (
+                            <li key={`${item}-${i}`} className="flex items-center gap-2">
+                              <Circle className="h-3 w-3 shrink-0" />
+                              {item}
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     ))}
-                    {masterChecklists.length === 0 && (
+                    {checklistPage.pageItems.length === 0 && (
                       <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                        No checklist yet — create one above.
+                        {masterChecklists.length === 0
+                          ? "No checklist yet — create one."
+                          : "No checklist matches your search."}
                       </p>
                     )}
                   </div>
 
-                  <div className="order-1">
-                    {!showCreateChecklist ? (
-                      <Button
-                        className="w-full cursor-pointer"
-                        onClick={() => setShowCreateChecklist(true)}
-                      >
-                        <ClipboardList className="mr-1.5 h-4 w-4" /> Create checklist
-                      </Button>
-                    ) : (
-                      <>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="eyebrow">New checklist</span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 cursor-pointer text-xs"
-                            onClick={() => setShowCreateChecklist(false)}
-                          >
-                            <X className="mr-1 h-3.5 w-3.5" /> Close
-                          </Button>
-                        </div>
-                        <div className="mt-2 space-y-2">
+                  <Dialog open={showCreateChecklist} onOpenChange={setShowCreateChecklist}>
+                    <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
+                      <DialogHeader>
+                        <DialogTitle className="font-display text-xl">Create checklist</DialogTitle>
+                        <DialogDescription>
+                          Name the checklist, pick its stage, then add the requirements.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <div>
+                        <div className="space-y-2">
                           <Label className="text-xs">Checklist name</Label>
                           <Input
                             value={newChecklistTitle}
@@ -1915,7 +3357,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                             <div className="space-y-2.5 pt-2 border-t border-border/60 text-xs">
                               <div className="space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
-                                  Instructions for New Hire
+                                  Instructions
                                 </Label>
                                 <Input
                                   value={newItemInstructions}
@@ -1926,7 +3368,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                               </div>
                               <div className="space-y-1">
                                 <Label className="text-[11px] text-muted-foreground">
-                                  Upload Placeholder / File Hint
+                                  Upload hint
                                 </Label>
                                 <Input
                                   value={newItemUploadPlaceholder}
@@ -1940,9 +3382,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                   checked={newItemRequiresUpload}
                                   onCheckedChange={(v) => setNewItemRequiresUpload(v === true)}
                                 />
-                                <span className="font-medium">
-                                  Require document attachment / upload
-                                </span>
+                                <span className="font-medium">Require document upload</span>
                               </label>
                             </div>
                           )}
@@ -1980,15 +3420,21 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                             </li>
                           )}
                         </ul>
+                      </div>
+                      <DialogFooter>
                         <Button
-                          className="mt-3 w-full cursor-pointer"
-                          onClick={createMasterChecklist}
+                          variant="outline"
+                          className="cursor-pointer"
+                          onClick={() => setShowCreateChecklist(false)}
                         >
+                          Cancel
+                        </Button>
+                        <Button className="cursor-pointer" onClick={createMasterChecklist}>
                           <ClipboardList className="mr-1.5 h-4 w-4" /> Save checklist
                         </Button>
-                      </>
-                    )}
-                  </div>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
                 </div>
 
                 <div className="shrink-0 border-t border-border/60 pt-3">
@@ -2009,52 +3455,155 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             {/* REQUESTED CHECKLISTS — reference items raised by Performance for checklist creation. */}
             <Card className="flex h-[46rem] flex-col border-border/70 xl:order-1">
               <CardContent className="flex min-h-0 flex-1 flex-col p-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                      <Send className="h-5 w-5 text-primary" /> Requested Checklists
-                    </h2>
-                  </div>
-                  <Badge variant="secondary">{requestedItems.length} requested</Badge>
-                </div>
+                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                  <Send className="h-5 w-5 text-primary" /> Requested Checklists
+                </h2>
 
-                <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_13rem_auto]">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Checklist Item info</Label>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative min-w-0 flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      value={reqItemDraft}
-                      onChange={(e) => setReqItemDraft(e.target.value)}
-                      placeholder="e.g. Barista certification copy"
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addRequestedItem();
-                        }
-                      }}
+                      value={requestSearch}
+                      onChange={(e) => setRequestSearch(e.target.value)}
+                      placeholder="Search requests…"
+                      className="h-9 pl-8"
                     />
                   </div>
-                  <div className="space-y-1.5">
-                    <Label className="text-xs">Job position</Label>
-                    <Select value={reqPositionDraft} onValueChange={setReqPositionDraft}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select position" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">Select All (all positions)</SelectItem>
-                        {knownPositions.map((p) => (
-                          <SelectItem key={p.id} value={p.title}>
-                            {p.title}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-end">
-                    <Button className="w-full cursor-pointer sm:w-auto" onClick={addRequestedItem}>
-                      <Plus className="mr-1.5 h-4 w-4" /> Add request
-                    </Button>
-                  </div>
+                  <Select value={requestPositionFilter} onValueChange={setRequestPositionFilter}>
+                    <SelectTrigger className="h-9 w-full sm:w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All positions</SelectItem>
+                      {knownPositions.map((p) => (
+                        <SelectItem key={p.id} value={p.title}>
+                          {p.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="shrink-0 cursor-pointer"
+                    onClick={() => setShowAddRequest(true)}
+                  >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Add request
+                  </Button>
                 </div>
+
+                <Dialog open={showAddRequest} onOpenChange={setShowAddRequest}>
+                  <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle className="font-display text-xl">Add request</DialogTitle>
+                      <DialogDescription>
+                        Request a checklist item for a position. It appears in the list right away.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Checklist Item info</Label>
+                        <Input
+                          value={reqItemDraft}
+                          onChange={(e) => setReqItemDraft(e.target.value)}
+                          placeholder="e.g. Barista certification copy"
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              addRequestedItem();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Job position</Label>
+                        <Select value={reqPositionDraft} onValueChange={setReqPositionDraft}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select position" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All positions</SelectItem>
+                            {knownPositions.map((p) => (
+                              <SelectItem key={p.id} value={p.title}>
+                                {p.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button
+                        variant="outline"
+                        className="cursor-pointer"
+                        onClick={() => setShowAddRequest(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button className="cursor-pointer" onClick={addRequestedItem}>
+                        <Plus className="mr-1.5 h-4 w-4" /> Add request
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
+                <Dialog
+                  open={editingReqId !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setEditingReqId(null);
+                  }}
+                >
+                  <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                      <DialogTitle className="font-display text-xl">Edit request</DialogTitle>
+                      <DialogDescription>
+                        Change the requested item or the position it applies to.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Checklist Item info</Label>
+                        <Input
+                          value={editReqItem}
+                          onChange={(e) => setEditReqItem(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              saveRequestedItem();
+                            }
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Job position</Label>
+                        <Select value={editReqPosition} onValueChange={setEditReqPosition}>
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All positions</SelectItem>
+                            {knownPositions.map((p) => (
+                              <SelectItem key={p.id} value={p.title}>
+                                {p.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button
+                        variant="outline"
+                        className="cursor-pointer"
+                        onClick={() => setEditingReqId(null)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button className="cursor-pointer" onClick={saveRequestedItem}>
+                        <Save className="mr-1.5 h-4 w-4" /> Save
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
 
                 <div className="mt-4 min-h-0 flex-1 overflow-auto rounded-lg border border-border">
                   <table className="w-full text-sm">
@@ -2069,110 +3618,61 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                     <tbody>
                       {reqPage.pageItems.map((r) => (
                         <tr key={r.id} className="border-t border-border/70">
-                          {editingReqId === r.id ? (
-                            <>
-                              <td className="px-4 py-2">
-                                <Input
-                                  value={editReqItem}
-                                  onChange={(e) => setEditReqItem(e.target.value)}
-                                  className="h-8"
-                                />
-                              </td>
-                              <td className="px-4 py-2">
-                                <Select value={editReqPosition} onValueChange={setEditReqPosition}>
-                                  <SelectTrigger className="h-8">
-                                    <SelectValue />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="all">Select All (all positions)</SelectItem>
-                                    {knownPositions.map((p) => (
-                                      <SelectItem key={p.id} value={p.title}>
-                                        {p.title}
-                                      </SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              </td>
-                              <td className="px-4 py-2 text-xs text-muted-foreground">
-                                {r.requestedAt}
-                              </td>
-                              <td className="px-4 py-2 text-right">
-                                <div className="flex justify-end gap-1.5">
-                                  <Button
-                                    size="sm"
-                                    className="h-8 cursor-pointer"
-                                    onClick={saveRequestedItem}
-                                  >
-                                    Save
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    className="h-8 cursor-pointer"
-                                    onClick={() => setEditingReqId(null)}
-                                  >
-                                    Cancel
-                                  </Button>
-                                </div>
-                              </td>
-                            </>
-                          ) : (
-                            <>
-                              <td className="px-4 py-2.5">{r.item}</td>
-                              <td className="px-4 py-2.5">
-                                <Badge
-                                  variant="outline"
-                                  className={cn(
-                                    "text-xs",
-                                    r.position === "all" &&
-                                      "border-gold/40 bg-gold/10 text-gold-foreground dark:text-gold",
-                                  )}
-                                >
-                                  {r.position === "all" ? "All positions" : r.position}
-                                </Badge>
-                              </td>
-                              <td className="px-4 py-2.5 text-xs text-muted-foreground">
-                                {r.requestedBy} · {r.requestedAt}
-                              </td>
-                              <td className="px-4 py-2.5 text-right">
-                                <div className="flex justify-end gap-1">
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8 cursor-pointer"
-                                    aria-label="Edit requested item"
-                                    onClick={() => startEditRequestedItem(r)}
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8 cursor-pointer"
-                                    aria-label="Delete requested item"
-                                    onClick={() =>
-                                      setConfirmDelete({
-                                        kind: "requested",
-                                        id: r.id,
-                                        label: r.item,
-                                      })
-                                    }
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </div>
-                              </td>
-                            </>
-                          )}
+                          <td className="px-4 py-2.5">{r.item}</td>
+                          <td className="px-4 py-2.5">
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                "text-xs",
+                                r.position === "all" &&
+                                  "border-gold/40 bg-gold/10 text-gold-foreground",
+                              )}
+                            >
+                              {r.position === "all" ? "All positions" : r.position}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-2.5 text-xs text-muted-foreground">
+                            {r.requestedBy} · {r.requestedAt}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 cursor-pointer"
+                                aria-label="Edit requested item"
+                                onClick={() => startEditRequestedItem(r)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 cursor-pointer"
+                                aria-label="Delete requested item"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    kind: "requested",
+                                    id: r.id,
+                                    label: r.item,
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
-                      {requestedItems.length === 0 && (
+                      {reqPage.total === 0 && (
                         <tr>
                           <td
                             colSpan={4}
                             className="px-4 py-8 text-center text-sm text-muted-foreground"
                           >
-                            No requested checklist items yet.
+                            {requestedItems.length === 0
+                              ? "No requested checklist items yet."
+                              : "No requests match your search."}
                           </td>
                         </tr>
                       )}
@@ -2194,127 +3694,6 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-
-        <TabsContent value="submissions" className="mt-4 space-y-6">
-          {/* HR REVIEW QUEUE — every submitted-but-unverified item across
-              hires. Verifying notifies the employee; returning sends the
-              correction note back to their checklist. */}
-          <Card className="border-border/70">
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3">
-              <div>
-                <CardTitle className="flex items-center gap-2 font-display text-xl font-semibold">
-                  <Inbox className="h-5 w-5 text-primary" /> Submissions Awaiting Review
-                </CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {submissions.length === 0
-                    ? "Nothing pending — new employee uploads land here."
-                    : `${submissions.length} submission${submissions.length === 1 ? "" : "s"} need${submissions.length === 1 ? "s" : ""} verification.`}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-9 cursor-pointer"
-                onClick={loadSubmissions}
-                disabled={subLoading}
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5 mr-1.5", subLoading && "animate-spin")} />
-                Refresh
-              </Button>
-            </CardHeader>
-            <CardContent>
-              {subLoading ? (
-                <ListSkeleton items={4} />
-              ) : submissions.length === 0 ? (
-                <ListEmptyState
-                  subject="submissions awaiting review"
-                />
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>New Hire</TableHead>
-                      <TableHead>Requirement</TableHead>
-                      <TableHead>Submitted</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {submissions.map((s) => (
-                      <TableRow key={s.employee_onboarding_item_id}>
-                        <TableCell>
-                          <p className="text-sm font-semibold">{s.hire_name}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {s.hire_stage ?? "Probationary"}
-                            {s.returned_count > 0 ? ` · returned ${s.returned_count}×` : ""}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <p className="text-sm">{s.item_text}</p>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            {s.phase && (
-                              <Badge variant="outline" className="text-[10px]">
-                                {s.phase}
-                              </Badge>
-                            )}
-                            {s.file_name && (
-                              <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                                <FileCheck2 className="h-3 w-3 text-primary" />
-                                {s.file_name}
-                              </span>
-                            )}
-                          </div>
-                          {s.notes && (
-                            <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">
-                              Note: {s.notes}
-                            </p>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                          {s.submitted_at
-                            ? new Date(s.submitted_at).toLocaleDateString("en-US", {
-                                month: "short",
-                                day: "numeric",
-                              })
-                            : "—"}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <Button
-                              size="sm"
-                              className="h-8 cursor-pointer text-xs"
-                              disabled={verifyingId === s.employee_onboarding_item_id}
-                              onClick={() => handleVerifySubmission(s)}
-                            >
-                              {verifyingId === s.employee_onboarding_item_id ? (
-                                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                              )}
-                              Verify
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-8 cursor-pointer text-xs"
-                              onClick={() => {
-                                setReturnTarget(s);
-                                setReturnNote(s.review_note ?? "");
-                              }}
-                            >
-                              <RotateCcw className="mr-1 h-3.5 w-3.5" />
-                              Return
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
         </TabsContent>
       </Tabs>
 
@@ -2354,43 +3733,53 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Auto-Regularization</DialogTitle>
             <DialogDescription>
-              Set the maximum probationary period in days of work. A probationary hire who keeps
-              working past this many days without a completed evaluation is regularized
-              automatically by operation of law. This applies to every probationary hire and is
-              shared across all admin sessions.
+              A hire who keeps working past this cap without a completed evaluation becomes regular
+              by operation of law.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 rounded-lg border border-gold/40 bg-gold/5 p-4 text-sm">
-            <p className="text-muted-foreground">
-              Legal basis — Art. 296 of the Labor Code (DOLE 6-month rule): an employee allowed to
-              work past the maximum probationary period without a formal evaluation, notice of
-              termination or extension is{" "}
+          <div className="space-y-2 rounded-lg border border-gold/40 bg-gold/5 px-4 py-3 text-sm text-muted-foreground">
+            <p>
+              Art. 296, Labor Code: working even one day past the maximum probationary period
+              without a formal evaluation makes the hire{" "}
               <span className="font-medium text-foreground">
-                deemed a regular employee by operation of law
+                a regular employee by operation of law
               </span>
-              , even for a single day past the cap.
+              .
             </p>
-            <p className="text-muted-foreground">
+            <p>
               Current threshold:{" "}
               <span className="font-medium text-foreground">
                 {autoRegDraft} days of work
-                {autoRegDraft === 180 ? " (6-month statutory default)" : ""}
+                {autoRegDraft === 180 ? " (6-month default)" : ""}
               </span>
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">
-              Maximum probationary period (days of work from the start date)
-            </Label>
+            <Label className="text-xs">Maximum probationary period (days of work)</Label>
             <Input
               type="number"
               min={1}
               value={autoRegDraft}
-              onChange={(e) => setAutoRegDraft(Math.max(1, Number(e.target.value) || 1))}
+              // Clamp only on blur — clamping inside onChange snaps the field
+              // back while typing (clearing/deleting "180" jumps to 1), which
+              // reads as "cannot edit / disabled".
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === "") {
+                  setAutoRegDraft(1);
+                  return;
+                }
+                const n = Number(raw);
+                setAutoRegDraft(Number.isFinite(n) ? n : autoRegDraft);
+              }}
+              onBlur={(e) => {
+                const n = Number(e.target.value);
+                if (!Number.isFinite(n) || n < 1) setAutoRegDraft(1);
+                else setAutoRegDraft(Math.floor(n));
+              }}
             />
             <p className="text-[0.7rem] text-muted-foreground">
-              The probationary hire's checklist must also be 100% complete with a requested
-              evaluation before auto-regularization fires.
+              Also requires a 100% checklist and a requested evaluation.
             </p>
           </div>
           <DialogFooter>
@@ -2456,26 +3845,55 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             </DialogTitle>
             <DialogDescription>
               {completingId
-                ? "Confirm this hire's details to move them to Probationary and create their portal account. Closing without saving keeps them in Pre-onboarding."
-                : "Creates a pre-onboarding record with the standard requirements checklist, and adds the hire to Employee Records."}
+                ? "Confirm the details to move this hire to Probationary and create their portal account."
+                : "Creates a pre-onboarding record with the standard requirements checklist."}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
-            Account note: the employee portal account is created with the default password{" "}
-            <span className="font-medium text-foreground">{defaultPassword}</span> — the hire is
-            prompted to change it on first login.
+          <div className="rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
+            Portal account uses{" "}
+            <span className="font-medium text-foreground">
+              {passwordFromDb ? defaultPassword : "the system default password"}
+            </span>{" "}
+            — the hire changes it on first login.
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Full name</Label>
+              <div className="flex items-center justify-between">
+                <Label>Full name</Label>
+                {!nameLocked && candidateApplicants.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsManualName(!isManualName);
+                      setForm((prev) => ({ ...prev, name: "" }));
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    {isManualName ? "Select from applicants" : "Or type custom name"}
+                  </button>
+                )}
+              </div>
               {nameLocked ? (
                 <>
                   <Input value={form.name} readOnly className="bg-muted/50" />
                   <p className="text-[0.7rem] text-muted-foreground">
                     Accepted applicant — details carried over from assessment.
                   </p>
+                </>
+              ) : isManualName || candidateApplicants.length === 0 ? (
+                <>
+                  <Input
+                    placeholder="Enter hire's full name"
+                    value={form.name}
+                    onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                  />
+                  {candidateApplicants.length === 0 && (
+                    <p className="text-[0.7rem] text-muted-foreground">
+                      No applicants found — enter the candidate's name manually.
+                    </p>
+                  )}
                 </>
               ) : (
                 <Select
@@ -2501,7 +3919,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                       .filter((a) => !hires.some((h) => h.name === a.name))
                       .map((a) => (
                         <SelectItem key={a.id} value={a.name}>
-                          {a.name} — {a.position}
+                          {a.name} — {a.position} {a.stage ? `(${a.stage})` : ""}
                         </SelectItem>
                       ))}
                   </SelectContent>
@@ -2617,11 +4035,11 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
         </DialogContent>
       </Dialog>
 
-      {/* Return-for-correction dialog: HR explains what the employee must fix */}
+      {/* Return-for-correction dialog — opened from a submission in the checklist panel */}
       <Dialog
         open={returnTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) {
+        onOpenChange={(o) => {
+          if (!o) {
             setReturnTarget(null);
             setReturnNote("");
           }
@@ -2630,28 +4048,31 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <RotateCcw className="h-4 w-4 text-orange-500" /> Return for correction
+              <RotateCcw className="h-4 w-4 text-orange-500 dark:text-orange-400" /> Return for
+              correction
             </DialogTitle>
+            <DialogDescription>
+              “{returnTarget?.itemText}” goes back to the employee with your note so they can fix or
+              re-upload it. You can verify it here once they resubmit.
+            </DialogDescription>
           </DialogHeader>
-          <p className="text-xs text-muted-foreground">
-            {returnTarget && (
-              <>
-                <strong className="text-foreground">{returnTarget.item_text}</strong> ·{" "}
-                {returnTarget.hire_name}. The employee keeps their uploaded file and
-                sees this note on their checklist.
-              </>
-            )}
-          </p>
-          <Textarea
-            value={returnNote}
-            onChange={(e) => setReturnNote(e.target.value)}
-            placeholder="e.g. The NBI clearance photo is blurry — please re-upload a clear scan."
-            rows={4}
-            className="text-xs"
-          />
+          <div className="space-y-1.5">
+            <Label htmlFor="return-correction-note" className="text-xs font-semibold">
+              Reason for return
+            </Label>
+            <Textarea
+              id="return-correction-note"
+              value={returnNote}
+              onChange={(e) => setReturnNote(e.target.value)}
+              placeholder="e.g. The uploaded document is blurry — please re-upload a clearer copy."
+              rows={3}
+              className="text-xs"
+            />
+          </div>
           <DialogFooter>
             <Button
               variant="outline"
+              className="cursor-pointer"
               onClick={() => {
                 setReturnTarget(null);
                 setReturnNote("");
@@ -2659,13 +4080,16 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             >
               Cancel
             </Button>
-            <Button onClick={handleReturnSubmission} disabled={returnBusy}>
+            <Button className="cursor-pointer" onClick={submitReturn} disabled={returnBusy}>
               {returnBusy ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                <>
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> Sending...
+                </>
               ) : (
-                <Send className="mr-1.5 h-3.5 w-3.5" />
+                <>
+                  <RotateCcw className="mr-1.5 h-4 w-4" /> Return for correction
+                </>
               )}
-              Send correction
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2717,8 +4141,6 @@ function EmployeeChecklistRow({
   onView: (i: EmployeeChecklistItem) => void;
 }) {
   const submitted = Boolean(item.submittedAt || item.fileName || item.notes);
-  /** Pre-onboarding items are HR-owned context — visible but not actionable. */
-  const readOnly = item.phase === "Pre-onboarding";
   /** HR sent the submission back with a correction note. */
   const returned = !item.done && !!item.reviewNote;
 
@@ -2760,7 +4182,7 @@ function EmployeeChecklistRow({
                 item.done
                   ? "bg-success/10 text-success border-success/30 text-[10px]"
                   : returned
-                    ? "bg-orange-500/10 text-orange-600 border-orange-500/30 text-[10px]"
+                    ? "bg-orange-500/10 text-orange-600 border-orange-500/30 text-[10px] dark:bg-orange-400/10 dark:text-orange-400 dark:border-orange-400/20"
                     : submitted
                       ? "bg-destructive/10 text-destructive border-destructive/30 text-[10px]"
                       : "bg-caution/10 text-caution border-caution/30 text-[10px]"
@@ -2774,11 +4196,6 @@ function EmployeeChecklistRow({
                     ? "Submitted · pending review"
                     : "Pending"}
             </Badge>
-            {readOnly && (
-              <Badge variant="outline" className="bg-muted/40 text-muted-foreground text-[10px]">
-                Pre-onboarding · view only
-              </Badge>
-            )}
             {item.fileName && (
               <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
                 <FileCheck2 className="h-3 w-3 text-primary" /> Attachment uploaded
@@ -2786,14 +4203,14 @@ function EmployeeChecklistRow({
             )}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">{item.date}</p>
-            {returned && (
-              <p className="text-[11px] text-orange-600 dark:text-orange-400 mt-1 leading-snug">
-                HR feedback: {item.reviewNote}
-                {typeof item.returnedCount === "number" && item.returnedCount > 1
-                  ? ` (returned ${item.returnedCount}×)`
-                  : ""}
-              </p>
-            )}
+          {returned && (
+            <p className="text-[11px] text-orange-600 dark:text-orange-400 mt-1 leading-snug">
+              HR feedback: {item.reviewNote}
+              {typeof item.returnedCount === "number" && item.returnedCount > 1
+                ? ` (returned ${item.returnedCount}×)`
+                : ""}
+            </p>
+          )}
         </div>
       </div>
 
@@ -2827,74 +4244,64 @@ export function EmployeeOnboarding() {
 
   const loadOnboarding = useCallback(() => {
     setLoading(true);
-    // Resolve the signed-in portal user from the auth session (NOT the mock
-    // profile) so the checklist always reflects the logged-in employee's own
-    // new-hire record from the database.
-    const authUser = getUser();
-    const myName = authUser?.full_name?.trim().toLowerCase() ?? "";
-    const myEmployeeId = authUser?.employee_id ?? null;
-    const isEmployeePortal = (authUser?.role ?? "").toLowerCase() === "employee";
+    // Employees use the ESS-safe endpoint (no New Hire Onboarding module
+    // permission needed): GET /ess/my-checklist returns { data, new_hire }
+    // where data is the same read-time union the admin pipeline sees —
+    // materialized rows + virtual items from Active templates matching the
+    // hire's stage + position. Falling back to the staff-only new-hires list
+    // keeps local/dev sessions working, but ESS is authoritative.
+    essApi
+      .myChecklist()
+      .then((res) => {
+        if (res.new_hire) {
+          const mine = {
+            new_hire_id: res.new_hire.new_hire_id,
+            new_hire_code: res.new_hire.new_hire_code,
+            name: res.new_hire.name,
+            stage: res.new_hire.stage,
+          } as ApiNewHire;
+          setNewHire(mine);
+          return { mine, apiItems: res.data as any[] };
+        }
+        // Fallback: resolve the signed-in portal user from the auth session
+        // (NOT the mock profile) so the checklist reflects the logged-in
+        // employee's own new-hire record from the database.
+        const authUser = getUser();
+        const myName = authUser?.full_name?.trim().toLowerCase() ?? "";
+        const myEmployeeId = authUser?.employee_id ?? null;
 
-    // Employees use the ESS-safe endpoint (staff /new-hires list needs the
-    // New Hire Onboarding module permission, which employees don't have).
-    // hireLookup resolves the hire header; itemLookup resolves the rows the
-    // same way so NO staff-only call fires on the employee portal.
-    const hireLookup: Promise<ApiNewHire | null> = isEmployeePortal
-      ? essApi
-          .myChecklist()
-          .then((res) => {
-            const nh = res?.new_hire;
-            if (!nh) return null;
-            const mine = {
-              new_hire_id: nh.new_hire_id,
-              new_hire_code: nh.new_hire_code,
-              name: nh.name,
-              email: authUser?.email ?? "",
-              phone: "",
-              stage: nh.stage,
-            } as ApiNewHire;
-            setNewHire(mine);
-            return mine;
-          })
-          .catch(() => null)
-      : newHiresApi
-          .list({ per_page: 100 })
-          .then((res) => {
-            const mine =
-              (myEmployeeId != null
-                ? res.data.find((h) => h.employee_id === myEmployeeId)
-                : undefined) ??
-              (myName ? res.data.find((h) => h.name.trim().toLowerCase() === myName) : undefined) ??
-              // Demo fallback: prefer a Probationary hire so the probationary
-              // checklist view stays populated straight from the database.
-              res.data.find((h) => h.stage === "Probationary") ??
-              res.data[0] ??
-              null;
-            setNewHire(mine);
-            return mine;
-          });
-
-    // ESS-safe rows come bundled with myChecklist; staff rows come from the
-    // staff onboarding-items endpoint. Keeps employee + staff shapes identical.
-    const itemLookup = (mine: ApiNewHire): Promise<any[]> =>
-      isEmployeePortal
-        ? essApi
-            .myChecklist()
-            .then((res) => res?.data ?? [])
-            .catch(() => [])
-        : onboardingItemsApi
+        return newHiresApi.list({ per_page: 100 }).then((listRes) => {
+          const mine =
+            (myEmployeeId != null
+              ? listRes.data.find((h) => h.employee_id === myEmployeeId)
+              : undefined) ??
+            (myName
+              ? listRes.data.find((h) => h.name.trim().toLowerCase() === myName)
+              : undefined) ??
+            // Demo fallback: prefer a Probationary hire so the probationary
+            // checklist view stays populated straight from the database.
+            listRes.data.find((h) => h.stage === "Probationary") ??
+            listRes.data[0] ??
+            null;
+          setNewHire(mine);
+          if (!mine) return null;
+          return onboardingItemsApi
             .listForNewHire(mine.new_hire_id)
-            .catch(() => []);
-
-    hireLookup
-      .then((mine) => {
-        if (!mine) return;
-        return itemLookup(mine).then((apiItems) => {
-          // All assigned phases are visible. Probationary items are fully
-          // actionable; Pre-onboarding items are read-only context (HR-owned)
-          // so new hires see what's coming without editing it.
+            .then((apiItems) => ({ mine, apiItems }));
+        });
+      })
+      .then((result) => {
+        if (!result) return;
+        const { apiItems } = result;
+        {
+          // Show the hire's full visible checklist (pre-onboarding + probationary).
+          // The API (NewHire::visibleOnboardingItems) already returns only Active
+          // templates matching the hire's stage + position, so no phase filter
+          // here — filtering to Probationary only hid every active pre-onboarding
+          // template from employees.
+          const visibleItems = apiItems;
           setItems(
-            apiItems.map((i) => ({
+            visibleItems.map((i) => ({
               id: i.employee_onboarding_item_id
                 ? `chk-${i.employee_onboarding_item_id}`
                 : `virt-${i.template_item_id}`,
@@ -2925,12 +4332,12 @@ export function EmployeeOnboarding() {
                   : (i.submitted_at?.slice(0, 10) ?? "2026-08-01"),
               done: Boolean(i.done),
               rank: i.done ? 0 : i.submitted_at ? 1 : 2,
-              phase: ((i.phase ?? "Probationary") as Phase),
+              phase: (i.phase === "Pre-onboarding" ? "Pre-onboarding" : "Probationary") as Phase,
               reviewNote: (i.review_note ?? null) as string | null,
               returnedCount: (i.returned_count ?? 0) as number,
             })),
           );
-        });
+        }
       })
       .catch((err) => {
         console.warn("Could not load onboarding checklist from API:", err);
@@ -3030,6 +4437,8 @@ export function EmployeeOnboarding() {
         date: `Submitted ${new Date(submittedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · awaiting HR verification`,
         isoDate: submittedIso,
         submittedAt,
+        // Clear correction note on resubmission — the fresh upload supersedes it
+        reviewNote: null,
         ...(uploadedFileName ? { fileName: uploadedFileName } : {}),
         ...(uploadedFileUrl ? { fileUrl: uploadedFileUrl } : {}),
         ...(uploadNotes.trim() || viewingItem.notes
@@ -3126,65 +4535,17 @@ export function EmployeeOnboarding() {
     };
   }, [syncListHeight, filteredItems, viewingItem]);
 
-  // Calculate Tenure & 30-60-90-180 Day Probation Milestones
-  const hireDateStr = newHire?.start_date || "2026-08-01";
-  const hireDate = useMemo(() => new Date(hireDateStr), [hireDateStr]);
-  const now = useMemo(() => new Date(), []);
-
-  const elapsedDays = useMemo(() => {
-    const diffTime = Math.abs(now.getTime() - hireDate.getTime());
-    return Math.max(1, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-  }, [hireDate, now]);
-
-  const totalProbationDays = 180;
-  const currentMonthNum = Math.min(6, Math.max(1, Math.ceil(elapsedDays / 30)));
-  const daysRemaining = Math.max(0, totalProbationDays - elapsedDays);
-  const tenurePct = Math.min(100, Math.round((elapsedDays / totalProbationDays) * 100));
-
-  const regularizationDate = useMemo(() => {
-    const d = new Date(hireDate);
-    d.setDate(d.getDate() + 180);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  }, [hireDate]);
-
-  const milestones = [
-    {
-      id: "w1",
-      dayTarget: 7,
-      label: "Week 1",
-      title: "Orientation & Setup",
-      desc: "Biometrics, company policies & initial tooling",
-      status: elapsedDays >= 7 ? "completed" : "in-progress",
-      targetDate: new Date(hireDate.getTime() + 7 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    },
-    {
-      id: "m1",
-      dayTarget: 30,
-      label: "Month 1",
-      title: "30-Day Check-in",
-      desc: "Initial performance touchpoint with supervisor",
-      status: elapsedDays >= 30 ? "completed" : elapsedDays >= 7 ? "in-progress" : "upcoming",
-      targetDate: new Date(hireDate.getTime() + 30 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    },
-    {
-      id: "m3",
-      dayTarget: 90,
-      label: "Month 3",
-      title: "Mid-Probation Review",
-      desc: "Mid-term evaluation & KPI performance sync",
-      status: elapsedDays >= 90 ? "completed" : elapsedDays >= 30 ? "in-progress" : "upcoming",
-      targetDate: new Date(hireDate.getTime() + 90 * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-    },
-    {
-      id: "m6",
-      dayTarget: 180,
-      label: "Month 6",
-      title: "Regularization",
-      desc: "Final appraisal for regular employment status",
-      status: elapsedDays >= 180 ? "completed" : elapsedDays >= 90 ? "in-progress" : "upcoming",
-      targetDate: regularizationDate,
-    },
-  ];
+  /** Every format is password-protected: picking one opens the password gate. */
+  const handleExportEmployeeReport = (format: ReportFormat) => {
+    const data = buildEmployeeReportData();
+    if (!data) return;
+    if (data.rows.length === 0) {
+      toast.error("No checklist items to export.");
+      return;
+    }
+    setEmpCsvPending(format);
+    setEmpCsvOpen(true);
+  };
 
   const buildEmployeeReportData = (): ReportData | null => {
     if (!newHire) {
@@ -3213,133 +4574,121 @@ export function EmployeeOnboarding() {
     };
   };
 
+  const [empCsvOpen, setEmpCsvOpen] = useState(false);
+  const [empCsvBusy, setEmpCsvBusy] = useState(false);
+  const [empCsvPending, setEmpCsvPending] = useState<ReportFormat | null>(null);
+
+  const confirmEmployeeCsv = async (password: string) => {
+    if (!empCsvPending) return;
+    const format = empCsvPending;
+    const data = buildEmployeeReportData();
+    if (!data) return;
+    setEmpCsvBusy(true);
+    try {
+      await exportReport(data, format, { password });
+      const { zipName } = describeExport(data, format);
+      toast.success(
+        `Onboarding checklist exported as password-protected ${format.toUpperCase()} (${zipName}).`,
+      );
+      setEmpCsvOpen(false);
+      setEmpCsvPending(null);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Protected export failed.");
+    } finally {
+      setEmpCsvBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Employee Portal"
-        title="New Hire Onboarding"
-        description="Complete your onboarding requirements and track your employment stage."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" className="gap-2" onClick={loadOnboarding} disabled={loading}>
+      <div className="-mx-1 mb-4 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <UserPlus className="h-11 w-11 fill-current" strokeWidth={1.25} />
+            </span>
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                New Hire Onboarding
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Complete your requirements and track your probation progress.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-2"
+              onClick={loadOnboarding}
+              disabled={loading}
+            >
               <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} /> Refresh
             </Button>
-            <ReportMenu
-              report={() => buildEmployeeReportData() ?? { title: "My Onboarding Checklist", columns: [], rows: [] }}
-              recordCount={items.length}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" className="gap-2">
+                  <Download className="h-4 w-4" /> Generate Report
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={() => handleExportEmployeeReport("pdf")}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  <span className="flex items-center gap-1.5">
+                    Export as PDF <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleExportEmployeeReport("docx")}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  <span className="flex items-center gap-1.5">
+                    Export as DOCX <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleExportEmployeeReport("excel")}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  <span className="flex items-center gap-1.5">
+                    Export as Excel <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                  </span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleExportEmployeeReport("csv")}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  <span className="flex items-center gap-1.5">
+                    Export as CSV <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                  </span>
+                </DropdownMenuItem>
+                <p className="px-2 py-1.5 text-[11px] leading-snug text-muted-foreground">
+                  Every file is sealed in a password-protected ZIP (AES-256). You will be asked for
+                  a file password.
+                </p>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <SecureExportDialog
+              open={empCsvOpen}
+              onOpenChange={(o) => {
+                if (!empCsvBusy) {
+                  setEmpCsvOpen(o);
+                  if (!o) setEmpCsvPending(null);
+                }
+              }}
+              reportTitle="My Onboarding Checklist"
+              formatLabel={
+                !empCsvPending
+                  ? ""
+                  : empCsvPending === "pdf"
+                    ? "PDF"
+                    : empCsvPending === "docx"
+                      ? "DOCX"
+                      : empCsvPending === "excel"
+                        ? "Excel"
+                        : "CSV"
+              }
+              busy={empCsvBusy}
+              onConfirm={confirmEmployeeCsv}
             />
           </div>
-        }
-      />
-
-      {/* PROBATIONARY JOURNEY & MILESTONE TIMELINE */}
-      <Card className="border-border/70 shadow-xs overflow-hidden">
-        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3 bg-muted/20 border-b border-border/60">
-          <div>
-            <CardTitle className="font-display text-lg sm:text-xl font-semibold flex items-center gap-2">
-              <Compass className="h-5 w-5 text-primary" />
-              Probationary Journey &amp; Milestone Timeline
-            </CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Track your active tenure duration, 30-90-180 day performance touchpoints, and regularization pathway.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs font-semibold px-2.5 py-1 flex items-center gap-1.5 shadow-2xs">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              Day {elapsedDays} of {totalProbationDays} Active
-            </Badge>
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-xs font-semibold px-2.5 py-1">
-              Month {currentMonthNum} of 6
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="p-6 space-y-6">
-          {/* Stepper Progression Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {milestones.map((m) => {
-              const isCompleted = m.status === "completed";
-              const isInProgress = m.status === "in-progress";
-
-              return (
-                <div
-                  key={m.id}
-                  className={`relative rounded-xl border p-4 transition-all ${
-                    isCompleted
-                      ? "border-emerald-500/40 bg-emerald-500/5 dark:bg-emerald-950/15 shadow-2xs"
-                      : isInProgress
-                      ? "border-primary/60 bg-primary/5 shadow-xs ring-1 ring-primary/25"
-                      : "border-border/70 bg-muted/10 opacity-75"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
-                        isCompleted
-                          ? "bg-emerald-500/15 text-emerald-600 border border-emerald-500/30"
-                          : isInProgress
-                          ? "bg-primary text-primary-foreground font-semibold"
-                          : "bg-muted text-muted-foreground border border-border"
-                      }`}
-                    >
-                      {m.label}
-                    </span>
-
-                    {isCompleted ? (
-                      <div className="flex items-center gap-1 text-emerald-600 text-xs font-semibold">
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>Passed</span>
-                      </div>
-                    ) : isInProgress ? (
-                      <div className="flex items-center gap-1 text-primary text-xs font-semibold">
-                        <Clock className="h-4 w-4 animate-pulse" />
-                        <span>Current Stage</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1 text-muted-foreground text-xs font-medium">
-                        <Calendar className="h-3.5 w-3.5" />
-                        <span>{m.targetDate}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <h4 className="font-display text-sm font-bold text-foreground">
-                    {m.title}
-                  </h4>
-                  <p className="text-xs text-muted-foreground mt-1 leading-snug">
-                    {m.desc}
-                  </p>
-
-                  <div className="mt-3 pt-2.5 border-t border-border/60 flex items-center justify-between text-[11px]">
-                    <span className="text-muted-foreground">Target: Day {m.dayTarget}</span>
-                    <span className="font-semibold text-foreground">
-                      {isCompleted ? "Verified ✓" : isInProgress ? `Day ${elapsedDays} · Active` : m.targetDate}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Overall Probation Timeline Bar */}
-          <div className="rounded-xl border border-border/70 bg-muted/20 p-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs mb-2">
-              <span className="font-semibold text-foreground flex items-center gap-1.5">
-                <Flag className="h-3.5 w-3.5 text-primary" /> Overall Probationary Elapsed Progress
-              </span>
-              <span className="text-muted-foreground">
-                <strong className="text-primary font-bold">{tenurePct}%</strong> elapsed · <strong className="text-foreground">{daysRemaining} days</strong> remaining until regularization review
-              </span>
-            </div>
-            <Progress value={tenurePct} className="h-2.5" />
-            <div className="flex justify-between items-center text-[11px] text-muted-foreground mt-2">
-              <span>Start Date: <strong className="text-foreground">{hireDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</strong></span>
-              <span>Target Regularization: <strong className="text-foreground">{regularizationDate}</strong></span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
+        </div>
+      </div>
 
       {/* SPLIT VIEW CONTAINER: Checklist on Left, Task Detail Panel on Right.
           The checklist card keeps a constant 7-row height and DEFINES the
@@ -3353,9 +4702,6 @@ export function EmployeeOnboarding() {
                 <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
                   <ClipboardList className="h-5 w-5 text-primary" /> Onboarding Checklist
                 </h2>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Onboarding checklist requirements — probationary items are actionable, pre-onboarding items are view-only
-                </p>
               </div>
               <div className="flex items-center gap-2">
                 <div className="relative">
@@ -3381,13 +4727,25 @@ export function EmployeeOnboarding() {
               </div>
             </CardHeader>
             <CardContent className="flex min-h-0 flex-1 flex-col">
+              <div className="mb-3 rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                  <span className="font-semibold">Onboarding progress</span>
+                  <span className="text-muted-foreground">
+                    {completedCount}/{totalCount} requirements ·{" "}
+                    <span className="font-display text-sm font-semibold text-primary tabular-nums">
+                      {pct}%
+                    </span>
+                  </span>
+                </div>
+                <Progress value={pct} className="mt-2.5 h-2 [&>div]:bg-success" />
+              </div>
               <div ref={listScrollRef} className="-mr-2 overflow-y-auto pr-2">
                 {loading ? (
                   <ListSkeleton items={5} />
                 ) : filteredItems.length === 0 ? (
                   <div className="flex h-full items-center justify-center py-12 px-4 text-center text-sm text-muted-foreground">
                     {totalCount === 0
-                      ? "No onboarding checklist assigned yet — your HR admin will assign requirements once you start."
+                      ? "No probationary onboarding checklist assigned yet — your HR admin will assign requirements once you start."
                       : "No checklist items match the current filter."}
                   </div>
                 ) : (
@@ -3427,13 +4785,8 @@ export function EmployeeOnboarding() {
                       {viewingItem.done ? "Completed" : "Pending Action"}
                     </Badge>
                     <Badge variant="outline" className="text-xs">
-                      {viewingItem.phase}
+                      Probationary
                     </Badge>
-                    {viewingItem.phase === "Pre-onboarding" && (
-                      <Badge variant="outline" className="bg-muted/40 text-muted-foreground text-xs">
-                        View only · managed by HR
-                      </Badge>
-                    )}
                   </div>
                   <CardTitle className="font-display text-lg font-semibold leading-tight">
                     {viewingItem.title}
@@ -3463,7 +4816,7 @@ export function EmployeeOnboarding() {
 
                 {/* HR correction feedback — resubmit below to resolve it */}
                 {!viewingItem.done && viewingItem.reviewNote && (
-                  <div className="rounded-lg border border-orange-500/30 bg-orange-500/10 p-3 text-xs leading-relaxed">
+                  <div className="rounded-lg border border-orange-500/30 bg-orange-500/10 p-3 text-xs leading-relaxed dark:border-orange-400/20 dark:bg-orange-400/10">
                     <p className="font-semibold text-orange-600 dark:text-orange-400">
                       HR requested a correction
                       {typeof viewingItem.returnedCount === "number" &&
@@ -3475,20 +4828,29 @@ export function EmployeeOnboarding() {
                   </div>
                 )}
 
-                {/* Pre-onboarding items are HR-owned: details are visible,
-                    submission controls are hidden */}
-                {viewingItem.phase === "Pre-onboarding" && (
-                  <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed">
-                    This is a pre-onboarding requirement managed by HR. No action
-                    is needed from you here — it will unlock for submission if HR
-                    assigns it to your probationary checklist.
-                  </div>
-                )}
                 {/* Existing Uploaded Document */}
                 {viewingItem.fileName && (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/5 p-3">
+                  <div
+                    className={cn(
+                      "flex items-center justify-between gap-3 rounded-lg border p-3",
+                      viewingItem.done
+                        ? "border-success/30 bg-success/5"
+                        : viewingItem.reviewNote
+                          ? "border-orange-500/30 bg-orange-500/5 dark:border-orange-400/20 dark:bg-orange-400/5"
+                          : "border-primary/30 bg-primary/5",
+                    )}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <FileCheck2 className="h-5 w-5 text-success shrink-0" />
+                      <FileCheck2
+                        className={cn(
+                          "h-5 w-5 shrink-0",
+                          viewingItem.done
+                            ? "text-success"
+                            : viewingItem.reviewNote
+                              ? "text-orange-500 dark:text-orange-400"
+                              : "text-primary",
+                        )}
+                      />
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-foreground truncate">
                           {viewingItem.fileName}
@@ -3518,17 +4880,24 @@ export function EmployeeOnboarding() {
                   />
                 )}
 
-                {/* Upload Dropzone / Placeholder — only when the checklist
-                    item requires an upload; stretches to fill leftover
-                    vertical space in the card */}
-                {viewingItem.phase !== "Pre-onboarding" &&
-                  viewingItem.requiresUpload !== false && (
+                {/* Upload Dropzone — shown when the item is NOT yet verified
+                    by HR so the employee can attach / replace a document for
+                    initial submission OR for correction after HR return. */}
+                {!viewingItem.done && viewingItem.requiresUpload !== false && (
                   <div className="flex flex-1 flex-col gap-2">
                     <Label className="text-xs font-semibold">
-                      {viewingItem.fileName
-                        ? "Replace Attached Document"
-                        : "Upload Document Requirement"}
+                      {viewingItem.reviewNote
+                        ? "Upload Corrected Document"
+                        : viewingItem.fileName
+                          ? "Replace Attached Document"
+                          : "Upload Document Requirement"}
                     </Label>
+                    {viewingItem.reviewNote && (
+                      <p className="text-[11px] text-orange-600 dark:text-orange-400 leading-relaxed">
+                        HR returned this requirement for correction. Please upload the corrected
+                        file and resubmit.
+                      </p>
+                    )}
                     <div
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -3545,7 +4914,9 @@ export function EmployeeOnboarding() {
                         "relative flex min-h-[180px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors bg-card",
                         dragActive
                           ? "border-primary bg-primary/5"
-                          : "border-border hover:border-primary/50",
+                          : viewingItem.reviewNote
+                            ? "border-orange-500/40 hover:border-orange-500/70 dark:border-orange-400/30 dark:hover:border-orange-400/50"
+                            : "border-border hover:border-primary/50",
                       )}
                     >
                       <Upload
@@ -3557,7 +4928,9 @@ export function EmployeeOnboarding() {
                       <p className="text-xs font-medium text-foreground">
                         {uploadFile
                           ? uploadFile.name
-                          : viewingItem.uploadPlaceholder || "Choose a file or drag & drop here"}
+                          : viewingItem.reviewNote
+                            ? "Choose the corrected file or drag & drop here"
+                            : viewingItem.uploadPlaceholder || "Choose a file or drag & drop here"}
                       </p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         {dragActive
@@ -3567,6 +4940,7 @@ export function EmployeeOnboarding() {
                       <input
                         type="file"
                         className="absolute inset-0 opacity-0 cursor-pointer"
+                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) setUploadFile(file);
@@ -3592,21 +4966,101 @@ export function EmployeeOnboarding() {
                   </div>
                 )}
 
-                {/* Optional Notes — hidden for read-only pre-onboarding items */}
-                {viewingItem.phase !== "Pre-onboarding" && (
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-semibold">
-                    Notes / Details{" "}
-                    <span className="font-normal text-muted-foreground">(Optional)</span>
-                  </Label>
-                  <Textarea
-                    value={uploadNotes}
-                    onChange={(e) => setUploadNotes(e.target.value)}
-                    placeholder="Provide any additional reference number or notes for HR..."
-                    rows={3}
-                    className="text-xs"
-                  />
-                </div>
+                {/* Upload not required — but item not yet done, let employee
+                    still attach a supporting doc if they want to */}
+                {!viewingItem.done && viewingItem.requiresUpload === false && (
+                  <div className="flex flex-col gap-2">
+                    <Label className="text-xs font-semibold">
+                      Attach Supporting Document{" "}
+                      <span className="font-normal text-muted-foreground">(Optional)</span>
+                    </Label>
+                    <div
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragActive(true);
+                      }}
+                      onDragLeave={() => setDragActive(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setDragActive(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (file) setUploadFile(file);
+                      }}
+                      className={cn(
+                        "relative flex min-h-[100px] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors bg-card",
+                        dragActive
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-primary/50",
+                      )}
+                    >
+                      <Upload
+                        className={cn(
+                          "h-7 w-7 mb-1.5 transition-colors",
+                          dragActive ? "text-primary" : "text-muted-foreground",
+                        )}
+                      />
+                      <p className="text-xs font-medium text-foreground">
+                        {uploadFile ? uploadFile.name : "Choose a file or drag & drop here"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {dragActive ? "Release to attach" : "PDF, DOCX, PNG, JPG (up to 10MB)"}
+                      </p>
+                      <input
+                        type="file"
+                        className="absolute inset-0 opacity-0 cursor-pointer"
+                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) setUploadFile(file);
+                        }}
+                      />
+                    </div>
+                    {uploadFile && (
+                      <div className="flex items-center justify-between rounded-md bg-muted/40 p-2 text-xs">
+                        <span className="truncate max-w-[220px]">
+                          Selected: <strong>{uploadFile.name}</strong> (
+                          {(uploadFile.size / 1024).toFixed(0)} KB)
+                        </span>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-6 w-6 cursor-pointer"
+                          onClick={() => setUploadFile(null)}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Optional Notes — hidden once verified */}
+                {!viewingItem.done && (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold">
+                      Notes / Details{" "}
+                      <span className="font-normal text-muted-foreground">(Optional)</span>
+                    </Label>
+                    <Textarea
+                      value={uploadNotes}
+                      onChange={(e) => setUploadNotes(e.target.value)}
+                      placeholder={
+                        viewingItem.reviewNote
+                          ? "Explain the correction or provide additional notes for HR..."
+                          : "Provide any additional reference number or notes for HR..."
+                      }
+                      rows={3}
+                      className="text-xs"
+                    />
+                  </div>
+                )}
+
+                {/* Verified — read-only confirmation */}
+                {viewingItem.done && (
+                  <div className="flex items-center gap-2 rounded-lg border border-success/30 bg-success/5 p-3 text-xs text-success font-semibold">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    This requirement has been verified by HR. No further action needed.
+                  </div>
                 )}
 
                 {/* Action Buttons — pinned to the bottom of the card */}
@@ -3620,26 +5074,35 @@ export function EmployeeOnboarding() {
                       setUploadFile(null);
                     }}
                   >
-                    Cancel
+                    {viewingItem.done ? "Close" : "Cancel"}
                   </Button>
-                  {viewingItem.phase !== "Pre-onboarding" && (
-                  <Button
-                    size="sm"
-                    onClick={handleTaskSubmit}
-                    disabled={submitting}
-                    className="cursor-pointer text-xs h-9"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Saving...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="mr-1.5 h-3.5 w-3.5" />{" "}
-                        {uploadFile ? "Upload & Submit" : "Submit to HR"}
-                      </>
-                    )}
-                  </Button>
+                  {!viewingItem.done && (
+                    <Button
+                      size="sm"
+                      onClick={handleTaskSubmit}
+                      disabled={submitting}
+                      className={cn(
+                        "cursor-pointer text-xs h-9",
+                        viewingItem.reviewNote &&
+                          "bg-orange-600 hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600",
+                      )}
+                    >
+                      {submitting ? (
+                        <>
+                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> Saving...
+                        </>
+                      ) : viewingItem.reviewNote ? (
+                        <>
+                          <Send className="mr-1.5 h-3.5 w-3.5" />{" "}
+                          {uploadFile ? "Upload & Resubmit Correction" : "Resubmit to HR"}
+                        </>
+                      ) : (
+                        <>
+                          <Send className="mr-1.5 h-3.5 w-3.5" />{" "}
+                          {uploadFile ? "Upload & Submit" : "Submit to HR"}
+                        </>
+                      )}
+                    </Button>
                   )}
                 </div>
               </CardContent>

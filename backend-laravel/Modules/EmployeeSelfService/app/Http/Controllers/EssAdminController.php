@@ -5,14 +5,18 @@ namespace Modules\EmployeeSelfService\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Employee;
+use App\Models\EmployeeDocument;
 use App\Models\EssCategory;
 use App\Models\EssRequest;
-use App\Models\LeaveBalance;
+use App\Models\EssRequestStatusHistory;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Modules\EmployeeSelfService\Services\EssRequestWorkflow;
+use Modules\EmployeeSelfService\Services\EssRoutingService;
 
 class EssAdminController extends Controller
 {
@@ -21,7 +25,7 @@ class EssAdminController extends Controller
      */
     public function getRequests(Request $request): JsonResponse
     {
-        $query = EssRequest::with(['employee.department', 'category', 'assignedTo']);
+        $query = EssRequest::with(['employee.department', 'category', 'assignedTo', 'attachments', 'statusHistory']);
 
         if ($request->filled('department') && $request->department !== 'all') {
             $query->whereHas('employee.department', function ($q) use ($request) {
@@ -60,33 +64,69 @@ class EssAdminController extends Controller
             'total' => EssRequest::count(),
             'pending' => EssRequest::where('status', 'Pending')->count(),
             'under_review' => EssRequest::where('status', 'Under Review')->count(),
-            'approved' => EssRequest::where('status', 'Approved')->count(),
+            'for_dispatch' => EssRequest::where('status', 'For Dispatch')->count(),
+            'with_module' => EssRequest::where('status', 'With Module')->count(),
+            'for_release' => EssRequest::where('status', 'For Release')->count(),
+            // Legacy keys kept for older clients.
+            'approved' => EssRequest::where('status', 'For Release')->count(),
+            'for_fulfillment' => EssRequest::where('status', 'With Module')->count(),
             'completed' => EssRequest::where('status', 'Completed')->count(),
             'rejected' => EssRequest::where('status', 'Rejected')->count(),
-            'returned' => EssRequest::where('returned_count', '>', 0)->count(),
+            'returned' => EssRequest::where('status', 'Returned for Clarification')->count(),
+            'cancelled' => EssRequest::where('status', 'Cancelled')->count(),
         ];
+
+        $routing = app(EssRoutingService::class);
 
         return response()->json([
             'counts' => $counts,
-            'requests' => $allRequests->map(function ($r) {
+            'requests' => $allRequests->map(function ($r) use ($routing) {
                 return [
                     'id' => $r->request_code,
                     'db_id' => $r->ess_request_id,
-                    'employee' => $r->employee ? $r->employee->full_name : 'Unknown Employee',
-                    'employeeId' => $r->employee?->employee_code ?? 'EMP-0000',
-                    'department' => $r->employee?->department?->name ?? 'General',
-                    'category' => $r->category?->name ?? 'General',
-                    'category_code' => $r->category?->code ?? 'general',
+                    'employee' => $r->employee?->full_name ?? '',
+                    'employeeId' => $r->employee?->employee_code ?? '',
+                    'department' => $r->employee?->department?->name ?? '',
+                    'category' => $r->category?->name ?? '',
+                    'category_code' => $r->category?->code ?? '',
                     'type' => $r->request_type,
-                    'filed' => $r->filed_at?->toDateString() ?? Carbon::today()->toDateString(),
+                    'filed' => $r->filed_at?->toDateString() ?? '',
                     'date_from' => $r->date_from?->toDateString(),
                     'date_to' => $r->date_to?->toDateString(),
                     'status' => $r->status,
-                    'assignedTo' => $r->assignedTo?->full_name ?? ($r->status === 'Pending' ? 'Unassigned' : 'HR Admin'),
+                    'assignedTo' => $r->assignedTo?->full_name
+                        ?? ($r->status === 'Pending'
+                            ? 'Unassigned'
+                            : ($r->routed_module ? $routing->label($r->routed_module) : 'HR Admin')),
                     'details' => $r->details,
+                    'details_meta' => $r->details_meta,
                     'note' => $r->review_note,
                     'returnedCount' => $r->returned_count,
                     'attachment_path' => $r->attachment_path,
+                    'employeeDbId' => $r->employee_id,
+                    'completed_at' => $r->completed_at?->toIso8601String(),
+                    'module' => $r->routed_module,
+                    'module_label' => $r->routed_module ? $routing->label($r->routed_module) : null,
+                    'routed_at' => $r->routed_at?->toIso8601String(),
+                    'module_responded_at' => $r->module_responded_at?->toIso8601String(),
+                    'module_note' => $r->module_note,
+                    'module_reference' => $r->module_reference,
+                    'released_at' => $r->released_at?->toIso8601String(),
+                    'attachments' => $r->attachments->map(fn ($a) => [
+                        'id' => $a->ess_request_attachment_id,
+                        'direction' => $a->direction,
+                        'original_name' => $a->original_name,
+                        'mime_type' => $a->mime_type,
+                        'file_size_bytes' => $a->file_size_bytes,
+                        'has_file' => $a->file_path
+                            && Storage::disk('public')->exists(ltrim((string) $a->file_path, '/')),
+                    ])->values(),
+                    'has_fulfillment' => $r->attachments->contains(fn ($a) => $a->direction === 'hr'),
+                    'timeline' => $r->statusHistory->map(fn ($h) => [
+                        'status' => $h->status,
+                        'note' => $h->note,
+                        'at' => $h->created_at?->toIso8601String(),
+                    ])->values(),
                 ];
             }),
         ]);
@@ -94,91 +134,394 @@ class EssAdminController extends Controller
 
     /**
      * PATCH /api/v1/ess/admin/requests/{id}/status
+     *
+     * Legacy status endpoint. It can only move a request within the gate
+     * (Pending / Under Review / Returned / Cancelled). Approval, dispatch,
+     * completion and release have dedicated, guarded actions.
      */
     public function updateStatus(Request $request, $id): JsonResponse
     {
         $validated = $request->validate([
-            'status' => 'required|in:Pending,Under Review,Approved,Rejected,Completed,Returned for Clarification',
+            'status' => 'required|in:Pending,Under Review,Rejected,Returned for Clarification,Cancelled',
             'note' => 'nullable|string',
         ]);
 
-        $essRequest = EssRequest::where('request_code', $id)
-            ->orWhere('ess_request_id', $id)
-            ->first();
+        $essRequest = $this->findRequest($id);
 
         if (! $essRequest) {
             return response()->json(['message' => 'Request not found.'], 404);
         }
 
+        $workflow = app(EssRequestWorkflow::class);
         $user = $request->user();
         $targetStatus = $validated['status'];
-        $previousStatus = $essRequest->status;
 
-        if ($targetStatus === 'Returned for Clarification') {
-            $essRequest->status = 'Pending';
-            $essRequest->returned_count += 1;
-        } else {
-            $essRequest->status = $targetStatus;
+        // The legacy endpoint stays inside the gate. Module/release stages must
+        // go through review/dispatch/release so their invariants hold.
+        if (! in_array($essRequest->status, [
+            'Pending',
+            'Under Review',
+            'Returned for Clarification',
+        ], true)) {
+            return response()->json([
+                'message' => 'This request has moved past the review stage; use the guarded actions instead.',
+            ], 422);
         }
 
-        if ($user) {
-            $essRequest->assigned_to_user_id = $user->system_user_id;
+        if (
+            in_array($targetStatus, ['Rejected', 'Returned for Clarification'], true)
+            && trim((string) ($validated['note'] ?? '')) === ''
+        ) {
+            return response()->json([
+                'message' => $targetStatus === 'Rejected'
+                    ? 'A reason for rejection is required.'
+                    : 'A note explaining what clarification is needed is required.',
+            ], 422);
         }
 
-        if (! empty($validated['note'])) {
-            $essRequest->review_note = $validated['note'];
-        }
-
-        $essRequest->save();
-
-        // If Approved and is a Leave request, automatically deduct/update leave balances
-        if ($targetStatus === 'Approved' && $previousStatus !== 'Approved') {
-            if (stripos($essRequest->request_type, 'Leave') !== false) {
-                // Calculate days
-                $days = 1.0;
-                if ($essRequest->date_from && $essRequest->date_to) {
-                    $start = Carbon::parse($essRequest->date_from);
-                    $end = Carbon::parse($essRequest->date_to);
-                    $days = max(1.0, (float) ($end->diffInDays($start) + 1));
+        try {
+            if ($targetStatus === 'Rejected') {
+                $workflow->review($essRequest, $user, 'reject', $validated['note'] ?? null);
+            } elseif ($targetStatus === 'Returned for Clarification') {
+                $workflow->review($essRequest, $user, 'return', $validated['note'] ?? null);
+            } else {
+                $essRequest->status = $targetStatus;
+                if ($user) {
+                    $essRequest->assigned_to_user_id = $user->system_user_id;
                 }
-
-                // Determine leave type (Vacation, Sick, Emergency)
-                $leaveType = 'Vacation Leave';
-                if (stripos($essRequest->request_type, 'Sick') !== false) {
-                    $leaveType = 'Sick Leave';
-                } elseif (stripos($essRequest->request_type, 'Emergency') !== false) {
-                    $leaveType = 'Emergency Leave';
+                if (! empty($validated['note'])) {
+                    $essRequest->review_note = $validated['note'];
                 }
+                $essRequest->save();
 
-                $balance = LeaveBalance::firstOrCreate([
-                    'employee_id' => $essRequest->employee_id,
-                    'leave_type' => $leaveType,
-                    'period_year' => Carbon::today()->year,
-                ], [
-                    'total_days' => 15.0,
-                    'used_days' => 0.0,
+                EssRequestStatusHistory::create([
+                    'ess_request_id' => $essRequest->ess_request_id,
+                    'status' => $essRequest->status,
+                    'actor_user_id' => $user?->system_user_id,
+                    'note' => $validated['note'] ?? "Marked {$targetStatus}.",
                 ]);
 
-                $balance->used_days = min($balance->total_days, $balance->used_days + $days);
-                $balance->save();
+                AuditLogger::log(
+                    action: "ESS Request {$targetStatus}",
+                    module: 'ESS Management',
+                    severity: 'Info',
+                    targetType: 'EssRequest',
+                    targetId: (string) $essRequest->ess_request_id,
+                    details: "Request {$essRequest->request_code} marked as {$targetStatus} by "
+                        . ($user?->full_name ?? 'Admin'),
+                    request: $request
+                );
             }
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
 
-        AuditLogger::log(
-            action: "ESS Request {$targetStatus}",
-            module: 'ESS Management',
-            severity: $targetStatus === 'Rejected' ? 'Warning' : 'Info',
-            targetType: 'EssRequest',
-            targetId: (string) $essRequest->ess_request_id,
-            details: "Request {$essRequest->request_code} marked as {$targetStatus} by " . ($user?->full_name ?? 'Admin') . ($validated['note'] ? ": {$validated['note']}" : ''),
-            request: $request
-        );
+        $essRequest->refresh();
 
         return response()->json([
-            'message' => "Request {$essRequest->request_code} updated to {$targetStatus}.",
-            'request' => $essRequest->load(['employee', 'category']),
+            'message' => "Request {$essRequest->request_code} updated to {$essRequest->status}.",
+            'request' => $essRequest->load(['employee', 'category', 'attachments', 'statusHistory']),
         ]);
     }
+
+    /**
+     * POST /api/v1/ess/admin/requests/{id}/review
+     *
+     * decision=start    -> Pending becomes Under Review
+     * decision=approve  -> For Dispatch (routed module) or For Release (no module)
+     * decision=return   -> Returned for Clarification (note required)
+     * decision=reject   -> Rejected (note required)
+     *
+     * Supplying a file with an approval is an explicit manual override: the
+     * document is attached and released in one step by ESS Management.
+     */
+    public function review(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'decision' => 'required|in:start,approve,reject,return',
+            'note' => 'nullable|string|max:2000',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+        ]);
+
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        $workflow = app(EssRequestWorkflow::class);
+        $user = $request->user();
+
+        // Explicit manual override: the gate attaches the document and releases
+        // it immediately. Keep this out of dispatch so ERM is never notified
+        // about a request that is already complete.
+        $manualDocument = $validated['decision'] === 'approve'
+            && $request->hasFile('file')
+            && $workflow->requiresFulfillment($essRequest);
+
+        try {
+            if ($validated['decision'] === 'start') {
+                $workflow->startReview($essRequest, $user);
+            } elseif ($manualDocument) {
+                $essRequest = $workflow->approveManually(
+                    $essRequest,
+                    $user,
+                    $validated['note'] ?? null
+                );
+
+                $payload = $workflow->storeUpload(
+                    $request->file('file'),
+                    'ess-request-fulfillments'
+                );
+                $workflow->fulfill(
+                    $essRequest->fresh(),
+                    $user,
+                    $payload,
+                    $validated['note'] ?? null
+                );
+                $workflow->release(
+                    $essRequest->fresh(),
+                    $user,
+                    'Released manually after attaching the document.'
+                );
+            } else {
+                $essRequest = $workflow->review(
+                    $essRequest,
+                    $user,
+                    $validated['decision'],
+                    $validated['note'] ?? null
+                );
+            }
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $essRequest->refresh();
+
+        return response()->json([
+            'message' => $validated['decision'] === 'start'
+                ? "Request {$essRequest->request_code} is now under review."
+                : "Request {$essRequest->request_code} updated to {$essRequest->status}.",
+            'request' => $essRequest->load(['employee', 'category', 'attachments', 'statusHistory']),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/ess/admin/requests/{id}/fulfill
+     *
+     * ESS Management manual override: attach a document (fresh upload or an
+     * archived employee document) and release it. Normal document requests are
+     * fulfilled by ERM and only released here.
+     */
+    public function fulfill(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx|required_without:document_id',
+            'document_id' => 'nullable|integer|exists:employee_documents,document_id|required_without:file',
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        $workflow = app(EssRequestWorkflow::class);
+
+        if (! $workflow->requiresFulfillment($essRequest)) {
+            return response()->json(['message' => 'This request does not require a document.'], 422);
+        }
+
+        if (! in_array($essRequest->status, ['For Dispatch', 'With Module', 'For Release', 'Completed'], true)) {
+            return response()->json([
+                'message' => 'Approve the request before attaching the document.',
+            ], 422);
+        }
+
+        try {
+            if ($request->hasFile('file')) {
+                $payload = $workflow->storeUpload(
+                    $request->file('file'),
+                    'ess-request-fulfillments'
+                );
+            } else {
+                $source = EmployeeDocument::where('document_id', $validated['document_id'])
+                    ->where('employee_id', $essRequest->employee_id)
+                    ->first();
+
+                if (! $source) {
+                    return response()->json([
+                        'message' => 'The selected archived document does not belong to this employee.',
+                    ], 422);
+                }
+
+                $payload = [
+                    'file_path' => $source->file_path,
+                    'original_name' => $source->original_name ?: $source->title,
+                    'mime_type' => $source->mime_type,
+                    'file_size_bytes' => $source->file_size_bytes,
+                ];
+            }
+
+            $workflow->fulfill(
+                $essRequest,
+                $request->user(),
+                $payload,
+                $validated['note'] ?? null
+            );
+
+            if ($essRequest->fresh()->status !== 'Completed') {
+                $workflow->release(
+                    $essRequest->fresh(),
+                    $request->user(),
+                    'Released manually after attaching the document.'
+                );
+            }
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => "Request {$essRequest->request_code} fulfilled.",
+            'request' => $essRequest->fresh(['employee', 'category', 'attachments', 'statusHistory']),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/ess/admin/requests/{id}/release
+     */
+    public function release(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        try {
+            app(EssRequestWorkflow::class)->release(
+                $essRequest,
+                $request->user(),
+                $validated['note'] ?? null
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => "Request {$essRequest->request_code} released to the employee.",
+            'request' => $essRequest->fresh(['employee', 'category', 'attachments', 'statusHistory', 'routings']),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/ess/admin/requests/{id}/reroute
+     */
+    public function reroute(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'module' => 'required|string|max:40',
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        try {
+            app(EssRequestWorkflow::class)->reroute(
+                $essRequest,
+                $request->user(),
+                $validated['module'],
+                $validated['note'] ?? null
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => "Request {$essRequest->request_code} rerouted.",
+            'request' => $essRequest->fresh(['employee', 'category', 'attachments', 'statusHistory', 'routings']),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/ess/admin/requests/{id}/dispatch
+     */
+    public function dispatch(Request $request, $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'module' => 'nullable|string|max:40',
+            'note' => 'nullable|string|max:2000',
+        ]);
+
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        try {
+            app(EssRequestWorkflow::class)->dispatch(
+                $essRequest,
+                $request->user(),
+                $validated['module'] ?? null,
+                $validated['note'] ?? null
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'message' => "Request {$essRequest->request_code} dispatched.",
+            'request' => $essRequest->fresh(['employee', 'category', 'attachments', 'statusHistory']),
+        ]);
+    }
+
+    /**
+     * GET /api/v1/ess/admin/requests/{id}/routings
+     */
+    public function routings(Request $request, $id): JsonResponse
+    {
+        $essRequest = $this->findRequest($id);
+
+        if (! $essRequest) {
+            return response()->json(['message' => 'Request not found.'], 404);
+        }
+
+        return response()->json([
+            'routings' => $essRequest->routings()
+                ->with('actor')
+                ->get()
+                ->map(fn ($routing) => [
+                    'id' => $routing->ess_request_routing_id,
+                    'leg' => $routing->leg,
+                    'from_module' => $routing->from_module,
+                    'to_module' => $routing->to_module,
+                    'action' => $routing->action,
+                    'actor' => $routing->actor?->full_name,
+                    'note' => $routing->note,
+                    'result_payload' => $routing->result_payload,
+                    'at' => $routing->created_at?->toIso8601String(),
+                ])->values(),
+        ]);
+    }
+
+    private function findRequest($id): ?EssRequest
+    {
+        return EssRequest::with(['employee', 'category', 'attachments', 'statusHistory'])
+            ->where('request_code', $id)
+            ->orWhere('ess_request_id', $id)
+            ->first();
+    }
+
 
     /**
      * POST /api/v1/ess/admin/requests/behalf
@@ -196,9 +539,16 @@ class EssAdminController extends Controller
 
         $category = EssCategory::where('name', $validated['category_name'])->first();
 
-        $latest = EssRequest::max('ess_request_id') ?? 0;
-        $nextNumber = 4400 + $latest + 1;
-        $requestCode = 'REQ-' . $nextNumber;
+        // Same numeric-suffix generator as employee-filed requests so the two
+        // paths can never mint overlapping REQ codes.
+        $highest = (int) EssRequest::query()
+            ->selectRaw('MAX(CAST(SUBSTRING(request_code, 5) AS UNSIGNED)) as n')
+            ->value('n');
+        $nextNumber = ($highest ?: 4400) + 1;
+        do {
+            $requestCode = 'REQ-' . $nextNumber;
+            $nextNumber++;
+        } while (EssRequest::where('request_code', $requestCode)->exists());
 
         $user = $request->user();
 
@@ -213,6 +563,13 @@ class EssAdminController extends Controller
             'status' => 'Pending',
             'assigned_to_user_id' => $user?->system_user_id,
             'details' => $validated['details'] . ' (Filed by HR on behalf)',
+        ]);
+
+        EssRequestStatusHistory::create([
+            'ess_request_id' => $essRequest->ess_request_id,
+            'status' => 'Pending',
+            'actor_user_id' => $user?->system_user_id,
+            'note' => 'Request filed by HR on behalf of the employee.',
         ]);
 
         $employee = Employee::find($validated['employee_id']);

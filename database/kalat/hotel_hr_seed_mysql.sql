@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Hotel & Restaurant HR1 - Seed Data (MySQL 8.0+)
--- Revision: matches schema rev 2.3 (42 tables)
+-- Revision: matches schema rev 2.2 (42 tables)
 -- Source: frontend/src/data/*.ts fixtures (hr, jobs, applicants, requisitions,
 --         hires, ess, users, records, company) so the initial UI stays
 --         recognizable during migration. See PRD Section 11.
@@ -170,8 +170,7 @@ INSERT INTO `employee_documents` (`employee_id`, `document_code`, `title`, `cate
 -- Domain 2: Recruitment
 -- ---------------------------------------------------------------------------
 
--- job_posts (ids 1-6). position_id is required and references the Core HR
--- position; slug/title mirror positions.title (kept in sync by the app).
+-- job_posts (ids 1-6)
 INSERT INTO `job_posts` (
   `job_post_id`, `slug`, `title`, `department_id`, `position_id`, `employment_type`, `schedule`,
   `salary_min`, `salary_max`, `vacancies`, `filled_count`, `posted_date`, `status`, `active`,
@@ -221,22 +220,17 @@ INSERT INTO `job_posts` (
  '["Recruitment","Documentation","MS Office","Confidentiality"]',
  '["HMO","Paid Leave","Career Growth","Training"]');
 
--- job_post_platforms
-INSERT INTO `job_post_platforms` (`job_post_id`, `platform`, `published_at`, `status`) VALUES
-(1, 'Company Website', '2026-05-22 08:00:00', 'published'),
-(1, 'Facebook',        '2026-05-22 08:15:00', 'published'),
-(1, 'Indeed',          '2026-05-22 09:00:00', 'published'),
-(2, 'Company Website', '2026-05-18 08:00:00', 'published'),
-(2, 'Indeed',          '2026-05-18 09:30:00', 'published'),
-(3, 'Company Website', '2026-05-10 08:00:00', 'published'),
-(3, 'Facebook',        '2026-05-10 08:20:00', 'published'),
-(4, 'Company Website', '2026-05-20 08:00:00', 'published'),
-(4, 'Facebook',        '2026-05-20 08:30:00', 'published'),
-(4, 'Instagram',       '2026-05-20 09:00:00', 'published'),
-(5, 'Company Website', '2026-05-15 08:00:00', 'published'),
-(5, 'Instagram',       '2026-05-15 08:45:00', 'published'),
-(6, 'Company Website', '2026-05-08 08:00:00', 'published'),
-(6, 'Indeed',          '2026-05-08 09:15:00', 'published');
+-- job_post_platforms (inlined into job_posts.platforms_json)
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 1, "job_post_id": 1, "platform": "Website", "published_at": "2026-10-26 16:10:14", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 2, "job_post_id": 1, "platform": "Facebook", "published_at": "2026-05-22 08:15:00", "status": "unpublished", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 3, "job_post_id": 1, "platform": "Indeed", "published_at": "2026-05-22 09:00:00", "status": "unpublished", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 1;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 4, "job_post_id": 2, "platform": "Website", "published_at": "2026-10-21 07:19:52", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 5, "job_post_id": 2, "platform": "Indeed", "published_at": "2026-05-18 09:30:00", "status": "unpublished", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 2;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 6, "job_post_id": 3, "platform": "Website", "published_at": "2026-05-10 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 7, "job_post_id": 3, "platform": "Facebook", "published_at": "2026-05-10 08:20:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 3;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 8, "job_post_id": 4, "platform": "Website", "published_at": "2026-05-20 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 9, "job_post_id": 4, "platform": "Facebook", "published_at": "2026-05-20 08:30:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 10, "job_post_id": 4, "platform": "Instagram", "published_at": "2026-05-20 09:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 4;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 11, "job_post_id": 5, "platform": "Website", "published_at": "2026-05-15 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 12, "job_post_id": 5, "platform": "Instagram", "published_at": "2026-05-15 08:45:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 5;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 13, "job_post_id": 6, "platform": "Website", "published_at": "2026-05-08 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 14, "job_post_id": 6, "platform": "Indeed", "published_at": "2026-05-08 09:15:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 6;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 15, "job_post_id": 7, "platform": "Website", "published_at": "2026-05-25 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 16, "job_post_id": 7, "platform": "Facebook", "published_at": "2026-05-25 08:20:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 7;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 17, "job_post_id": 8, "platform": "Website", "published_at": "2026-05-26 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 18, "job_post_id": 8, "platform": "Facebook", "published_at": "2026-05-26 08:30:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 8;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 19, "job_post_id": 9, "platform": "Website", "published_at": "2026-05-27 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 20, "job_post_id": 9, "platform": "Indeed", "published_at": "2026-05-27 09:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 9;
+UPDATE `job_posts` SET `platforms_json` = '[{"job_post_platform_id": 21, "job_post_id": 10, "platform": "Website", "published_at": "2026-05-28 08:00:00", "status": "published", "created_at": "2026-10-18 17:06:13"}, {"job_post_platform_id": 22, "job_post_id": 10, "platform": "Indeed", "published_at": "2026-05-28 09:15:00", "status": "published", "created_at": "2026-10-18 17:06:13"}]' WHERE `job_post_id` = 10;
 
 -- applicants (ids 1-10)
 INSERT INTO `applicants` (`applicant_id`, `applicant_code`, `job_post_id`, `name`, `email`, `phone`, `applied_at`, `fit_score`, `status`, `stage`, `source`, `resume_file_path`, `summary`, `flags_json`) VALUES
@@ -248,7 +242,7 @@ INSERT INTO `applicants` (`applicant_id`, `applicant_code`, `job_post_id`, `name
 (6,  'APP-1037', 2, 'Elena Torres',       'elena.torres@email.com',       '0918 220 3341', '2026-07-25 19:02:00', 22.00, 'not-fit',    'Rejected',           'Online Portal', '/uploads/resumes/elena_torres_resume.pdf',     'Clerical background with no hospitality or culinary entities detected.', '["No culinary certification","No kitchen experience detected"]'),
 (7,  'APP-1038', 3, 'Princess Mabangis',  'princess.mabangis@email',      '0912 345',      '2026-07-25 20:10:00', 58.00, 'credential', 'Screened',           'Walk-in',      '/uploads/resumes/princess_mabangis_resume.pdf', 'Relevant housekeeping experience but contact details failed NER validation.', '["Malformed email address","Incomplete phone number","Job position typo on application form"]'),
 (8,  'APP-1039', 1, 'Kanor Ornak',        'kanor.ornak@email.com',        '0905 118 7742', '2026-07-25 21:12:00', 74.00, 'other-role', 'Screened',           'Indeed',       '/uploads/resumes/kanor_ornak_resume.pdf',      'Retail and cafe service background; better aligned to F&B service roles.', '["Stronger match: Restaurant Server (86%)"]'),
-(9,  'APP-1040', 4, 'Marjun Devera',      'marjun.devera@email.com',      '0917 664 2219', '2026-07-25 22:40:00', 88.00, 'fit',        'Accepted',           'Referral',     '/uploads/resumes/marjun_devera_resume.pdf',    'Strong dining-room service background with banquet exposure.', '[]'),
+(9,  'APP-1040', 4, 'Marjun Devera',      'marjun.devera@email.com',      '0917 664 2219', '2026-07-25 22:40:00', 88.00, 'fit',        'Screened',           'Referral',     '/uploads/resumes/marjun_devera_resume.pdf',    'Strong dining-room service background with banquet exposure.', '[]'),
 (10, 'APP-1041', 1, 'Bianca Soriano',     'bianca.soriano@email.com',     '0912 345 6789', '2026-07-25 23:15:00', 96.00, 'fit',        'Interview Scheduled', 'Online Portal', '/uploads/resumes/bianca_soriano_resume.pdf',   'Three years front office experience at a 4-star property, PMS proficient, complete credentials.', '[]');
 
 -- applicant_screening_entities
@@ -608,12 +602,12 @@ INSERT INTO `employee_benefits` (`employee_id`, `benefit_name`, `reference_value
 (5, 'PhilHealth',   '12-345678901-2',   'Active',                            '2026-04-15', NULL,          'Active'),
 (5, 'Pag-IBIG',     '1234-5678-9012',   'Active + MP2',                      '2026-04-15', NULL,          'Active'),
 (5, 'BIR Tax Status', 'S — Single',     'TIN 123-456-789',                   '2026-04-15', NULL,          'Active'),
-(5, 'HMO',          'Maxicare Platinum','Effective after regularization',     '2026-08-15', NULL,          'Inactive'),
+(5, 'HMO',          'iCare Platinum','Effective after regularization',     '2026-08-15', NULL,          'Inactive'),
 (5, 'Insurance',    'Group Life',       'PHP 500,000 coverage',              '2026-04-15', NULL,          'Active'),
 (1, 'SSS',          '34-2233445-6',     'Active contributions',              '2019-02-11', NULL,          'Active'),
-(1, 'HMO',          'Maxicare Gold',    'Executive plan',                    '2019-03-01', NULL,          'Active'),
+(1, 'HMO',          'iCare Gold',    'Executive plan',                    '2019-03-01', NULL,          'Active'),
 (6, 'SSS',          '34-5566778-9',     'Active contributions',              '2025-09-16', NULL,          'Active'),
-(6, 'HMO',          'Maxicare Silver',  'Effective after regularization',    '2026-03-15', NULL,          'Active'),
+(6, 'HMO',          'iCare Silver',  'Effective after regularization',    '2026-03-15', NULL,          'Active'),
 (8, 'SSS',          '34-7788990-1',     'Active contributions',              '2021-05-03', NULL,          'Active'),
 (8, 'Insurance',    'Group Life',       'PHP 300,000 coverage',              '2021-05-03', NULL,          'Active');
 
@@ -745,15 +739,11 @@ INSERT INTO `announcements` (`published_date`, `title`, `body`, `audience`, `cre
 ('2026-05-02', 'Service Excellence Awards 2026', 'Congratulations to Front Office for the highest guest satisfaction score this quarter.', 'All', 1, 'published');
 
 -- system_settings
--- Keys are standardised to the sections the Settings UI reads:
---   company, preferences, security, notifications, interview.schedulable_days
 INSERT INTO `system_settings` (`setting_key`, `setting_value`, `updated_by_user_id`) VALUES
-('company', '{"name": "Oxford Suites Makati", "email": "info@oxfordsuites.com.ph", "contact": "(02) 8888-0000", "businessHours": "24/7 Front Desk Operations", "address": "Ayala Center, Makati City", "tin": "000-000-000-000", "timezone": "Asia/Manila"}', 1),
-('preferences', '{"theme": "Light", "language": "English", "dateFormat": "MM/DD/YYYY", "timeFormat": "12-hour", "timeZone": "Asia/Manila (GMT+8)"}', 1),
-('security', '{"twoFactor": true, "sessionTimeout": "30 minutes", "maxLoginAttempts": "3 attempts", "minLength": 8, "requireUppercase": true, "requireLowercase": true, "requireNumber": true, "requireSymbol": true}', 1),
-('notifications', '{"Email notifications": true, "Browser notifications": true, "System announcements": true}', 1),
-('default_password', '{"password": "Oxford@2026"}', 1),
+('company.name', '{"value": "Oxford Suites Makati"}', 1),
+('company.timezone', '{"value": "Asia/Manila"}', 1),
+('password_policy', '{"minLength": 8, "requireUppercase": true, "requireLowercase": true, "requireNumber": true, "requireSymbol": true}', 1),
 ('recruitment.screening.enabled', '{"value": true}', 1),
-('interview.schedulable_days', '["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]', 1);
+('ess.default_processing_role', '{"value": "Admin"}', 1);
 
 SET FOREIGN_KEY_CHECKS=1;

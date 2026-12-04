@@ -32,6 +32,77 @@ class ScreeningService
         'not-fit' => 'Not Fitted to Job',
     ];
 
+    /**
+     * Wall-clock budget for one synchronous screening request.
+     *
+     * Screening fans out into several slow NLP calls (OCR + NER for the
+     * resume, one comparison per supporting document, then a reclassify).
+     * On Windows PHP counts time spent waiting on those outbound HTTP calls
+     * toward max_execution_time, so the default 30-60s limit fatals inside
+     * Guzzle's CurlHandler before the NLP service can answer. Raising the
+     * limit here keeps every screening entry point (preview, save, update,
+     * recompute, landing apply) on the same 300s budget.
+     */
+    public const REQUEST_TIME_LIMIT_SECONDS = 300;
+
+    /** Kept back after the last NLP call for DB writes + the HTTP response. */
+    private const REQUEST_RESPONSE_RESERVE_SECONDS = 15;
+
+    /** Per-call ceilings so one slow step cannot consume the whole budget. */
+    private const NLP_SCORE_TIMEOUT_SECONDS = 120;
+    private const NLP_DOCUMENT_TIMEOUT_SECONDS = 60;
+    private const NLP_RECLASSIFY_TIMEOUT_SECONDS = 30;
+
+    /**
+     * Raise PHP's execution limit for the current request. Safe to call
+     * repeatedly; when a deadline is threaded through several service calls
+     * only the outermost call should raise it.
+     */
+    public static function raiseTimeLimit(int $seconds = self::REQUEST_TIME_LIMIT_SECONDS): void
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit($seconds);
+        }
+    }
+
+    /**
+     * Deadline for the NLP work of the current request, leaving room for
+     * persistence and the response. Call right after raiseTimeLimit().
+     */
+    public static function requestDeadline(): float
+    {
+        return microtime(true)
+            + self::REQUEST_TIME_LIMIT_SECONDS
+            - self::REQUEST_RESPONSE_RESERVE_SECONDS;
+    }
+
+    /**
+     * Seconds left in the current screening budget. Returns $min when the
+     * budget is exhausted so callers can decide to skip the remaining work.
+     */
+    public static function remainingTime(float $deadline, int $min = 0): int
+    {
+        return max($min, (int) floor($deadline - microtime(true)));
+    }
+
+    /** Per-call timeout for the full resume scoring call. */
+    public static function scoreTimeout(float $deadline): int
+    {
+        return min(self::NLP_SCORE_TIMEOUT_SECONDS, self::remainingTime($deadline, 10));
+    }
+
+    /** Per-call timeout for one supporting-document comparison. */
+    public static function documentTimeout(float $deadline): int
+    {
+        return min(self::NLP_DOCUMENT_TIMEOUT_SECONDS, self::remainingTime($deadline, 10));
+    }
+
+    /** Per-call timeout for the stored-profile reclassification. */
+    public static function reclassifyTimeout(float $deadline): int
+    {
+        return min(self::NLP_RECLASSIFY_TIMEOUT_SECONDS, self::remainingTime($deadline, 5));
+    }
+
     public function __construct(protected NlpService $nlp)
     {
     }
@@ -162,47 +233,82 @@ class ScreeningService
      * nothing was configured yet — the NLP service then uses its documented
      * defaults (40/30/20/10, passing 75%, coverage 60%).
      */
-    public static function screeningSettings(): ?array
+    public static function screeningSettings(?int $positionId = null): ?array
     {
         try {
-            $raw = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
+            $raw = null;
+
+            // A per-position override wins; roles without one inherit the
+            // general configuration so HR only configures what differs.
+            if ($positionId !== null) {
+                $overrides = \Modules\Settings\Models\SystemSetting::where(
+                    'setting_key',
+                    'screening.position_configurations'
+                )->value('setting_value');
+                if (is_array($overrides) && isset($overrides[(string) $positionId])) {
+                    $raw = $overrides[(string) $positionId];
+                }
+            }
+
+            if (! is_array($raw) || empty($raw)) {
+                $raw = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
+            }
             if (! is_array($raw) || empty($raw)) {
                 return null;
             }
 
-            $criteria = $raw['criteria'] ?? [];
-            $weights = [];
-            $map = [
-                'Skills' => 'skills',
-                'Work Experience' => 'experience',
-                'Educational Background' => 'education',
-                'Certifications' => 'certifications',
-            ];
-            foreach ($map as $label => $key) {
-                $entry = $criteria[$label] ?? null;
-                if (! is_array($entry)) {
-                    continue; // incomplete config falls back to defaults
-                }
-                $weights[$key] = ($entry['enabled'] ?? true) ? (float) ($entry['weight'] ?? 0) : 0.0;
-            }
-            if (count($weights) !== 4) {
-                return null;
-            }
-
-            $settings = ['weights' => $weights];
-            if (isset($raw['passing_score'])) {
-                $settings['passing_score'] = (float) $raw['passing_score'];
-            }
-            if (isset($raw['required_skills_coverage_min'])) {
-                $settings['required_skills_coverage_min'] = (float) $raw['required_skills_coverage_min'];
-            }
-
-            return $settings;
+            return self::settingsFromConfiguration($raw);
         } catch (\Throwable $e) {
             Log::warning('Screening configuration unavailable, defaults will be used: ' . $e->getMessage());
 
             return null;
         }
+    }
+
+    /**
+     * Core HR position behind a job post — the key for a per-position
+     * screening override. Null when the post has no linked position.
+     */
+    private static function positionId(JobPost $jobPost): ?int
+    {
+        return $jobPost->position_id !== null ? (int) $jobPost->position_id : null;
+    }
+
+    /**
+     * Maps the stored HR configuration (criteria labels + thresholds) onto the
+     * NLP service payload. Returns null when the row set is incomplete so the
+     * service falls back to its documented defaults.
+     */
+    private static function settingsFromConfiguration(array $raw): ?array
+    {
+        $criteria = $raw['criteria'] ?? [];
+        $weights = [];
+        $map = [
+            'Skills' => 'skills',
+            'Work Experience' => 'experience',
+            'Educational Background' => 'education',
+            'Certifications' => 'certifications',
+        ];
+        foreach ($map as $label => $key) {
+            $entry = $criteria[$label] ?? null;
+            if (! is_array($entry)) {
+                continue; // incomplete config falls back to defaults
+            }
+            $weights[$key] = ($entry['enabled'] ?? true) ? (float) ($entry['weight'] ?? 0) : 0.0;
+        }
+        if (count($weights) !== 4) {
+            return null;
+        }
+
+        $settings = ['weights' => $weights];
+        if (isset($raw['passing_score'])) {
+            $settings['passing_score'] = (float) $raw['passing_score'];
+        }
+        if (isset($raw['required_skills_coverage_min'])) {
+            $settings['required_skills_coverage_min'] = (float) $raw['required_skills_coverage_min'];
+        }
+
+        return $settings;
     }
 
     /* ------------------------------------------------------------------ */
@@ -218,6 +324,9 @@ class ScreeningService
      */
     public function screenAndPersist(Applicant $applicant, ?array $precomputed = null): ?ApplicantScreening
     {
+        self::raiseTimeLimit();
+        $deadline = self::requestDeadline();
+
         $jobPost = JobPost::find($applicant->job_post_id);
         if (! $jobPost) {
             Log::warning("Screening skipped: job post {$applicant->job_post_id} missing for applicant {$applicant->applicant_id}");
@@ -244,8 +353,9 @@ class ScreeningService
                 basename($applicant->resume_file_path),
                 $requirements,
                 $openJobs,
+                timeoutSeconds: self::scoreTimeout($deadline),
                 referenceData: $this->referenceData(),
-                screeningSettings: self::screeningSettings(),
+                screeningSettings: self::screeningSettings(self::positionId($jobPost)),
                 documentVerifications: $this->documentVerifications($applicant)
             );
 
@@ -257,7 +367,22 @@ class ScreeningService
             }
         }
 
-        return $this->persistResult($applicant, $jobPost, $result, $error);
+        $screening = $this->persistResult($applicant, $jobPost, $result, $error);
+
+        /* Supporting documents uploaded BEFORE the resume was screened (public
+           landing application: documents are stored first, screening runs
+           second) have no resume profile to compare against yet, so they were
+           parked at PENDING. Now that a profile exists, verify them and blend
+           the evidence in — otherwise Resume vs Documents Match stays empty
+           and the documents never move the ranking score. */
+        if ($screening && $screening->processing_status !== 'FAILED') {
+            $pending = app(DocumentVerificationService::class)->verifyPendingDocuments($applicant, $deadline);
+            if ($pending > 0) {
+                $screening = $this->recomputeWithDocuments($applicant, $deadline) ?? $screening;
+            }
+        }
+
+        return $screening;
     }
 
     /**
@@ -266,6 +391,9 @@ class ScreeningService
      */
     public function screenPreviewFile(string $storedPath, string $originalName, int $jobPostId): array
     {
+        self::raiseTimeLimit();
+        $deadline = self::requestDeadline();
+
         $jobPost = JobPost::find($jobPostId);
         if (! $jobPost) {
             return ['success' => false, 'processing_status' => 'FAILED', 'error' => "Job post {$jobPostId} not found."];
@@ -277,8 +405,9 @@ class ScreeningService
             $originalName,
             $this->buildRequirements($jobPost),
             $this->buildOpenJobs($jobPost),
+            timeoutSeconds: self::scoreTimeout($deadline),
             referenceData: $this->referenceData(),
-            screeningSettings: self::screeningSettings()
+            screeningSettings: self::screeningSettings(self::positionId($jobPost))
         );
 
         if (! $response['ok']) {
@@ -306,6 +435,9 @@ class ScreeningService
         int $jobPostId,
         array $documents = []
     ): array {
+        self::raiseTimeLimit();
+        $deadline = self::requestDeadline();
+
         $jobPost = JobPost::find($jobPostId);
         if (! $jobPost) {
             return ['success' => false, 'processing_status' => 'FAILED', 'error' => "Job post {$jobPostId} not found."];
@@ -317,8 +449,9 @@ class ScreeningService
             $originalName,
             $this->buildRequirements($jobPost),
             $this->buildOpenJobs($jobPost),
+            timeoutSeconds: self::scoreTimeout($deadline),
             referenceData: $this->referenceData(),
-            screeningSettings: self::screeningSettings()
+            screeningSettings: self::screeningSettings(self::positionId($jobPost))
         );
 
         if (! $response['ok']) {
@@ -358,26 +491,32 @@ class ScreeningService
             $status = 'UNABLE_TO_VERIFY';
 
             try {
-                $absoluteDoc = $docPath !== '' ? Storage::disk('local')->path($docPath) : null;
-                if ($absoluteDoc && is_file($absoluteDoc)) {
-                    $verify = $this->nlp->verifySupportingDocument(
-                        $absoluteDoc,
-                        $docOriginal,
-                        $docType,
-                        $profile,
-                        $referenceData
-                    );
-                    $data = $verify['data'] ?? null;
-                    if (is_array($data)) {
-                        $status = (string) ($data['verification_status'] ?? 'UNABLE_TO_VERIFY');
-                        $checks = is_array($data['checks'] ?? null) ? $data['checks'] : [];
-                        $summary = $data['summary'] ?? ($verify['error'] ?? null);
-                        $extracted = $data['extracted_document_profile'] ?? null;
-                    } else {
-                        $summary = $verify['error'] ?? 'Document verification failed.';
-                    }
+                $remaining = self::remainingTime($deadline, 0);
+                if ($remaining < 10) {
+                    $summary = 'Verification skipped: this screening request reached its time budget. Save the applicant and re-verify the document afterwards.';
                 } else {
-                    $summary = 'The staged document file could not be read, so no comparison was possible.';
+                    $absoluteDoc = $docPath !== '' ? Storage::disk('local')->path($docPath) : null;
+                    if ($absoluteDoc && is_file($absoluteDoc)) {
+                        $verify = $this->nlp->verifySupportingDocument(
+                            $absoluteDoc,
+                            $docOriginal,
+                            $docType,
+                            $profile,
+                            $referenceData,
+                            timeoutSeconds: self::documentTimeout($deadline)
+                        );
+                        $data = $verify['data'] ?? null;
+                        if (is_array($data)) {
+                            $status = (string) ($data['verification_status'] ?? 'UNABLE_TO_VERIFY');
+                            $checks = is_array($data['checks'] ?? null) ? $data['checks'] : [];
+                            $summary = $data['summary'] ?? ($verify['error'] ?? null);
+                            $extracted = $data['extracted_document_profile'] ?? null;
+                        } else {
+                            $summary = $verify['error'] ?? 'Document verification failed.';
+                        }
+                    } else {
+                        $summary = 'The staged document file could not be read, so no comparison was possible.';
+                    }
                 }
             } catch (\Throwable $e) {
                 Log::warning('Preview document verification failed: ' . $e->getMessage());
@@ -418,15 +557,17 @@ class ScreeningService
         // Blend the staged evidence into the ranking so the percentage shown
         // in Step 3 already reflects the supporting documents.
         try {
-            $re = $this->nlp->reclassifyScreening([
-                'profile' => $profile,
-                'validation' => is_array($result['validation'] ?? null) ? $result['validation'] : [],
-                'requirements' => $this->buildRequirements($jobPost),
-                'open_jobs' => $this->buildOpenJobs($jobPost),
-                'document_verifications' => $docVerifications,
-                'screening_settings' => self::screeningSettings(),
-                'reference_data' => $referenceData,
-            ]);
+            $re = self::remainingTime($deadline, 0) < 5
+                ? ['ok' => false, 'data' => null, 'error' => 'time budget exhausted']
+                : $this->nlp->reclassifyScreening([
+                    'profile' => $profile,
+                    'validation' => is_array($result['validation'] ?? null) ? $result['validation'] : [],
+                    'requirements' => $this->buildRequirements($jobPost),
+                    'open_jobs' => $this->buildOpenJobs($jobPost),
+                    'document_verifications' => $docVerifications,
+                    'screening_settings' => self::screeningSettings(self::positionId($jobPost)),
+                    'reference_data' => $referenceData,
+                ], self::reclassifyTimeout($deadline));
             $blended = ($re['ok'] ?? false) ? ($re['data'] ?? null) : null;
             if (is_array($blended) && ($blended['success'] ?? false)) {
                 $result['resume_match_score'] = $result['match_score'] ?? ($result['resume_match_score'] ?? null);
@@ -571,24 +712,8 @@ class ScreeningService
             'processed_at' => now(),
         ]);
 
-        // Refresh entity + score breakdown rows (existing tables, reused).
-        $applicant->screeningEntities()->delete();
-        foreach (($result['entities'] ?? []) as $entity) {
-            ApplicantScreeningEntity::create([
-                'applicant_id' => $applicant->applicant_id,
-                'label' => mb_substr((string) ($entity['label'] ?? ''), 0, 80),
-                'value' => (string) ($entity['value'] ?? ''),
-            ]);
-        }
-
-        $applicant->screeningScores()->delete();
-        foreach (($result['score_breakdown'] ?? []) as $criterion => $component) {
-            ApplicantScreeningScore::create([
-                'applicant_id' => $applicant->applicant_id,
-                'criterion' => ucfirst($criterion),
-                'score' => (float) ($component['earned'] ?? 0),
-            ]);
-        }
+        // Entities and score breakdown are stored directly in applicant_screenings
+        // (entities_json and score_breakdown_json) eliminating normalized child tables.
 
         // Update the applicant row itself (fit_score, status, summary, flags).
         $flags = [];
@@ -675,8 +800,13 @@ class ScreeningService
      * Returns the updated ApplicantScreening, or null when there is nothing to
      * recompute (no screening yet, job post gone, or NLP unavailable).
      */
-    public function recomputeWithDocuments(Applicant $applicant): ?ApplicantScreening
+    public function recomputeWithDocuments(Applicant $applicant, ?float $deadline = null): ?ApplicantScreening
     {
+        if ($deadline === null) {
+            self::raiseTimeLimit();
+            $deadline = self::requestDeadline();
+        }
+
         $screening = $applicant->screenings()->latest('screening_id')->first();
         $profile = $screening?->profile_json;
 
@@ -697,9 +827,9 @@ class ScreeningService
             'requirements' => $this->buildRequirements($jobPost),
             'open_jobs' => $this->buildOpenJobs($jobPost),
             'document_verifications' => $this->documentVerifications($applicant),
-            'screening_settings' => self::screeningSettings(),
+            'screening_settings' => self::screeningSettings(self::positionId($jobPost)),
             'reference_data' => $this->referenceData(),
-        ]);
+        ], self::reclassifyTimeout($deadline));
 
         $data = $response['ok'] ? ($response['data'] ?? null) : null;
 

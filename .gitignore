@@ -4,7 +4,13 @@ npm-debug.log
 yarn-error.log
 .playwright-mcp/
 nlp-service/uvicorn_*.log
-
+.kilo
+.opencode
+.kiro
+.impeccable
+.agent
+.agents/
+skills-lock.json
 
 # Laravel 4 specific
 bootstrap/compiled.php
@@ -21,6 +27,7 @@ public_html/hot
 storage/*.key
 .env
 *.env*
+!.env.example
 *-DESKTOP-*.env
 .env.local
 .env.*.local
@@ -37,6 +44,7 @@ Homestead.json
 auth.json
 
 # Python / NLP
+.pytest_cache
 __pycache__/
 *.pyc
 *.pyo
@@ -51,9 +59,13 @@ nlp-service/test_blur_enhance*.py
 TRASH/
 0001_01_01_000002_create_jobs_table.php
 *.log
-38
-"witch main"
 
 # Local reference datasets with >260-char paths (Windows "Filename too long"
 # on push/fetch) вЂ” never commit these; they are untracked test fixtures.
+.tmp.driveupload
 /other files/
+.superpowers/
+.worktrees/
+nlp-service/data/synthetic/
+nlp-service/fixtures_out/
+

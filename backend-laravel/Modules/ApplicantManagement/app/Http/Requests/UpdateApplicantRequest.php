@@ -32,6 +32,7 @@ class UpdateApplicantRequest extends FormRequest
             'name'         => ['sometimes', 'string', 'max:160'],
             'email'        => ['sometimes', 'email', 'max:190'],
             'phone'        => ['nullable', 'string', 'max:40'],
+            'address'      => ['nullable', 'string', 'max:500'],
             'source'       => ['nullable', 'string', 'max:60'],
             'summary'      => ['nullable', 'string'],
             'fit_score'    => ['nullable', 'numeric', 'min:0', 'max:100'],
@@ -43,7 +44,7 @@ class UpdateApplicantRequest extends FormRequest
             // update fail with "The selected stage is invalid." even though the
             // stage record itself (assessment test / practical / final
             // evaluation) was already persisted by its own controller.
-            'stage'        => ['sometimes', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation,Offer,Hired,Rejected,Accepted'],
+            'stage'        => ['sometimes', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation,Offer,Hired,Rejected,Accepted'],
             // Same extension-based rule as StoreApplicantRequest — see the note
             // there on why `mimes` was replaced by `extensions`.
             'resume'       => ['nullable', 'file', 'extensions:pdf,doc,docx,jpg,jpeg,png,webp,heic,heif,bmp,gif,tiff,tif,avif,svg', 'max:20480'],

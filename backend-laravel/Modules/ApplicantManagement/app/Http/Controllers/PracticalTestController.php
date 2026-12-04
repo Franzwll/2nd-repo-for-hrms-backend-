@@ -18,8 +18,8 @@ class PracticalTestController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = PracticalTest::with('applicant.jobPost.department')
-            ->orderByDesc('test_date')
-            ->orderByDesc('practical_test_id');
+            ->orderByDesc('evaluation_date')
+            ->orderByDesc('evaluation_id');
 
         if ($applicantId = $request->query('applicant_id')) {
             $query->where('applicant_id', $applicantId);
@@ -43,8 +43,8 @@ class PracticalTestController extends Controller
     }
 
     /* POST /api/v1/applicants/{applicant}/practical-tests             */
-    /* Workflow gate: assessment test "Passed" AND the position must     */
-    /* require a practical exam (job_posts.requires_practical).          */
+    /* Workflow gate: assessment test "Passed" AND the Core HCM position */
+    /* must require a practical exam (positions.requires_practical).     */
     public function store(Request $request, int $applicant): JsonResponse
     {
         if (! \Modules\ApplicantManagement\Services\AssessmentConfig::practicalTestEnabled()) {
@@ -53,24 +53,33 @@ class PracticalTestController extends Controller
             ], 422);
         }
 
-        $model = Applicant::with('jobPost')->findOrFail($applicant);
+        $model = Applicant::with('jobPost.position')->findOrFail($applicant);
 
-        // Practical applies when the job post is flagged, or when the position is
-        // one of the designated hands-on roles (same rule the UI uses).
+        // Practical applies when the Core HCM position requires it (owner) —
+        // every applicant for that position must undergo it. Legacy job-post
+        // flag + designated list are fallbacks (same rule the UI uses).
         $positionTitle = $model->jobPost?->title;
-        $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle);
+        $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
         if (! $requiresPractical) {
             return response()->json([
                 'message' => "The position '".($positionTitle ?? 'this applicant')."' does not require a practical assessment.",
             ], 422);
         }
 
-        // Workflow gate: the assessment test must be recorded and passed first.
-        $test = $model->latestAssessmentTest()->first();
-        if (! $test || $test->result !== 'Passed') {
-            return response()->json([
-                'message' => 'This candidate cannot take the practical assessment until their assessment test is recorded and marked Passed.',
-            ], 422);
+        // Workflow gate: if assessment test is required and applicant is not already
+        // at Practical Test stage, the assessment test must be recorded and passed first.
+        $requiresAssessment = \Modules\ApplicantManagement\Services\AssessmentRequirement::required(
+            $model->jobPost,
+            null,
+            $model->jobPost?->position
+        );
+        if ($requiresAssessment && $model->stage !== 'Practical Test') {
+            $test = $model->latestAssessmentTest()->first();
+            if (! $test || $test->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'This candidate cannot take the practical assessment until their assessment test is recorded and marked Passed.',
+                ], 422);
+            }
         }
 
         $data = $request->validate([
@@ -88,8 +97,15 @@ class PracticalTestController extends Controller
 
         $practical = PracticalTest::create($data);
 
-        // Advance applicant stage (out-of-order safety)
-        if (in_array($model->stage, ['Screened', 'Interview Scheduled', 'Assessed', 'Accepted', 'Assessment Test'], true)) {
+        // Advance applicant stage or reject on failure
+        if (($data['result'] ?? null) === 'Failed') {
+            $model->update([
+                'stage'              => 'Rejected',
+                'status'             => 'not-fit',
+                'rejected_at'        => now(),
+                'cooldown_lifted_at' => null,
+            ]);
+        } elseif (in_array($model->stage, ['Screened', 'Interview Scheduled', 'Assessed', 'Accepted', 'Assessment Test'], true)) {
             $model->update(['stage' => 'Practical Test']);
         }
 

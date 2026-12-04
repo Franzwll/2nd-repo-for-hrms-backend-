@@ -22,12 +22,16 @@ class NewHire extends Model
         'department_id',
         'stage',
         'start_date',
+        'offer_salary',
         'evaluation_requested_at',
+        'completed_at',
     ];
 
     protected $casts = [
         'start_date'               => 'date',
+        'offer_salary'             => 'decimal:2',
         'evaluation_requested_at'  => 'datetime',
+        'completed_at'             => 'datetime',
     ];
 
     /* ------------------------------------------------------------------ */
@@ -90,8 +94,7 @@ class NewHire extends Model
     protected static function activeTemplates(): \Illuminate\Support\Collection
     {
         if (static::$activeTemplatesCache === null) {
-            static::$activeTemplatesCache = OnboardingChecklistTemplate::with('items')
-                ->where('status', 'Active')
+            static::$activeTemplatesCache = OnboardingChecklistTemplate::where('status', 'Active')
                 ->get();
         }
 
@@ -119,7 +122,7 @@ class NewHire extends Model
     {
         $rows = $this->relationLoaded('onboardingItems')
             ? $this->getRelation('onboardingItems')
-            : $this->onboardingItems()->with('templateItem.template')->get();
+            : $this->onboardingItems()->get();
 
         $placedItemIds = [];
         $placedTexts = [];
@@ -162,6 +165,8 @@ class NewHire extends Model
                 'done'                         => (bool) $item->done,
                 'submitted_at'                 => $item->submitted_at?->toISOString(),
                 'completed_at'                 => $item->completed_at?->toISOString(),
+                'review_note'                  => $item->review_note,
+                'returned_count'               => (int) ($item->returned_count ?? 0),
                 'phase'                        => $template !== null
                     ? $template->phase
                     : $this->stageForOnboardingItem($item),
@@ -196,6 +201,8 @@ class NewHire extends Model
                     'notes'                        => null,
                     'done'                         => false,
                     'completed_at'                 => null,
+                    'review_note'                  => null,
+                    'returned_count'               => 0,
                     'phase'                        => $template->phase,
                 ];
             }

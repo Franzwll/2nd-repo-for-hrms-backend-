@@ -23,6 +23,13 @@ export type Job = {
   active: boolean;
   experience: "No Experience" | "1-2 Years" | "3-5 Years" | "5+ Years";
   education: "High School Graduate" | "Vocational / TESDA" | "College Level" | "Bachelor's Degree";
+  /**
+   * Levels the post accepts ("any of these"), from the Screening Requirements
+   * chips. The scalars above stay the weakest accepted level, so every reader
+   * that only knows one value keeps working.
+   */
+  experienceLevels?: string[];
+  educationLevels?: string[];
   summary: string;
   description: string;
   responsibilities: string[];
@@ -41,9 +48,11 @@ export type Job = {
   blocks?: string[] | null;
   /** Uploaded hiring-poster picture (API url) */
   picture?: string;
-  /** Assessment / practical test requirement flags (API-owned, optional on mocks). */
+  /** Test requirements resolved by the backend (Core HCM position flags,
+   *  owner; legacy job-post columns are fallback). Read-only in Recruitment. */
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 };
 
 export const jobs: Job[] = [

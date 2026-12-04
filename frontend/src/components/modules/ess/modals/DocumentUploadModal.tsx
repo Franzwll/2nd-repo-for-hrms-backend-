@@ -25,7 +25,7 @@ interface DocumentUploadModalProps {
 export function DocumentUploadModal({
   open,
   onOpenChange,
-  documentTitle = "Updated NBI Clearance (2026)",
+  documentTitle = "",
   onUploadSuccess,
 }: DocumentUploadModalProps) {
   const [docName, setDocName] = useState(documentTitle);
@@ -72,10 +72,10 @@ export function DocumentUploadModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-[480px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="rounded-md bg-blue-500/10 p-2 text-blue-600">
+            <div className="rounded-md bg-blue-500/10 dark:bg-blue-400/10 p-2 text-blue-600 dark:text-blue-400">
               <Upload className="h-5 w-5" />
             </div>
             <div>

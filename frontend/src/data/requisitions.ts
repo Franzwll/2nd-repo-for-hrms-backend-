@@ -48,7 +48,16 @@ let positionsCache: ApiPosition[] = [];
 async function resolveDepartmentId(name: string): Promise<number> {
   const known = departmentsCache.find((d) => d.name === name);
   if (known) return known.department_id;
-  const created = await coreHcmApi.createDepartment({ name });
+  const code =
+    name
+      .split(/[\s&/\\-]+/)
+      .filter(Boolean)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "")
+      .slice(0, 20) || "DEPT";
+  const created = await coreHcmApi.createDepartment({ name, code });
   departmentsCache = [...departmentsCache, created];
   return created.department_id;
 }
@@ -202,9 +211,17 @@ export const requisitionStore = {
   markConverted: async (id: string, jobPostId: number) => {
     const target = requisitions.find((r) => r.id === id);
     if (!target) return;
+    const prev = requisitions;
+    requisitions = requisitions.map((r) => (r.id === id ? { ...r, status: "Converted" } : r));
+    emit();
     try {
       await requisitionsApi.convert(target.dbId ?? id, jobPostId);
     } catch (e) {
+      // Conversion did not persist — keep the requisition pending so it stays
+      // visible in Recruitment Management instead of being stranded as a
+      // Converted row with no linked job post.
+      requisitions = prev;
+      emit();
       console.warn("API requisition convert error:", e);
     }
   },

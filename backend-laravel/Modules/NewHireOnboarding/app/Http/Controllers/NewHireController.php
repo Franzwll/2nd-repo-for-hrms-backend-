@@ -3,113 +3,31 @@
 namespace Modules\NewHireOnboarding\Http\Controllers;
 
 use App\Http\Controllers\Controller;
-use App\Mail\NewHireCredentialsMail;
+use App\Models\Employee;
+use App\Observers\ActivityObserver;
+use App\Services\AuditLogger;
+use App\Services\Hr3MockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
+use Modules\CoreHCM\Http\Controllers\Concerns\HcmCache;
+use Modules\CoreHCM\Services\EmployeeLifecycleService;
 use Modules\NewHireOnboarding\Http\Requests\StoreNewHireRequest;
 use Modules\NewHireOnboarding\Http\Requests\UpdateNewHireRequest;
 use Modules\NewHireOnboarding\Http\Resources\NewHireResource;
 use Modules\NewHireOnboarding\Models\NewHire;
 use Modules\NewHireOnboarding\Models\OnboardingChecklistTemplate;
-use App\Services\AuditLogger;
-use Modules\Settings\Models\SystemSetting;
-use Modules\Settings\Models\SystemUser;
+use Modules\NewHireOnboarding\Services\NewHireIntakeService;
 
 class NewHireController extends Controller
 {
-    /* ------------------------------------------------------------------ */
-    /* Portal account creation                                              */
-    /* ------------------------------------------------------------------ */
-
-    /**
-     * Creates (or reuses) a system_users portal account for the new hire so
-     * they can log into the Employee portal. The account starts with the
-     * default password stored in system_settings.default_password (falls back
-     * to the shipped default) and is linked to the hire's employee record.
-     *
-     * Returns an array with the account, the plain-text password (only when a
-     * new account was created) and whether it was newly created:
-     * ['user' => SystemUser, 'password' => ?string, 'created' => bool]
-     */
-    private function ensurePortalAccount(NewHire $newHire): ?array
-    {
-        $email = trim((string) $newHire->email);
-        if ($email === '') {
-            return null;
-        }
-
-        $existing = SystemUser::where('email', $email)->first();
-        if ($existing) {
-            return ['user' => $existing, 'password' => null, 'created' => false];
-        }
-
-        $defaultPassword = SystemSetting::getValue('default_password', []);
-        $password = is_array($defaultPassword) && isset($defaultPassword['password'])
-            ? (string) $defaultPassword['password']
-            : Str::password(12, symbols: false);
-
-        // Unique username derived from the email's local part
-        $base = strtolower(preg_replace('/[^a-z0-9._-]/i', '', explode('@', $email)[0] ?? 'user'));
-        $username = $base;
-        $suffix = 1;
-        while (SystemUser::where('username', $username)->exists()) {
-            $username = $base . $suffix++;
-        }
-
-        $user = SystemUser::create([
-            'username' => $username,
-            'email' => $email,
-            'password_hash' => Hash::make($password),
-            'full_name' => $newHire->name,
-            'department_name' => $newHire->department?->name,
-            'employee_id' => $newHire->employee_id,
-            'role_id' => 3, // Employee portal role
-            'status' => 'Active',
-        ]);
-
-        return ['user' => $user, 'password' => $password, 'created' => true];
-    }
-
-    /**
-     * Emails the new hire their Employee portal login credentials (email +
-     * password) right after their portal account is created. Failures are
-     * logged but never block the hire creation itself.
-     */
-    private function sendCredentialsEmail(NewHire $newHire, ?array $account): void
-    {
-        if (!$account || !($account['created'] ?? false) || empty($account['password'])) {
-            return;
-        }
-
-        try {
-            Mail::to($newHire->email)->send(new NewHireCredentialsMail(
-                recipientEmail: $newHire->email,
-                employeeName: $newHire->name,
-                email: $newHire->email,
-                password: (string) $account['password'],
-                position: $newHire->position?->title,
-                startDate: $newHire->start_date?->format('F j, Y'),
-            ));
-        } catch (\Throwable $e) {
-            Log::warning('Could not send new hire credentials email', [
-                'new_hire_id' => $newHire->new_hire_id,
-                'email' => $newHire->email,
-                'error' => $e->getMessage(),
-            ]);
-        }
-    }
-
     /* ------------------------------------------------------------------ */
     /* GET /api/v1/new-hires                                               */
     /* ------------------------------------------------------------------ */
 
     public function index(Request $request): JsonResponse
     {
-        $query = NewHire::with(['department', 'position', 'onboardingItems.templateItem.template'])
+        $query = NewHire::with(['department', 'position', 'onboardingItems'])
             ->orderByDesc('start_date');
 
         if ($search = $request->query('search')) {
@@ -169,6 +87,23 @@ class NewHireController extends Controller
             }
         }
 
+        // A hire entering Probationary/Regular immediately becomes a Core HCM
+        // employee, which is impossible without an assignment. Reject the
+        // request instead of silently creating a hire that never reaches the
+        // org chart / employee roster.
+        if (
+            $data['stage'] !== 'Pre-onboarding'
+            && (empty($data['position_id']) || empty($data['department_id']))
+        ) {
+            return response()->json([
+                'message' => 'Select both a department and a position before adding a hire at Probationary or Regular stage.',
+                'errors' => [
+                    'position_id' => ['A position is required for this stage.'],
+                    'department_id' => ['A department is required for this stage.'],
+                ],
+            ], 422);
+        }
+
         $newHire = NewHire::create($data);
 
         AuditLogger::log(
@@ -182,14 +117,26 @@ class NewHireController extends Controller
         // Auto-apply matching Active checklist templates to the new hire
         OnboardingChecklistTemplate::applyAllFor($newHire);
 
-        // Create the portal account so the hire can log into the Employee portal
-        $account = $this->ensurePortalAccount($newHire);
+        // Welcome email is sent by NewHireIntakeService::fileApplicant() for hires
+        // coming from Applicant Management. For direct hires, send it here.
+        if ($newHire->stage === 'Pre-onboarding') {
+            NewHireIntakeService::sendWelcomeEmail($newHire);
+        }
 
-        // Email the employee their portal credentials (email + password)
-        $this->sendCredentialsEmail($newHire, $account);
+        // Hires added straight at Probationary/Regular are Core HCM employees;
+        // Pre-onboarding hires are not employees yet and get their record when
+        // they are promoted (see promoteStage).
+        if ($newHire->stage !== 'Pre-onboarding') {
+            NewHireIntakeService::ensureEmployeeRecord($newHire, $newHire->stage);
+            // For direct hires at Probationary/Regular, also create portal account & send credentials
+            $account = NewHireIntakeService::ensurePortalAccount($newHire);
+            NewHireIntakeService::sendCredentialsEmail($newHire, $account);
+        }
+
+        HcmCache::flush();
 
         return response()->json(
-            new NewHireResource($newHire->load(['department', 'position', 'onboardingItems.templateItem.template'])),
+            new NewHireResource($newHire->load(['department', 'position', 'onboardingItems'])),
             201
         );
     }
@@ -200,7 +147,7 @@ class NewHireController extends Controller
 
     public function show(int $new_hire): JsonResponse
     {
-        $model = NewHire::with(['department', 'position', 'onboardingItems.templateItem.template'])
+        $model = NewHire::with(['department', 'position', 'onboardingItems'])
             ->findOrFail($new_hire);
 
         return response()->json(new NewHireResource($model));
@@ -213,7 +160,41 @@ class NewHireController extends Controller
     public function update(UpdateNewHireRequest $request, int $new_hire): JsonResponse
     {
         $model = NewHire::findOrFail($new_hire);
-        $model->update($request->validated());
+        $data = $request->validated();
+        $previousStage = $model->stage;
+
+        $stage = $data['stage'] ?? $model->stage;
+        $positionId = array_key_exists('position_id', $data)
+            ? $data['position_id']
+            : $model->position_id;
+        $departmentId = array_key_exists('department_id', $data)
+            ? $data['department_id']
+            : $model->department_id;
+
+        if ($stage !== 'Pre-onboarding' && (! $positionId || ! $departmentId)) {
+            return response()->json([
+                'message' => 'Select both a department and a position before moving this hire past Pre-onboarding.',
+                'errors' => [
+                    'position_id' => ['A position is required for this stage.'],
+                    'department_id' => ['A department is required for this stage.'],
+                ],
+            ], 422);
+        }
+
+        $model->update($data);
+
+        // Keep the linked Core HCM employee on the same assignment as the
+        // hire. Without this, changing the hire's department/position left
+        // the org chart showing the old (or no) department.
+        $this->syncEmployeeAssignment($model, $positionId, $departmentId);
+
+        if ($stage === 'Regular' && $previousStage !== 'Regular') {
+            $this->regularizeEmployeeRecord($model);
+        } elseif ($stage === 'Probationary' && ! $model->employee_id) {
+            NewHireIntakeService::ensureEmployeeRecord($model);
+        }
+
+        HcmCache::flush();
 
         AuditLogger::log(
             action: 'New Hire Updated',
@@ -224,8 +205,51 @@ class NewHireController extends Controller
         );
 
         return response()->json(
-            new NewHireResource($model->load(['department', 'position', 'onboardingItems.templateItem.template']))
+            new NewHireResource($model->load(['department', 'position', 'onboardingItems']))
         );
+    }
+
+    /**
+     * Mirrors a hire's department/position change onto its linked employee so
+     * the org chart and employee roster stay in step, including the position
+     * history + filled-count bookkeeping Core HCM's lifecycle service owns.
+     */
+    private function syncEmployeeAssignment(NewHire $newHire, ?int $positionId, ?int $departmentId): void
+    {
+        if (! $newHire->employee_id || ! $positionId || ! $departmentId) {
+            return;
+        }
+
+        $employee = \App\Models\Employee::find($newHire->employee_id);
+        if (! $employee) {
+            return;
+        }
+
+        if (
+            (int) $employee->position_id === (int) $positionId
+            && (int) $employee->department_id === (int) $departmentId
+        ) {
+            return;
+        }
+
+        try {
+            app(EmployeeLifecycleService::class)->applyPositionChange(
+                $employee,
+                (int) $positionId,
+                (int) $departmentId,
+                null,
+                'Transfer',
+                now()->toDateString(),
+                'Updated from the new hire record.',
+                'update',
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Could not sync new hire assignment to employee record', [
+                'new_hire_id' => $newHire->new_hire_id,
+                'employee_id' => $employee->employee_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /* ------------------------------------------------------------------ */
@@ -235,6 +259,7 @@ class NewHireController extends Controller
     public function destroy(int $new_hire): JsonResponse
     {
         NewHire::findOrFail($new_hire)->delete();
+        HcmCache::flush();
 
         AuditLogger::log(
             action: 'New Hire Removed',
@@ -269,6 +294,19 @@ class NewHireController extends Controller
             ], 422);
         }
 
+        // Promotion is what turns a hire into a Core HCM employee. Without an
+        // assignment the employee record used to be silently skipped, leaving
+        // the person missing from the org chart while the stage advanced.
+        if (! $model->position_id || ! $model->department_id) {
+            return response()->json([
+                'message' => 'Complete the hire\'s department and position before promoting them.',
+                'errors' => [
+                    'position_id' => ['A position is required before promotion.'],
+                    'department_id' => ['A department is required before promotion.'],
+                ],
+            ], 422);
+        }
+
         $model->update(['stage' => $nextStage]);
 
         AuditLogger::log(
@@ -282,6 +320,13 @@ class NewHireController extends Controller
         // Auto-apply matching Active checklist templates for the new stage
         OnboardingChecklistTemplate::applyAllFor($model);
 
+        // Entering Probationary makes the hire a Core HCM employee — create
+        // the `employees` row now (idempotent) instead of waiting for a portal
+        // login or regularization.
+        if ($nextStage === 'Probationary') {
+            NewHireIntakeService::ensureEmployeeRecord($model);
+        }
+
         // Regularization must reach the Core HCM employee record too — the
         // employee list / org chart reads employment_type from `employees`,
         // so without this a regularized hire would still show Probationary.
@@ -291,13 +336,15 @@ class NewHireController extends Controller
 
         // Portal account (re)creation — hires completing their record at
         // probation get their Employee portal login here.
-        $account = $this->ensurePortalAccount($model);
+        $account = NewHireIntakeService::ensurePortalAccount($model);
 
         // Email the employee their portal credentials (email + password)
-        $this->sendCredentialsEmail($model, $account);
+        NewHireIntakeService::sendCredentialsEmail($model, $account);
+
+        HcmCache::flush();
 
         return response()->json(
-            new NewHireResource($model->load(['department', 'position', 'onboardingItems.templateItem.template']))
+            new NewHireResource($model->load(['department', 'position', 'onboardingItems']))
         );
     }
 
@@ -325,19 +372,23 @@ class NewHireController extends Controller
 
             try {
                 $nameParts = preg_split('/\s+/', trim($newHire->name) ?: 'New Hire', 2);
-                $employee = \App\Models\Employee::create([
-                    'employee_code' => $this->nextEmployeeCode(),
-                    'first_name' => $nameParts[0] ?? 'New',
-                    'last_name' => $nameParts[1] ?? ($nameParts[0] ?? 'Hire'),
-                    'email' => $newHire->email ?: null,
-                    'phone' => $newHire->phone,
-                    'position_id' => $newHire->position_id,
-                    'department_id' => $newHire->department_id,
-                    'employment_type' => 'Regular',
-                    'date_hired' => $newHire->start_date,
-                    'status' => 'Active',
-                    'onboarding_complete' => true,
-                ]);
+                // Mint the code and insert inside one transaction so the locked
+                // sequence (shared with Core HCM's own create) serialises hires.
+                $employee = \Illuminate\Support\Facades\DB::transaction(function () use ($newHire, $nameParts) {
+                    return \App\Models\Employee::create([
+                        'employee_code' => app(EmployeeLifecycleService::class)->generateEmployeeCode(),
+                        'first_name' => $nameParts[0] ?? 'New',
+                        'last_name' => $nameParts[1] ?? ($nameParts[0] ?? 'Hire'),
+                        'email' => $newHire->email ?: null,
+                        'phone' => $newHire->phone,
+                        'position_id' => $newHire->position_id,
+                        'department_id' => $newHire->department_id,
+                        'employment_type' => 'Regular',
+                        'date_hired' => $newHire->start_date,
+                        'status' => 'Active',
+                        'onboarding_complete' => true,
+                    ]);
+                });
 
                 \App\Models\Position::where('position_id', $newHire->position_id)->increment('filled_count');
 
@@ -365,6 +416,30 @@ class NewHireController extends Controller
             $employee->update(['employment_type' => 'Regular']);
         }
 
+        // Employee Records: copy the originating applicant's resume + supporting
+        // documents and the hire's onboarding uploads into the 201 file.
+        // Best-effort — a copy failure must never block regularization.
+        try {
+            $copied = app(\Modules\EmployeeRecords\Services\EmployeeRecordProvisioner::class)
+                ->fromNewHire($newHire, $employee);
+
+            if ($copied > 0) {
+                AuditLogger::log(
+                    action: 'Applicant Documents Copied to Employee Record',
+                    module: 'Employee Records',
+                    targetType: 'Employee',
+                    targetId: (string) $employee->employee_id,
+                    details: "Copied {$copied} document(s) from new hire {$newHire->new_hire_code} into employee record {$employee->employee_code}.",
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Could not copy documents into employee record', [
+                'new_hire_id' => $newHire->new_hire_id,
+                'applicant_id' => $newHire->applicant_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
         \App\Models\EmployeePositionHistory::create([
             'employee_id' => $employee->employee_id,
             'effective_date' => now()->toDateString(),
@@ -378,28 +453,68 @@ class NewHireController extends Controller
             action: 'Employee regularized',
             module: 'New Hire Onboarding',
             targetType: 'Employee',
-            targetId: (string) $employee->employee_id,
+            targetId: (string) $employee->employee_code,
             details: "Employment type of {$employee->full_name} set to Regular (hire {$newHire->new_hire_code} reached the Regular stage).",
         );
     }
 
-    /**
-     * Next sequential employee code (EMP-XXXX) — same generator Core HCM
-     * uses, guarded by a table lock so concurrent creates can't collide.
-     */
-    private function nextEmployeeCode(): string
-    {
-        return \Illuminate\Support\Facades\DB::transaction(function () {
-            \Illuminate\Support\Facades\DB::selectOne('SELECT GET_LOCK(?, 5)', ['employee_code_gen']);
-            try {
-                $last = \App\Models\Employee::max('employee_code');
-                $next = $last ? ((int) substr($last, 4)) + 1 : 1;
+    /* ------------------------------------------------------------------ */
+    /* POST /api/v1/new-hires/{new_hire}/complete                          */
+    /* ------------------------------------------------------------------ */
 
-                return 'EMP-' . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
-            } finally {
-                \Illuminate\Support\Facades\DB::selectOne('SELECT RELEASE_LOCK(?)', ['employee_code_gen']);
-            }
-        });
+    public function complete(Request $request, int $new_hire): JsonResponse
+    {
+        $model = NewHire::with('onboardingItems')->findOrFail($new_hire);
+
+        $force = $request->boolean('force');
+
+        if (! $force && $model->visibleCompletionPercentage() < 100) {
+            return response()->json([
+                'message' => 'Complete every onboarding checklist item before sending this hire to Core HCM.',
+            ], 422);
+        }
+
+        $model->update([
+            'completed_at' => $model->completed_at ?? now(),
+            'evaluation_requested_at' => $model->evaluation_requested_at ?? now(),
+        ]);
+
+        $employee = $model->employee_id
+            ? Employee::find($model->employee_id)
+            : NewHireIntakeService::ensureEmployeeRecord($model);
+
+        if (! $employee && $model->email) {
+            $employee = Employee::where('email', $model->email)->first();
+        }
+
+        if ($employee) {
+            ActivityObserver::withoutLogging(fn () => $employee->forceFill([
+                'onboarding_complete' => true,
+                'employee_record_last_updated_at' => now()->toDateString(),
+            ])->save());
+
+            $model->update(['employee_id' => $employee->employee_id]);
+        }
+
+        $recommendation = app(Hr3MockService::class)->createForOnboarding($model->fresh(), $employee);
+
+        HcmCache::flush();
+
+        AuditLogger::log(
+            action: 'Onboarding Completed',
+            module: 'New Hire Onboarding',
+            targetType: 'New Hire',
+            targetId: (string) $model->new_hire_id,
+            details: $recommendation
+                ? "Onboarding completed for {$model->new_hire_code}; HR3 evaluation #{$recommendation->recommendation_id} auto-created."
+                : "Onboarding completed for {$model->new_hire_code}; no linked employee record to update.",
+        );
+
+        return response()->json([
+            'message' => 'Onboarding completion sent to Core HCM.',
+            'data' => new NewHireResource($model->fresh()->load(['department', 'position', 'onboardingItems'])),
+            'recommendation' => $recommendation,
+        ]);
     }
 
     /* ------------------------------------------------------------------ */

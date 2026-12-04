@@ -15,6 +15,12 @@ namespace Modules\ApplicantManagement\Services;
  * Positions WITHOUT a practical test normalize the applicable weights to 100%:
  *   Overall = (screening*wS + interview*wI + assessment*wA) / (wS+wI+wA)
  * Missing practical is never counted as zero.
+ *
+ * Screening is normally applicable. When an applicant was never screened at
+ * all (no resume — e.g. a walk-in / phone applicant), pass
+ * `$screeningApplicable = false` so Screening is excluded and the remaining
+ * weights are normalized, instead of blocking the Overall Score. A resume that
+ * exists but failed to screen still keeps Screening applicable → incomplete.
  */
 class FinalEvaluationScoreService
 {
@@ -53,11 +59,21 @@ class FinalEvaluationScoreService
         ?float $assessment,
         ?float $practical,
         bool $practicalRequired,
-        ?bool $assessmentRequired = null
+        ?bool $assessmentRequired = null,
+        bool $screeningApplicable = true,
+        ?float $finalInterview = null,
+        bool $finalInterviewRequired = false
     ): array {
         $weights = self::weights();
         $assessmentRequired ??= AssessmentConfig::assessmentTestEnabled();
         $practicalRequired = $practicalRequired && AssessmentConfig::practicalTestEnabled();
+
+        $initialWeight = $finalInterviewRequired ? round($weights['interview'] / 2, 2) : $weights['interview'];
+        $finalWeight = $finalInterviewRequired ? round($weights['interview'] - $initialWeight, 2) : 0.0;
+        if ($finalInterviewRequired) {
+            $weights['interview'] = $initialWeight;
+            $weights['final_interview'] = $finalWeight;
+        }
 
         $components = [];
         $weightedSum = 0.0;
@@ -103,8 +119,9 @@ class FinalEvaluationScoreService
             $applicableWeight += $weight;
         };
 
-        $add('screening', 'Screening / Role Fit', $screening, $weights['screening'], true);
-        $add('interview', 'Interview', $interview, $weights['interview'], true);
+        $add('screening', 'Screening / Role Fit', $screening, $weights['screening'], $screeningApplicable);
+        $add('interview', $finalInterviewRequired ? 'Initial Interview' : 'Interview', $interview, $initialWeight, true);
+        $add('final_interview', 'Final Interview', $finalInterview, $finalWeight, $finalInterviewRequired);
         $add('assessment', 'Assessment Test', $assessment, $weights['assessment'], $assessmentRequired);
         $add('practical', 'Practical Test', $practical, $weights['practical'], $practicalRequired);
 
@@ -116,6 +133,7 @@ class FinalEvaluationScoreService
                     'overall_score_rounded' => null,
                     'complete' => false,
                     'practical_required' => $practicalRequired,
+                    'final_interview_required' => $finalInterviewRequired,
                     'weights' => $weights,
                     'applicable_weight' => round($applicableWeight, 2),
                     'breakdown' => $components,
@@ -129,6 +147,7 @@ class FinalEvaluationScoreService
                 'overall_score_rounded' => null,
                 'complete' => false,
                 'practical_required' => $practicalRequired,
+                'final_interview_required' => $finalInterviewRequired,
                 'weights' => $weights,
                 'applicable_weight' => 0,
                 'breakdown' => $components,
@@ -145,6 +164,7 @@ class FinalEvaluationScoreService
             'overall_score_rounded' => round($overall, 1),
             'complete' => true,
             'practical_required' => $practicalRequired,
+            'final_interview_required' => $finalInterviewRequired,
             'weights' => $weights,
             'applicable_weight' => round($applicableWeight, 2),
             'breakdown' => $components,

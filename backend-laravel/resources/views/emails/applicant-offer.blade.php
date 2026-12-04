@@ -34,10 +34,26 @@
               <p style="margin:0 0 16px;font-size:14px;color:#4b5563;line-height:1.6;">
                 We have reviewed your profile and resume at Oxford Suites Makati. We are impressed by your qualifications and would like to offer/refer you to an exciting opening as <strong>{{ $offeredPosition }}</strong>.
               </p>
+              @if(!empty($monthlyWage))
+              <p style="margin:0 0 16px;font-size:14px;color:#4b5563;line-height:1.6;">
+                The offered monthly wage is <strong>PHP {{ $monthlyWage }}</strong>.
+              </p>
+              @endif
               @if(!empty($details))
               <div style="background:#fefce8;border:1px solid #fef08a;border-radius:10px;padding:16px;margin:16px 0;">
                 <p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#854d0e;text-transform:uppercase;letter-spacing:0.05em;">Opportunity Details</p>
                 <p style="margin:0;font-size:13px;color:#713f12;line-height:1.5;">{{ $details }}</p>
+              </div>
+              @endif
+              @if(!empty($responseDeadline))
+              <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:16px;margin:16px 0;">
+                <p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#991b1b;text-transform:uppercase;letter-spacing:0.05em;">Please Confirm Your Response</p>
+                <p style="margin:0;font-size:13px;color:#7f1d1d;line-height:1.5;">
+                  Kindly reply to this email to let us know if you <strong>accept</strong> or <strong>decline</strong> this offer
+                  on or before <strong>{{ $responseDeadline }}</strong>
+                  ({{ $responseWindowDays ?? 7 }} days from the date this offer was sent).
+                  If we do not receive your response by then, the offer will be considered declined.
+                </p>
               </div>
               @endif
               <p style="margin:16px 0 0;font-size:14px;color:#4b5563;line-height:1.6;">

@@ -83,6 +83,13 @@ Route::prefix('v1')->middleware('auth:sanctum')->group(function () {
           Route::post('new-hires/{new_hire}/promote-stage', [NewHireController::class, 'promoteStage'])
                ->name('new-hire.promote-stage');
 
+          Route::post('new-hires/{new_hire}/complete', [NewHireController::class, 'complete'])
+               ->name('new-hire.complete');
+
+           /* ------------------------------------------------------------------ */
+           /* Checklist Templates                                                  */
+           /* ------------------------------------------------------------------ */
+
            Route::post('new-hires/{new_hire}/onboarding-items/bulk', [EmployeeOnboardingItemController::class, 'bulkCreate'])
                 ->name('new-hires.onboarding-items.bulk');
 

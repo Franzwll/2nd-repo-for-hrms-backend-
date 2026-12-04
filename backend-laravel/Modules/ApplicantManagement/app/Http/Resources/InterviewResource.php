@@ -23,22 +23,27 @@ class InterviewResource extends JsonResource
             'fit_score'      => $applicant->fit_score !== null ? (float) $applicant->fit_score : null,
         ];
 
+        // Facility comes from the interview.facilities setting via the
+        // Interview::facility accessor (the facilities table is gone).
+        $facility = $this->facility;
+
         return [
             'interview_id'            => $this->interview_id,
             'interview_code'          => $this->interview_code,
             'applicant_id'            => $this->applicant_id,
             'scheduled_date'          => $this->scheduled_date?->toDateString(),
             'scheduled_time'          => $this->scheduled_time,
+            'scheduled_end_time'      => $this->scheduled_end_time,
             'mode'                    => $this->mode,
             'facility_id'             => $this->facility_id,
             'facility_status'         => $this->facility_status,
-            'facility'                => $this->whenLoaded('facility') && $this->facility ? [
-                'facility_id' => $this->facility->facility_id,
-                'name'        => $this->facility->name,
-                'type'        => $this->facility->type,
-                'location'    => $this->facility->location,
-                'capacity'    => $this->facility->capacity,
-                'icon'        => $this->facility->icon,
+            'facility'                => $facility ? [
+                'facility_id' => $facility->facility_id,
+                'name'        => $facility->name,
+                'type'        => $facility->type,
+                'location'    => $facility->location,
+                'capacity'    => $facility->capacity,
+                'icon'        => $facility->icon,
             ] : null,
             'interviewer_employee_id' => $this->interviewer_employee_id,
             'interviewer_name'        => $this->interviewer_name,
@@ -47,6 +52,7 @@ class InterviewResource extends JsonResource
             'zoom_continue_url'       => $this->zoom_continue_url,
             'zoom_password'           => $this->zoom_password,
             'status'                  => $this->status,
+            'round'                   => $this->round ?? 'Initial',
             'interview_notes'         => $this->interview_notes,
             'created_at'              => $this->created_at?->toISOString(),
             'updated_at'              => $this->updated_at?->toISOString(),

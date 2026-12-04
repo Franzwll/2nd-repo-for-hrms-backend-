@@ -36,6 +36,18 @@ def _credential_blockers(validation: Dict) -> List[Dict]:
     }]
 
 
+def _has_assessable_requirements(requirements: Dict) -> bool:
+    """True when the caller supplied something a fit decision can rest on."""
+    return bool(
+        requirements.get("job_post_id")
+        or requirements.get("required_skills")
+        or requirements.get("preferred_skills")
+        or requirements.get("education_level")
+        or requirements.get("min_years_experience")
+        or requirements.get("required_certifications")
+    )
+
+
 def _thresholds(settings: Dict | None) -> Dict[str, float]:
     """Per-request classification thresholds, clamped to sane bounds.
 
@@ -80,11 +92,14 @@ def classify_applied_job(
     thresholds: Optional[Dict[str, float]] = None,
     document_verifications: Optional[List[Dict]] = None,
 ) -> Dict:
-    match = matching.match_profile_to_requirements(profile, validation, requirements, weights)
-    blockers = _credential_blockers(validation)
-    reasons: List[str] = []
     threshold = (thresholds or {}).get("perfect", config.PERFECT_SCORE_THRESHOLD)
     coverage_min = (thresholds or {}).get("coverage_min", config.REQUIRED_SKILLS_COVERAGE_MIN)
+    match = matching.match_profile_to_requirements(
+        profile, validation, requirements, weights,
+        required_coverage_min_override=coverage_min,
+    )
+    blockers = _credential_blockers(validation)
+    reasons: List[str] = []
     # Resume-only score, before the supporting-document evidence is blended in.
     resume_score = float(match["match_score"])
     evidence = verification_scoring.aggregate_document_verifications(document_verifications)
@@ -158,6 +173,15 @@ def classify_applied_job(
         result["screening_status"] = config.CLASS_INVALID_CREDENTIAL
         return result
 
+    # Scoring against an empty requirement set always yields 100%, so never
+    # report a fit when there is no job to fit.
+    if not _has_assessable_requirements(requirements):
+        reasons.append(
+            "No job requirements were supplied, so fit for a specific role cannot be assessed."
+        )
+        result["screening_status"] = config.CLASS_NOT_FITTED
+        return result
+
     if match["mandatory_requirements_met"] and match["match_score"] >= threshold:
         result["screening_status"] = config.CLASS_PERFECT
         reasons.append(
@@ -183,10 +207,17 @@ def classify_applied_job(
     if not match["mandatory_detail"]["education_requirement_met"]:
         reasons.append("Education does not meet the requirement of the applied job.")
     if not match["mandatory_detail"]["experience_requirement_met"]:
-        reasons.append(
-            f"Estimated experience {profile.get('estimated_years_experience', 0)} yrs is below the "
-            f"{requirements['min_years_experience']} yrs minimum."
-        )
+        years = profile.get('estimated_years_experience', 0)
+        min_yrs = requirements['min_years_experience']
+        if years < min_yrs:
+            reasons.append(
+                f"Estimated experience {years} yrs is below the {min_yrs} yrs minimum."
+            )
+        else:
+            reasons.append(
+                f"Experience ({years} yrs) is in an unrelated field; does not meet the "
+                f"{min_yrs} yrs requirement for {requirements.get('title', 'this role')}."
+            )
     if match["mandatory_detail"]["required_skills_coverage"] < coverage_min:
         missing = match["missing_requirements"]["skills"]
         reasons.append(
@@ -219,14 +250,16 @@ def evaluate_alternative_jobs(
     weights: Optional[Dict] = None,
     thresholds: Optional[Dict[str, float]] = None,
     document_verifications: Optional[List[Dict]] = None,
+    references=None,
 ) -> List[Dict]:
     evaluated = []
     alt_threshold = (thresholds or {}).get("alternative", config.ALT_JOB_SCORE_THRESHOLD)
+    coverage_min = (thresholds or {}).get("coverage_min", config.REQUIRED_SKILLS_COVERAGE_MIN)
     # Alternative roles are ranked with the same verified evidence as the
     # applied job, so a referral never points at a role the documents contradict.
     evidence = verification_scoring.aggregate_document_verifications(document_verifications)
     for job in open_jobs:
-        requirements = matching.parse_requirements(job)
+        requirements = matching.parse_requirements(job, references)
         # Defensive guard: a job with no criteria at all would trivially score
         # 100% and pollute alternative-job recommendations.
         if not (
@@ -236,7 +269,10 @@ def evaluate_alternative_jobs(
             or requirements.get("experience_level")
         ):
             continue
-        match = matching.match_profile_to_requirements(profile, validation, requirements, weights)
+        match = matching.match_profile_to_requirements(
+            profile, validation, requirements, weights,
+            required_coverage_min_override=coverage_min,
+        )
         verification = validation.get("credential_verification") or {}
         score_penalty = float(verification.get("score_penalty", 0.0))
         if score_penalty > 0.0:
@@ -271,6 +307,7 @@ def full_classification(
     open_jobs: List[Dict] | None = None,
     settings: Dict | None = None,
     document_verifications: List[Dict] | None = None,
+    references=None,
 ) -> Dict:
     thresholds = _thresholds(settings)
     applied = classify_applied_job(
@@ -290,6 +327,7 @@ def full_classification(
             weights=(settings or {}).get("weights"),
             thresholds=thresholds,
             document_verifications=document_verifications,
+            references=references,
         )
         if requirements.get("job_post_id") is None or alt["job_post_id"] != requirements.get("job_post_id")
     ]
@@ -310,7 +348,7 @@ def full_classification(
             ),
         }
         applied["reasons"].append(
-            f"Applied-job requirements were not fully satisfied, so other open positions were analysed."
+            "Applied-job requirements were not fully satisfied, so other open positions were analysed."
         )
         applied["reasons"].append(
             f"Best alternative '{best['title']}' scored {best['match_score']}% and satisfied that role's mandatory requirements."

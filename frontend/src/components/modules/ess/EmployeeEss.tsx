@@ -1,13 +1,12 @@
 import { useState, Suspense, lazy } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { FileQuestion } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/portal/PageHeader";
+import { EssHeroBanner } from "@/components/modules/ess/EssHeroBanner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QuickClockModal } from "@/components/modules/ess/modals/QuickClockModal";
-import { LeaveApplicationModal } from "@/components/modules/ess/modals/LeaveApplicationModal";
-import { PayslipViewerModal } from "@/components/modules/ess/modals/PayslipViewerModal";
-import { DocumentRequestModal } from "@/components/modules/ess/modals/DocumentRequestModal";
 import { EssAiAssistantModal } from "@/components/modules/ess/modals/EssAiAssistantModal";
-import { myPayroll } from "@/data/ess";
 
 // Lazy-loaded tab components — shows skeleton while loading
 const EssOverviewTab = lazy(() =>
@@ -22,14 +21,14 @@ const EssPayrollTab = lazy(() =>
 const EssDocumentsTab = lazy(() =>
   import("@/components/modules/ess/tabs/EssDocumentsTab").then((m) => ({ default: m.EssDocumentsTab }))
 );
+const EssDocumentsExport = lazy(() =>
+  import("@/components/modules/ess/tabs/EssDocumentsExport").then((m) => ({ default: m.EssDocumentsExport }))
+);
 const EssAllRequestsTab = lazy(() =>
   import("@/components/modules/ess/tabs/EssAllRequestsTab").then((m) => ({ default: m.EssAllRequestsTab }))
 );
 const EssPromotionTab = lazy(() =>
   import("@/components/modules/ess/tabs/EssPromotionTab").then((m) => ({ default: m.EssPromotionTab }))
-);
-const EssPerformanceTab = lazy(() =>
-  import("@/components/modules/ess/tabs/EssPerformanceTab").then((m) => ({ default: m.EssPerformanceTab }))
 );
 const EssRecognitionTab = lazy(() =>
   import("@/components/modules/ess/tabs/EssRecognitionTab").then((m) => ({ default: m.EssRecognitionTab }))
@@ -89,9 +88,6 @@ export function EmployeeEss() {
   const navigate = useNavigate();
   // Global Quick Action Modals
   const [clockModalOpen, setClockModalOpen] = useState(false);
-  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
-  const [payslipModalOpen, setPayslipModalOpen] = useState(false);
-  const [docRequestModalOpen, setDocRequestModalOpen] = useState(false);
   const [aiModalOpen, setAiModalOpen] = useState(false);
 
   // Sync category query parameter from TanStack Router URL (e.g. ?category=Attendance)
@@ -102,52 +98,52 @@ export function EmployeeEss() {
   const getPageTitle = () => {
     switch (categoryParam) {
       case "Schedule":
-        return "Employee Self-Service · Weekly Shift Schedule & Roster";
+        return "Weekly Shift Schedule & Roster";
       case "Clocking":
-        return "Employee Self-Service · Daily Web Clocking";
+        return "Daily Web Clocking";
       case "Leave":
-        return "Employee Self-Service · Apply for Leave";
+        return "My Attendance";
       case "Payroll":
       case "Payslip":
-        return "Employee Self-Service · Payroll";
+        return "My Payroll";
       case "Performance":
-        return "Employee Self-Service · Performance";
+      case "Promotion":
+        return "My Performance";
       case "Documents":
       case "RequestDoc":
-        return "Employee Self-Service · Company Documents";
+        return "My Documents";
       case "Recognition":
-        return "Employee Self-Service · Social Recognition & Kudos";
+        return "My Feed";
       case "Requests":
       case "COE":
-        return "Employee Self-Service · All Requests Tracker";
+        return "All Requests Tracker";
       case "Benefits":
       case "Statutory":
-        return "Employee Self-Service · Statutory Benefits & HMO";
-      case "Promotion":
-        return "Employee Self-Service · Request Promotion";
+        return "Statutory Benefits & HMO";
       case "Attendance":
-        return "Employee Self-Service · Attendance, Schedule & Balances";
+        return "My Attendance";
       default:
-        return "Employee Self-Service · Overview";
+        return "Overview";
     }
   };
 
   const getPageDescription = () => {
     switch (categoryParam) {
       case "Schedule":
-        return "7-day weekly shift assignments, station assignments, and shift swap requests.";
+        return "7-day weekly shift assignments and station assignments. Arrange shift swaps from My Request → Attendance.";
       case "Clocking":
         return "Live web clocking terminal, real-time punch records, and station geolocation verification.";
       case "Leave":
-        return "Submit formal paid and statutory leave applications for supervisor approval.";
+        return "Live web clocking, weekly roster, and biometric records. File leave from My Request → Attendance.";
       case "Payroll":
       case "Payslip":
-        return "View net pay information, released payslips history, statutory benefits, and submit inquiries.";
+        return "Net pay, payslips, loans, benefits, and tax documents.";
       case "Performance":
-        return "Track LMS learning modules, view evaluation scores, and competency rating.";
+      case "Promotion":
+        return "Review your performance evaluation and learning progress. File career requests from My Request → Promotion.";
       case "Documents":
       case "RequestDoc":
-        return "View submitted, missing, and available employee documents and request official HR records.";
+        return "View submitted, missing, and available employment documents. Request official records from My Request → Documents.";
       case "Recognition":
         return "Explore achievements, amplify praise, and celebrate hotel service values on the public Wall of Fame.";
       case "Requests":
@@ -156,10 +152,8 @@ export function EmployeeEss() {
       case "Benefits":
       case "Statutory":
         return "Review SSS, PhilHealth, Pag-IBIG HDMF, and healthcare coverage.";
-      case "Promotion":
-        return "Request a promotion review and track your HR decision.";
       case "Attendance":
-        return "Live web clocking terminal, weekly shift roster, biometric time records, and leave applications.";
+        return "Live web clocking terminal, weekly shift roster, and biometric time records.";
       default:
         return "Your personal HR hub — attendance, payroll, documents, requests, and career tools at a glance.";
     }
@@ -167,12 +161,38 @@ export function EmployeeEss() {
 
   const attendanceInitialTab = categoryParam === "Schedule" ? "roster" : "clocking";
 
+  const isDocumentsPage = categoryParam === "Documents" || categoryParam === "RequestDoc";
+  const isPayrollPage = categoryParam === "Payroll" || categoryParam === "Payslip";
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={getPageTitle()}
-        description={getPageDescription()}
-      />
+      {/* Personalized greeting for Overview; standard PageHeader for category pages */}
+      {!categoryParam ? (
+        <EssHeroBanner />
+      ) : (
+        <PageHeader
+          title={getPageTitle()}
+          description={getPageDescription()}
+          actions={
+            isDocumentsPage ? (
+              <Suspense fallback={null}>
+                <EssDocumentsExport />
+              </Suspense>
+            ) : isPayrollPage ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className="cursor-pointer gap-1.5 shadow-xs"
+                onClick={() =>
+                  navigate({ to: "/employee/my-requests/$module", params: { module: "payroll" } })
+                }
+              >
+                <FileQuestion className="h-4 w-4 text-primary" /> File inquiry
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
 
       {/* ── Module Content with Skeleton Loading ── */}
       <Suspense fallback={<EssPageSkeleton />}>
@@ -182,28 +202,26 @@ export function EmployeeEss() {
           categoryParam === "Schedule" ||
           categoryParam === "Leave") && <EssAttendanceTab initialTab={attendanceInitialTab} />}
         {(categoryParam === "Payroll" || categoryParam === "Payslip") && <EssPayrollTab />}
-        {categoryParam === "Performance" && <EssPerformanceTab />}
         {(categoryParam === "Documents" || categoryParam === "RequestDoc") && <EssDocumentsTab />}
         {(categoryParam === "Requests" || categoryParam === "COE") && <EssAllRequestsTab />}
         {categoryParam === "Recognition" && <EssRecognitionTab />}
         {(categoryParam === "Benefits" || categoryParam === "Statutory") && <EssBenefitsTab />}
-        {categoryParam === "Promotion" && <EssPromotionTab />}
+        {(categoryParam === "Promotion" || categoryParam === "Performance") && <EssPromotionTab />}
       </Suspense>
 
       {/* ── Global Modals ── */}
       <QuickClockModal open={clockModalOpen} onOpenChange={setClockModalOpen} />
-      <LeaveApplicationModal open={leaveModalOpen} onOpenChange={setLeaveModalOpen} />
-      <PayslipViewerModal
-        open={payslipModalOpen}
-        onOpenChange={setPayslipModalOpen}
-        period="2026-07-01 – 07-15"
-        netPay={myPayroll.net}
-      />
-      <DocumentRequestModal open={docRequestModalOpen} onOpenChange={setDocRequestModalOpen} />
       <EssAiAssistantModal
         open={aiModalOpen}
         onOpenChange={setAiModalOpen}
         onNavigateCategory={(cat) => {
+          if (cat.startsWith("MyRequest:")) {
+            const module = cat.split(":")[1];
+            if (module === "attendance" || module === "documents" || module === "payroll" || module === "promotion") {
+              navigate({ to: "/employee/my-requests/$module", params: { module } });
+            }
+            return;
+          }
           if (cat === "Schedule" || cat === "Clocking" || cat === "Attendance" || cat === "Leave") {
             navigate({ to: "/employee/ess", search: { category: cat } });
           } else if (cat === "Payroll") {

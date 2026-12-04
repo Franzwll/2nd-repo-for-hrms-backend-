@@ -32,14 +32,19 @@ class StoreApplicantRequest extends FormRequest
             'name'         => ['required', 'string', 'max:160'],
             'email'        => ['required', 'email', 'max:190'],
             'phone'        => ['nullable', 'string', 'max:40'],
+            'address'      => ['nullable', 'string', 'max:500'],
             'source'       => ['nullable', 'string', 'max:60'],
             'summary'      => ['nullable', 'string'],
             'flags_json'   => ['nullable', 'array'],
             'status'       => ['required', 'string', 'in:fit,other-role,credential,not-fit'],
             // Mirrors the chk_applicants_stage constraint — keep every pipeline
             // stage here so create/update validate identically.
-            'stage'        => ['required', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation,Offer,Hired,Rejected,Accepted'],
+            'stage'        => ['required', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation,Offer,Hired,Rejected,Accepted'],
             'fit_score'    => ['nullable', 'numeric', 'min:0', 'max:100'],
+            /* HR early re-application override — skips the failed-applicant
+               cooldown for this create (audited in the controller). */
+            'override_cooldown' => ['nullable', 'boolean'],
+            'override_block'    => ['nullable', 'boolean'],
             // `extensions` (not `mimes`): validates the uploaded file's own
             // extension instead of the MIME type guessed from its bytes, which
             // Windows/PHP fileinfo often reports as application/octet-stream —

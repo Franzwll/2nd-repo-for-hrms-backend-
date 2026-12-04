@@ -84,6 +84,8 @@ export type Position = {
   requires_assessment?: boolean;
   /** Whether this position requires a practical test. */
   requires_practical?: boolean;
+  /** Whether this position requires a final interview. */
+  requires_final_interview?: boolean;
 };
 
 export const positions: Position[] = [
@@ -273,6 +275,12 @@ export type OrgNode = {
   name: string;
   title: string;
   children?: OrgNode[];
+  /** Department this card belongs to (department, position or employee). */
+  departmentId?: number;
+  employeeId?: number;
+  kind?: "department" | "employee" | "position";
+  /** Open/filled slots shown on position cards. */
+  positions?: { positionId: number; title: string; headcount: number; filled: number }[];
 };
 
 export const orgChart: OrgNode = {
@@ -330,6 +338,7 @@ export type NewHire = {
    *  or null) — persisted on the new hire record so every admin session and
    *  the DOLE auto-regularization rule share the same waiting state. */
   evaluationRequestedAt?: string | null;
+  completedAt?: string | null;
   initials: string;
   checklist: {
     item: string;
@@ -635,6 +644,7 @@ export type Employee = {
     | "Retired"
     | "Terminated"
     | "Inactive";
+  onboardingComplete?: boolean;
   salaryGrade?: string;
   promotionHistory?: Array<{
     date: string;

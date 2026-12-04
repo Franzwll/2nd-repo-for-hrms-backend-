@@ -12,7 +12,6 @@ import {
   ArrowDown,
   ArrowUp,
   BookOpen,
-  Bookmark,
   Briefcase,
   CheckCircle2,
   ChevronsUpDown,
@@ -22,7 +21,6 @@ import {
   Database,
   Download,
   Eye,
-  Facebook,
   FilePlus2,
   FileCheck,
   Check,
@@ -30,32 +28,24 @@ import {
   FileText,
   Flag,
   Lock,
-  Globe,
   GraduationCap,
   GripVertical,
-  Heart,
   Info,
-  Instagram,
   LayoutGrid,
   List,
   Loader2,
-  MapPin,
-  MessageCircle,
-  MoreHorizontal,
   PencilRuler,
   Plus,
   Printer,
   Repeat,
+  Undo2,
   ScanLine,
   Search,
   Send,
   Settings2,
-  Share2,
   Sliders,
   Sparkles,
   SquareArrowOutUpRight,
-  ThumbsDown,
-  ThumbsUp,
   Trash2,
   Upload,
   UserPlus,
@@ -65,8 +55,7 @@ import {
 import { toast } from "sonner";
 import { useBlocker } from "@tanstack/react-router";
 
-import { PageHeader } from "@/components/portal/PageHeader";
-import { StatCard } from "@/components/portal/StatCard";
+import { useConfirmDialog } from "@/hooks/useConfirmDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -92,8 +81,17 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { TablePagination } from "@/components/ui/table-pagination";
-import { CardSkeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
+import { CardSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ListEmptyState } from "@/components/portal/ListEmptyState";
 import { ListBody } from "@/components/portal/ListBody";
 import { DEFAULT_PAGE_SIZE } from "@/hooks/usePagination";
@@ -137,6 +135,7 @@ import {
   type ApiScreeningReference,
   type JobAiUsage,
   type JobDraftErrorPayload,
+  type JobDraftPayload,
   type RequirementTemplatePayload,
   type ScreeningConfiguration,
   type ScreeningRequirementEntityType,
@@ -164,14 +163,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  type ReportData,
-} from "@/lib/report-export";
+import { type ReportData } from "@/lib/report-export";
 import { ReportMenu } from "@/components/ui/report-menu";
 import {
   RequirementMatchPanel,
   ResumeInfoPanel,
-  ScreeningDetailsAccordion,
   ScreeningModalSummary,
   ScreeningReferenceManager,
   ScreeningResumeDocsMatchDetail,
@@ -204,6 +200,10 @@ function transformApiJob(j: ApiJobPost): Job {
     active: Boolean(j.active),
     experience: (j.experience_level || "1-2 Years") as any,
     education: (j.education_level || "High School Graduate") as any,
+    /* Accepted level chips. The scalars above are the weakest accepted level,
+       so a post saved before the list columns existed still shows one chip. */
+    experienceLevels: acceptedLevels(j.experience_levels, j.experience_level),
+    educationLevels: acceptedLevels(j.education_levels, j.education_level),
     summary: j.summary || "",
     description: j.description || "",
     responsibilities: j.responsibilities || [],
@@ -214,8 +214,13 @@ function transformApiJob(j: ApiJobPost): Job {
     about: j.about || "",
     benefits: [],
     applicants: Number(j.applicants_count) || 0,
-    platforms: j.platforms && j.platforms.length > 0 ? j.platforms : ["Website"],
+    platforms: normalizePlatforms(j.platforms),
     blocks: j.blocks ?? null,
+    /* Test requirements resolved by the backend (Core HCM position flags,
+       owner). Read-only in Recruitment — shown as badges in Job Info. */
+    requires_assessment: j.requires_assessment ?? false,
+    requires_practical: j.requires_practical ?? false,
+    requires_final_interview: j.requires_final_interview ?? false,
   };
   if (j.picture_url) job.picture = resolveStorageUrl(j.picture_url) ?? "";
   return job;
@@ -231,15 +236,18 @@ const urgencyBadge = (urgency: string) =>
         ? "border-border bg-muted text-muted-foreground"
         : "border-primary/30 bg-secondary/50 text-primary";
 
+/** Certification-like text — TESDA / NC levels, certificates, licenses. The
+ *  single line heuristic the Screening Requirements panel, the Entities card,
+ *  the AI checklist modal and the requirement templates read certifications
+ *  with, so they can never drift apart. */
+const CERTIFICATION_LINE_RE =
+  /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i;
+
 /** Classifies a requirement-template term for the vocabulary: certification
  *  names (TESDA / NC II / certificate / license…) become certifications so the
  *  NLP credential analysis can verify them; everything else is a skill. */
 function guessRefType(term: string): "skill" | "certification" {
-  return /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i.test(
-    term,
-  )
-    ? "certification"
-    : "skill";
+  return CERTIFICATION_LINE_RE.test(term) ? "certification" : "skill";
 }
 
 /** Entity types the reported-entity queue can be promoted into. */
@@ -323,6 +331,95 @@ const isExperienceLevel = (value: string) =>
   EXPERIENCE_LEVEL_OPTIONS.find((l) => l.toLowerCase() === value.trim().toLowerCase());
 
 /**
+ * Accepted level chips for a draft: the API's list, falling back to the single
+ * legacy scalar so posts saved before the list columns existed keep their
+ * level. Blanks dropped, duplicates collapsed, order preserved.
+ */
+function acceptedLevels(list?: string[] | null, scalar?: string | null): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: string | null | undefined) => {
+    const text = String(value ?? "").trim();
+    const key = normalizeEntityText(text);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(text);
+  };
+  (list ?? []).forEach(push);
+  if (out.length === 0) push(scalar);
+  return out;
+}
+
+/**
+ * The level that gates screening: with several levels accepted ("any of these")
+ * that is the WEAKEST one, and it is what the single-value education_level /
+ * experience_level columns carry. Falls back to the first accepted level when
+ * none of them are in the known order (Reference Data added a new one).
+ */
+function weakestAcceptedLevel(levels: readonly string[], order: readonly string[]): string | null {
+  let weakest: string | null = null;
+  let weakestRank = Number.POSITIVE_INFINITY;
+  for (const level of levels) {
+    const rank = order.findIndex((l) => normalizeEntityText(l) === normalizeEntityText(level));
+    if (rank < 0) continue;
+    if (rank < weakestRank) {
+      weakest = level;
+      weakestRank = rank;
+    }
+  }
+  return weakest ?? levels[0] ?? null;
+}
+
+/** Qualification lines that encode a template requirement entity: job role
+ *  ("Experience as …") and non-standard education / experience values
+ *  ("Education: …", "Experience: …"). The Screening Requirements panel reads
+ *  roles and notes straight out of Qualifications, so a true replacement has
+ *  to swap these lines out too. */
+const EXPERIENCE_ROLE_LINE_RE = /^experience as\b/i;
+const EDUCATION_NOTE_LINE_RE = /^education\s*:/i;
+const EXPERIENCE_NOTE_LINE_RE = /^experience\s*:/i;
+
+/**
+ * Splits a requirement template into the pieces the Job Post Builder consumes:
+ * the skill and certification terms, the qualification lines (certifications,
+ * "Experience as …" roles, non-standard education / experience values) and the
+ * two structured levels the NLP screening scores against.
+ */
+function templateRequirementParts(template: ApiRequirementTemplate) {
+  const values = (type: ScreeningRequirementEntityType) =>
+    template.items
+      .filter((i) => i.entity_type === type)
+      .map((i) => i.value.trim())
+      .filter(Boolean);
+  const educationValues = values("education");
+  const experienceValues = values("experience");
+  return {
+    skills: values("skill"),
+    certifications: values("certification"),
+    /** Qualification lines this template contributes. */
+    lines: [
+      ...values("certification"),
+      ...values("job_role").map((v) => `Experience as ${v}`),
+      ...educationValues.filter((v) => !isEducationLevel(v)).map((v) => `Education: ${v}`),
+      ...experienceValues.filter((v) => !isExperienceLevel(v)).map((v) => `Experience: ${v}`),
+    ],
+    /* Canonical levels the template requires. A template can name several — the
+       chips accept "any of these" — while values outside the dropdown scale stay
+       as qualification lines (see `lines` above). */
+    educationLevels: [
+      ...new Set(
+        educationValues.map((v) => isEducationLevel(v)).filter((level) => level !== undefined),
+      ),
+    ],
+    experienceLevels: [
+      ...new Set(
+        experienceValues.map((v) => isExperienceLevel(v)).filter((level) => level !== undefined),
+      ),
+    ],
+  };
+}
+
+/**
  * Reported Entities — the queue filled by the flag buttons on UNRECOGNIZED
  * entities in every Resume Screening Result. HR either promotes a report into
  * the DB-managed screening vocabulary (type + optional aliases) or dismisses
@@ -341,7 +438,7 @@ export function ReportedEntitiesManager() {
   const promote = async (r: ReportedEntity) => {
     setBusyId(r.id);
     try {
-      await screeningApi.referenceData.create({
+      const res = await screeningApi.referenceData.create({
         data_type: typeOf(r),
         canonical_value: r.value,
         aliases_json: (aliasDrafts[r.id] ?? "")
@@ -350,9 +447,9 @@ export function ReportedEntitiesManager() {
           .filter(Boolean),
         active: true,
       });
-      reportedEntitiesStore.markProcessed(r.id);
+      reportedEntitiesStore.markProcessed(r.id, res.data?.ref_id);
       toast.success(`"${r.value}" added to the screening vocabulary`, {
-        description: "Future screenings will classify it as recognized.",
+        description: "Future screenings will classify it as recognized. Undo it in Handled below.",
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
@@ -367,18 +464,33 @@ export function ReportedEntitiesManager() {
     }
   };
 
+  /** Undo — returns the report to the queue and removes a vocabulary entry it created. */
+  const undo = async (r: ReportedEntity) => {
+    setBusyId(r.id);
+    try {
+      if (r.vocabularyId) {
+        await screeningApi.referenceData.remove(r.vocabularyId);
+      }
+      reportedEntitiesStore.restore(r.id);
+      toast.success(
+        r.status === "processed"
+          ? `"${r.value}" moved back to pending${r.vocabularyId ? " and removed from the vocabulary" : ""}`
+          : `"${r.value}" moved back to pending`,
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "";
+      toast.error(`"${r.value}" could not be undone — ${msg || "please try again."}`);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="flex items-center gap-2 font-display text-base font-semibold">
-            <Flag className="h-4 w-4 text-warning-foreground" /> Reported Entities
-            {pending.length > 0 && <Badge variant="secondary">{pending.length} pending</Badge>}
-          </h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Entities HR flagged as UNRECOGNIZED from a Resume Screening Result. Promote them into
-            the vocabulary so every future screening recognizes them.
-          </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-sm font-semibold">Reported entities</h3>
+          <Badge variant="secondary">{pending.length} pending</Badge>
         </div>
         {handled.length > 0 && (
           <Button
@@ -393,9 +505,8 @@ export function ReportedEntitiesManager() {
       </div>
 
       {pending.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
-          Nothing reported yet. Open a Resume Screening Result and use the flag button on an
-          UNRECOGNIZED skill, job role, certificate, education or experience entry.
+        <p className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+          Nothing reported yet. Flag an entry from a screening result and it appears here.
         </p>
       ) : (
         <div className="space-y-2">
@@ -466,21 +577,53 @@ export function ReportedEntitiesManager() {
         </div>
       )}
       {handled.length > 0 && (
-        <div className="rounded-md border border-border/70 bg-muted/20 p-3">
-          <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
-            Handled ({handled.length})
-          </p>
-          <ul className="mt-1.5 space-y-1 text-xs text-muted-foreground">
+        <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+              Handled ({handled.length})
+            </p>
+            <p className="text-[0.65rem] text-muted-foreground">
+              Undo puts an entry back in the queue.
+            </p>
+          </div>
+          <ul className="mt-1.5 divide-y divide-border/60">
             {handled.slice(0, 10).map((r) => (
-              <li key={r.id} className="flex flex-wrap items-center gap-2">
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center gap-2 py-1.5 text-xs text-muted-foreground"
+              >
                 <CheckCircle2
                   className={r.status === "processed" ? "h-3.5 w-3.5 text-success" : "h-3.5 w-3.5"}
                 />
                 <span className="font-medium text-foreground">{r.value}</span>
                 <span>· {r.status === "processed" ? "added to vocabulary" : "dismissed"}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="ml-auto h-7 cursor-pointer gap-1 px-2 text-[0.7rem]"
+                  disabled={busyId === r.id}
+                  title={
+                    r.status === "processed" && r.vocabularyId
+                      ? "Undo — remove it from the vocabulary and return it to pending"
+                      : "Undo — return it to pending"
+                  }
+                  onClick={() => void undo(r)}
+                >
+                  {busyId === r.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Undo2 className="h-3.5 w-3.5" />
+                  )}
+                  Undo
+                </Button>
               </li>
             ))}
           </ul>
+          {handled.length > 10 && (
+            <p className="mt-1.5 text-[0.65rem] text-muted-foreground">
+              +{handled.length - 10} older entries — Clear handled removes them without undo.
+            </p>
+          )}
         </div>
       )}
     </div>
@@ -620,6 +763,32 @@ function analyzeBuilderEntityLines(
     recognized: [...recognized.entries()].map(([canonical, sample]) => ({ canonical, sample })),
     unrecognized,
   };
+}
+
+/** Escapes a literal for RegExp use — vocabulary keys can hold "+", "/" or "." */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Vocabulary terms a block of prose mentions: "Operate the POS system" → "POS". */
+function findBuilderEntityMentions(text: string, index: BuilderEntityIndex): BuilderEntityHit[] {
+  if (!text.trim()) return [];
+  const norm = ` ${normalizeEntityText(text)} `;
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const hits = new Map<string, string>();
+  for (const key of index.keys) {
+    if (key.length < 4) continue;
+    const re = new RegExp(`(^|[^a-z0-9])${escapeRegExp(key)}([^a-z0-9]|$)`);
+    if (!re.test(norm)) continue;
+    const canonical = index.exact.get(key);
+    if (!canonical || hits.has(canonical)) continue;
+    const line = lines.find((l) => re.test(` ${normalizeEntityText(l)} `));
+    hits.set(canonical, (line ?? text.trim()).slice(0, 120));
+  }
+  return [...hits.entries()].map(([canonical, sample]) => ({ canonical, sample }));
 }
 
 /** Per-resume scoring reference: group weights (points out of 100) plus the
@@ -792,11 +961,9 @@ function ScreeningRequirementsPanel({
     title: string,
     positionDbId?: number | null | undefined,
   ) => void;
-  /** Education / experience live here now — the two fields NLP scores against. */
-  onLevelsChange: (levels: {
-    educationLevel: Job["education"];
-    experienceLevel: Job["experience"];
-  }) => void;
+  /** Education / experience live here now — the two fields NLP scores against.
+   *  Lists, because the chips accept several levels ("any of these"). */
+  onLevelsChange: (levels: { educationLevels: string[]; experienceLevels: string[] }) => void;
   onSkillsChange: (next: string) => void;
   /** Adds a certification line to Qualifications, where the panel reads them. */
   onCertificationsChange: (next: string) => void;
@@ -812,26 +979,15 @@ function ScreeningRequirementsPanel({
   const [certQuery, setCertQuery] = useState("");
   /* Options come from screening reference data so the dropdown, the
      requirement templates and the NLP vocabulary never drift apart. */
-  const educationLevels = levelsFromReference(
-    mapping,
-    "education",
-    FALLBACK_EDUCATION_LEVELS,
-  );
-  const experienceLevels = levelsFromReference(
-    mapping,
-    "experience",
-    FALLBACK_EXPERIENCE_LEVELS,
-  );
+  const educationLevels = levelsFromReference(mapping, "education", FALLBACK_EDUCATION_LEVELS);
+  const experienceLevels = levelsFromReference(mapping, "experience", FALLBACK_EXPERIENCE_LEVELS);
   const splitLines = (s: string) =>
     s
       .split("\n")
       .map((x) => x.trim())
       .filter(Boolean);
 
-  const skillsIndex = useMemo(
-    () => buildBuilderEntityIndex(mapping?.skills ?? {}),
-    [mapping],
-  );
+  const skillsIndex = useMemo(() => buildBuilderEntityIndex(mapping?.skills ?? {}), [mapping]);
   const certsIndex = useMemo(
     () => buildBuilderEntityIndex(mapping?.certifications ?? {}),
     [mapping],
@@ -844,9 +1000,7 @@ function ScreeningRequirementsPanel({
   const certCandidateLines = useMemo(
     () =>
       [...splitLines(draft.qualifications), ...splitLines(draft.skills)].filter((line) =>
-        /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i.test(
-          line,
-        ),
+        CERTIFICATION_LINE_RE.test(line),
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [draft.qualifications, draft.skills],
@@ -901,9 +1055,8 @@ function ScreeningRequirementsPanel({
     setCertQuery("");
   };
 
-  const removeSkill = (term: string) => {    const next = splitLines(draft.skills).filter(
-      (s) => s.toLowerCase() !== term.toLowerCase(),
-    );
+  const removeSkill = (term: string) => {
+    const next = splitLines(draft.skills).filter((s) => s.toLowerCase() !== term.toLowerCase());
     onSkillsChange(next.join("\n"));
   };
   const addSkill = (term: string) => {
@@ -929,13 +1082,11 @@ function ScreeningRequirementsPanel({
     title: string;
     department: string;
   }) =>
-    p.dbId !== undefined && p.dbId !== null
-      ? `id:${p.dbId}`
-      : `name:${p.department}|||${p.title}`;
+    p.dbId !== undefined && p.dbId !== null ? `id:${p.dbId}` : `name:${p.department}|||${p.title}`;
 
-  const titleDuplicates = positions.filter(
-    (p) => p.department === draft.department && p.title === draft.title,
-  ).length > 1;
+  const titleDuplicates =
+    positions.filter((p) => p.department === draft.department && p.title === draft.title).length >
+    1;
 
   const positionLabel = (p: {
     title: string;
@@ -1005,9 +1156,9 @@ function ScreeningRequirementsPanel({
       {templateName ? (
         <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-muted-foreground">
           From template <span className="font-medium text-foreground">{templateName}</span> ·{" "}
-          {templateSkillCount} skill{templateSkillCount === 1 ? "" : "s"},{" "}
-          {templateCertCount} certification{templateCertCount === 1 ? "" : "s"} · every
-          future posting of this role reuses it.
+          {templateSkillCount} skill{templateSkillCount === 1 ? "" : "s"}, {templateCertCount}{" "}
+          certification{templateCertCount === 1 ? "" : "s"} · every future posting of this role
+          reuses it.
         </p>
       ) : (
         <div className="rounded-md border border-warning/40 bg-warning/10 p-2.5">
@@ -1017,8 +1168,8 @@ function ScreeningRequirementsPanel({
               : `No requirement template for ${draft.title || "this position"}.`}
           </p>
           <p className="mt-0.5 text-[0.65rem] text-muted-foreground">
-            Screening will have no skills to match against. Pick from the vocabulary below, or
-            save them as this position&apos;s requirement template.
+            Screening will have no skills to match against. Pick from the vocabulary below, or save
+            them as this position&apos;s requirement template.
           </p>
           <Button
             type="button"
@@ -1059,8 +1210,8 @@ function ScreeningRequirementsPanel({
                   : "add recognized skills to score"}
               </span>
               <span className="block text-[0.68rem] font-medium text-muted-foreground">
-                {skillsResult.recognized.length} recognized · {skillsResult.unrecognized.length}{" "}
-                to review
+                {skillsResult.recognized.length} recognized · {skillsResult.unrecognized.length} to
+                review
               </span>
             </span>
             <Button
@@ -1081,15 +1232,14 @@ function ScreeningRequirementsPanel({
         ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {skillsResult.recognized.map(({ canonical, sample }) => (
-              <Badge
-                key={canonical}
-                variant="secondary"
-                className="gap-1 py-1 pl-2 pr-1 text-xs"
-              >
+              <Badge key={canonical} variant="secondary" className="gap-1 py-1 pl-2 pr-1 text-xs">
                 <span title={sample !== canonical ? `From: ${sample}` : undefined}>
                   {canonical}
                 </span>
-                <span className="text-[0.6rem] text-success" title="Recognized by the screening model">
+                <span
+                  className="text-[0.6rem] text-success"
+                  title="Recognized by the screening model"
+                >
                   ✓
                 </span>
                 <button
@@ -1215,15 +1365,14 @@ function ScreeningRequirementsPanel({
         ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {certResult.recognized.map(({ canonical, sample }) => (
-              <Badge
-                key={canonical}
-                variant="secondary"
-                className="gap-1 py-1 pl-2 pr-1 text-xs"
-              >
+              <Badge key={canonical} variant="secondary" className="gap-1 py-1 pl-2 pr-1 text-xs">
                 <span title={sample !== canonical ? `From: ${sample}` : undefined}>
                   {canonical}
                 </span>
-                <span className="text-[0.6rem] text-success" title="Recognized by the screening model">
+                <span
+                  className="text-[0.6rem] text-success"
+                  title="Recognized by the screening model"
+                >
                   ✓
                 </span>
               </Badge>
@@ -1275,8 +1424,7 @@ function ScreeningRequirementsPanel({
                   onClick={() => addCertification(certQuery.trim())}
                 >
                   <span>
-                    Add{" "}
-                    <span className="font-medium">“{certQuery.trim()}”</span> to this post
+                    Add <span className="font-medium">“{certQuery.trim()}”</span> to this post
                   </span>
                   <span className="text-[0.65rem] text-muted-foreground">new vocabulary term</span>
                 </button>
@@ -1298,62 +1446,154 @@ function ScreeningRequirementsPanel({
         )}
       </section>
 
-      {/* Education / Experience — editable right here, because all four scoring
-          inputs (skills, certifications, education, experience) belong together
-          in one place instead of being split across Job Info and this panel. */}
+      {/* Education / Experience — chips off Reference Data, like Skills. Several
+          can be accepted at once ("any of these"): the screening columns then
+          hold the weakest accepted level, which is the bar an applicant must
+          clear. */}
       <div className="grid gap-2 sm:grid-cols-2">
-        <div className="space-y-1">
-          <Label className="text-[0.7rem]">
-            Education level · {scoring.weights.education} pts
-          </Label>
-          <Select
-            value={draft.educationLevel}
-            onValueChange={(v) =>
-              onLevelsChange({
-                educationLevel: v as Job["education"],
-                experienceLevel: draft.experienceLevel,
-              })
-            }
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select education level" />
-            </SelectTrigger>
-            <SelectContent>
-              {educationLevels.map((level) => (
-                <SelectItem key={level} value={level}>
-                  {level}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-1">
-          <Label className="text-[0.7rem]">
-            Experience level · {scoring.weights.experience} pts
-          </Label>
-          <Select
-            value={draft.experienceLevel}
-            onValueChange={(v) =>
-              onLevelsChange({
-                educationLevel: draft.educationLevel,
-                experienceLevel: v as Job["experience"],
-              })
-            }
-          >
-            <SelectTrigger className="h-8 text-xs">
-              <SelectValue placeholder="Select experience level" />
-            </SelectTrigger>
-            <SelectContent>
-              {experienceLevels.map((level) => (
-                <SelectItem key={level} value={level}>
-                  {level}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        <LevelChips
+          label="Education level"
+          pts={scoring.weights.education}
+          value={draft.educationLevels}
+          options={educationLevels}
+          onChange={(next) =>
+            onLevelsChange({ educationLevels: next, experienceLevels: draft.experienceLevels })
+          }
+        />
+        <LevelChips
+          label="Experience level"
+          pts={scoring.weights.experience}
+          value={draft.experienceLevels}
+          options={experienceLevels}
+          onChange={(next) =>
+            onLevelsChange({ educationLevels: draft.educationLevels, experienceLevels: next })
+          }
+        />
       </div>
     </div>
+  );
+}
+
+/**
+ * Screening level chips — the same add / remove interaction as the Skills row,
+ * fed by screening Reference Data so the chips, the requirement templates and
+ * the NLP vocabulary never drift apart. A post can accept more than one level;
+ * with several accepted the screener holds the applicant to the WEAKEST of them
+ * ("any of these").
+ */
+function LevelChips({
+  label,
+  pts,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  pts: number;
+  value: string[];
+  options: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const sameLevel = (a: string, b: string) => normalizeEntityText(a) === normalizeEntityText(b);
+  const unused = options.filter((o) => !value.some((v) => sameLevel(v, o)));
+  const q = query.trim().toLowerCase();
+  const matches = q ? unused.filter((o) => o.toLowerCase().includes(q)) : unused;
+
+  const add = (level: string) => {
+    const text = level.trim();
+    if (!text) return;
+    if (!value.some((v) => sameLevel(v, text))) onChange([...value, text]);
+    setOpen(false);
+    setQuery("");
+  };
+  const remove = (level: string) => onChange(value.filter((v) => !sameLevel(v, level)));
+
+  return (
+    <section className="rounded-lg border border-border/60 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold">
+            {label} · {pts} pts
+          </p>
+          <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+            {value.length > 1
+              ? `Any of these — ${value.length} accepted`
+              : "Add more than one to accept any of them"}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-7 shrink-0 text-[0.7rem]"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <Plus className="mr-1 h-3 w-3" /> Add level
+        </Button>
+      </div>
+
+      {value.length === 0 ? (
+        <p className="mt-2 text-xs italic text-muted-foreground">
+          No level yet — the screener awards this axis to everyone until one is added.
+        </p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {value.map((level) => (
+            <Badge key={level} variant="secondary" className="gap-1 py-1 pl-2 pr-1 text-xs">
+              <span>{level}</span>
+              <button
+                type="button"
+                aria-label={`Remove ${level}`}
+                className="rounded-sm px-0.5 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
+                onClick={() => remove(level)}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <div className="relative mt-2">
+          <Input
+            autoFocus
+            className="h-8 text-xs"
+            placeholder="Type to search levels…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setOpen(false);
+                setQuery("");
+              }
+              if (e.key === "Enter") add(matches[0] ?? query.trim());
+            }}
+          />
+          <div className="absolute z-30 mt-1 max-h-48 w-full overflow-auto rounded-md border border-border bg-popover shadow-lg">
+            {matches.length === 0 ? (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                {q ? `No level matches “${query.trim()}”.` : "Every level is already on this post."}
+              </p>
+            ) : (
+              matches.map((level) => (
+                <button
+                  key={level}
+                  type="button"
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-muted"
+                  onClick={() => add(level)}
+                >
+                  <span>{level}</span>
+                  <span className="text-[0.65rem] font-medium text-success">in vocabulary</span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1385,33 +1625,86 @@ function BuilderEntitiesCard({
       .map((x) => x.trim())
       .filter(Boolean);
 
-  const filledFields: string[] = [];
-  if (draft.title.trim()) filledFields.push(draft.title.trim());
-  if (draft.department.trim()) filledFields.push(draft.department.trim());
-  if (draft.employmentType.trim()) filledFields.push(draft.employmentType.trim());
-  if (draft.schedule.trim()) filledFields.push(draft.schedule.trim());
-  if (draft.vacancies.trim()) filledFields.push(`${draft.vacancies.trim()} vacancies`);
-  if (draft.salaryMin.trim() || draft.salaryMax.trim())
-    filledFields.push(`₱${draft.salaryMin.trim() || "—"} – ₱${draft.salaryMax.trim() || "—"}`);
-
   const skillsIndex = buildBuilderEntityIndex(mapping?.skills ?? {});
   const rolesIndex = buildBuilderEntityIndex(mapping?.job_roles ?? {});
   const certsIndex = buildBuilderEntityIndex(mapping?.certifications ?? {});
+  const eduIndex = buildBuilderEntityIndex(mapping?.education ?? {});
+  const expIndex = buildBuilderEntityIndex(mapping?.experience ?? {});
 
+  /* Declared requirements — what the scorer actually matches. */
   const skillsResult = analyzeBuilderEntityLines(splitLines(draft.skills), skillsIndex);
-  const titleCanonical = draft.title.trim()
-    ? canonicalizeBuilderEntity(draft.title.trim(), rolesIndex)
-    : null;
   // Only certification-like lines are checked — plain sentences and skill tags
   // are not certificates, so showing them "to review" would invite adding
   // garbage to the vocabulary.
   const certCandidateLines = [
     ...splitLines(draft.qualifications),
     ...splitLines(draft.skills),
-  ].filter((line) =>
-    /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i.test(line),
-  );
+  ].filter((line) => CERTIFICATION_LINE_RE.test(line));
   const certResult = analyzeBuilderEntityLines(certCandidateLines, certsIndex);
+
+  /* Mentioned in the copy — vocabulary the written blocks already name. Kept
+     apart from the declared requirements, so the card reports the whole post
+     without pretending the ad's prose is a scored requirement. */
+  const prose = [
+    draft.description,
+    draft.responsibilities,
+    draft.qualifications,
+    draft.additional,
+    draft.instructions,
+    draft.about,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const declaredSkillSet = new Set(skillsResult.recognized.map((h) => h.canonical));
+  const declaredCertSet = new Set(certResult.recognized.map((h) => h.canonical));
+  const mentionedSkills = findBuilderEntityMentions(prose, skillsIndex).filter(
+    (h) => !declaredSkillSet.has(h.canonical),
+  );
+  const mentionedCerts = findBuilderEntityMentions(prose, certsIndex).filter(
+    (h) => !declaredCertSet.has(h.canonical),
+  );
+  const mentionedRoles = findBuilderEntityMentions(prose, rolesIndex);
+
+  const titleCanonical = draft.title.trim()
+    ? canonicalizeBuilderEntity(draft.title.trim(), rolesIndex)
+    : null;
+
+  /* Education / experience levels picked in Job Info are declared entities
+     too: the scorer matches them, so the card must not report "not
+     indicated" while the post already requires a level. */
+  const canonicalHits = (values: string[], index: BuilderEntityIndex) => {
+    const recognized: BuilderEntityHit[] = [];
+    const unrecognized: string[] = [];
+    const seen = new Set<string>();
+    values.forEach((value) => {
+      const canonical = canonicalizeBuilderEntity(value, index);
+      if (!canonical) {
+        if (!unrecognized.includes(value)) unrecognized.push(value);
+        return;
+      }
+      if (seen.has(canonical)) return;
+      seen.add(canonical);
+      recognized.push({ canonical, sample: value });
+    });
+    return { recognized, unrecognized };
+  };
+  const educationResult = canonicalHits(draft.educationLevels, eduIndex);
+  const experienceResult = canonicalHits(draft.experienceLevels, expIndex);
+
+  const recognizedCount =
+    (titleCanonical ? 1 : 0) +
+    skillsResult.recognized.length +
+    certResult.recognized.length +
+    mentionedCerts.length +
+    educationResult.recognized.length +
+    experienceResult.recognized.length +
+    mentionedSkills.length;
+  const reviewCount =
+    (draft.title.trim() && !titleCanonical ? 1 : 0) +
+    skillsResult.unrecognized.length +
+    certResult.unrecognized.length +
+    educationResult.unrecognized.length +
+    experienceResult.unrecognized.length;
 
   // Per-card scoring lines — simple points each indicated reference is worth
   // to a resume. Required skills share 70% of the skills weight; each
@@ -1427,18 +1720,25 @@ function BuilderEntitiesCard({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
           <ScanLine className="h-4 w-4 text-primary" /> Entities Indicated
         </h2>
         <Button type="button" size="sm" variant="outline" onClick={onFlipBack}>
           <Repeat className="mr-1.5 h-3.5 w-3.5" /> Back to editing
         </Button>
       </div>
-      <p className="text-[0.7rem] text-muted-foreground">
-        Whatever is filled in the builder inputs and dropdowns, indicated as screening entities.
-        Recognized terms match resumes — others are flagged until added to the vocabulary.
-      </p>
+
+      {/* Scan result at a glance: how much the post declares, how much still
+          needs vocabulary review, and which fields were read. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border/60 bg-secondary/30 px-3 py-2 text-[0.7rem]">
+        <span className="font-semibold text-foreground">{recognizedCount} recognized</span>
+        <span className="text-muted-foreground">{reviewCount} to review</span>
+        <span className="text-muted-foreground">
+          Scanned: title, screening requirements, job info levels, description, responsibilities,
+          qualifications, additional info, instructions, about
+        </span>
+      </div>
 
       {loading ? (
         <p className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-4 text-xs text-muted-foreground">
@@ -1453,105 +1753,106 @@ function BuilderEntitiesCard({
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-border/60 p-3">
-            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-              Filled fields
-            </p>
-            {filledFields.length > 0 ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {filledFields.map((f) => (
-                  <Badge key={f} variant="secondary" className="text-xs">
-                    {f}
-                  </Badge>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-1.5 text-xs italic text-muted-foreground">
-                Nothing filled yet — fill the builder, then flip here.
-              </p>
+          <div className="grid items-start gap-3 lg:grid-cols-2">
+            <BuilderEntityGroup
+              icon={<Users className="h-3.5 w-3.5 text-primary" />}
+              title="Job role"
+              hint="Job title, plus roles the copy names"
+              recognized={[
+                ...(titleCanonical && draft.title.trim()
+                  ? [{ canonical: titleCanonical, sample: draft.title.trim() }]
+                  : []),
+                ...mentionedRoles.filter((r) => r.canonical !== titleCanonical),
+              ]}
+              unrecognized={draft.title.trim() && !titleCanonical ? [draft.title.trim()] : []}
+              addType={() => "job_role"}
+              addingTerm={addingTerm}
+              onAdd={onAdd}
+              emptyText="No job title selected yet."
+            />
+
+            <BuilderEntityGroup
+              icon={<Briefcase className="h-3.5 w-3.5 text-primary" />}
+              title="Required skills"
+              hint="Every line in the Screening Requirements panel"
+              scoreLine={
+                perSkill !== null
+                  ? `${scoring.weights.skills} pts · ≈${perSkill.toFixed(2)} pts each`
+                  : `${scoring.weights.skills} pts · add recognized skills to score`
+              }
+              recognized={skillsResult.recognized}
+              unrecognized={skillsResult.unrecognized}
+              addType={() => "skill"}
+              addingTerm={addingTerm}
+              onAdd={onAdd}
+              emptyText="No skills filled in Screening Requirements yet."
+            />
+
+            <BuilderEntityGroup
+              icon={<BookOpen className="h-3.5 w-3.5 text-primary" />}
+              title="Education"
+              hint="Levels accepted in Job Info"
+              scoreLine={`${scoring.weights.education} pts · ${educationResult.recognized.length} level${educationResult.recognized.length === 1 ? "" : "s"}`}
+              recognized={educationResult.recognized}
+              unrecognized={educationResult.unrecognized}
+              addType={() => "skill"}
+              addingTerm={addingTerm}
+              onAdd={onAdd}
+              emptyText="No education level set in Job Info."
+            />
+
+            <BuilderEntityGroup
+              icon={<Clock className="h-3.5 w-3.5 text-primary" />}
+              title="Experience"
+              hint="Levels accepted in Job Info"
+              scoreLine={`${scoring.weights.experience} pts · ${experienceResult.recognized.length} level${experienceResult.recognized.length === 1 ? "" : "s"}`}
+              recognized={experienceResult.recognized}
+              unrecognized={experienceResult.unrecognized}
+              addType={() => "skill"}
+              addingTerm={addingTerm}
+              onAdd={onAdd}
+              emptyText="No experience level set in Job Info."
+            />
+
+            <BuilderEntityGroup
+              icon={<GraduationCap className="h-3.5 w-3.5 text-primary" />}
+              title="Certifications"
+              hint="Certification lines in Qualifications and Screening Requirements, plus certs named in the copy"
+              scoreLine={
+                perCert !== null
+                  ? `${scoring.weights.certifications} pts · ≈${perCert.toFixed(2)} pts each`
+                  : `${scoring.weights.certifications} pts · add recognized certs to score`
+              }
+              recognized={[...certResult.recognized, ...mentionedCerts]}
+              unrecognized={certResult.unrecognized}
+              addType={(term) => guessRefType(term)}
+              addingTerm={addingTerm}
+              onAdd={onAdd}
+              emptyText="No certifications detected in the filled blocks yet."
+            />
+
+            {/* Mentions are evidence the ad names the term, not a scored
+                requirement — shown only when the copy has any. */}
+            {mentionedSkills.length > 0 && (
+              <BuilderEntityGroup
+                icon={<Sparkles className="h-3.5 w-3.5 text-primary" />}
+                title="Mentioned in the copy"
+                hint="Named in the written blocks — not a scored requirement"
+                scoreLine="Not scored"
+                recognized={mentionedSkills}
+                unrecognized={[]}
+                addType={() => "skill"}
+                addingTerm={addingTerm}
+                onAdd={onAdd}
+                emptyText=""
+              />
             )}
           </div>
 
-          <BuilderEntityGroup
-            icon={<Users className="h-3.5 w-3.5 text-primary" />}
-            title="Job role"
-            hint="From the Job title dropdown"
-            recognized={
-              titleCanonical && draft.title.trim()
-                ? [{ canonical: titleCanonical, sample: draft.title.trim() }]
-                : []
-            }
-            unrecognized={draft.title.trim() && !titleCanonical ? [draft.title.trim()] : []}
-            addType={() => "job_role"}
-            addingTerm={addingTerm}
-            onAdd={onAdd}
-            emptyText="No job title selected yet."
-          />
-
-          <BuilderEntityGroup
-            icon={<Briefcase className="h-3.5 w-3.5 text-primary" />}
-            title="Skills"
-            hint="From the Screening Requirements panel"
-            scoreLine={
-              perSkill !== null
-                ? `${scoring.weights.skills} pts · ≈${perSkill.toFixed(2)} pts each`
-                : `${scoring.weights.skills} pts · add recognized skills to score`
-            }
-            recognized={skillsResult.recognized}
-            unrecognized={skillsResult.unrecognized}
-            addType={() => "skill"}
-            addingTerm={addingTerm}
-            onAdd={onAdd}
-            emptyText="No skills filled in Screening Requirements yet."
-          />
-
-          <BuilderEntityGroup
-            icon={<Clock className="h-3.5 w-3.5 text-primary" />}
-            title="Experience"
-            hint="Years of experience required"
-            scoreLine={`${scoring.weights.experience} pts · auto-given, not indicated`}
-            recognized={[]}
-            unrecognized={[]}
-            addType={() => "skill"}
-            addingTerm={addingTerm}
-            onAdd={onAdd}
-            emptyText="Not indicated — the builder has no experience field."
-          />
-
-          <BuilderEntityGroup
-            icon={<BookOpen className="h-3.5 w-3.5 text-primary" />}
-            title="Education"
-            hint="Minimum education level required"
-            scoreLine={`${scoring.weights.education} pts · auto-given, not indicated`}
-            recognized={[]}
-            unrecognized={[]}
-            addType={() => "skill"}
-            addingTerm={addingTerm}
-            onAdd={onAdd}
-            emptyText="Not indicated — the builder has no education field."
-          />
-
-          <BuilderEntityGroup
-            icon={<GraduationCap className="h-3.5 w-3.5 text-primary" />}
-            title="Certifications"
-            hint="Certification-like lines from the Qualifications block and Screening Requirements panel"
-            scoreLine={
-              perCert !== null
-                ? `${scoring.weights.certifications} pts · ≈${perCert.toFixed(2)} pts each`
-                : `${scoring.weights.certifications} pts · add recognized certs to score`
-            }
-            recognized={certResult.recognized}
-            unrecognized={certResult.unrecognized}
-            addType={(term) => guessRefType(term)}
-            addingTerm={addingTerm}
-            onAdd={onAdd}
-            emptyText="No certifications detected in the filled blocks yet."
-          />
-
-          <p className="rounded-md bg-secondary/40 p-3 text-[0.7rem] leading-relaxed text-muted-foreground">
-            Unrecognized terms are still published with the post — but resumes mentioning them will
-            be flagged for review until the term is added to the vocabulary with the + button.
-            Resumes need ≥{Math.round(scoring.coverageMin * 100)}% of required skills and score ≥{" "}
+          <p className="text-[0.7rem] leading-relaxed text-muted-foreground">
+            Recognized terms match resumes. Unrecognized skill or certificate lines still publish
+            with the post, but flag resumes until added to the vocabulary with +. Resumes need ≥
+            {Math.round(scoring.coverageMin * 100)}% of required skills and score ≥
             {scoring.passingScore} to pass.
           </p>
         </>
@@ -1561,13 +1862,19 @@ function BuilderEntitiesCard({
 }
 
 /** One-click reveal of a requisition's justification note. */
-function RequisitionNote({ req, label = "View note" }: { req: Requisition; label?: string }) {
+function RequisitionNote({ req }: { req: Requisition }) {
   if (!req.justification) return null;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className="h-8 w-full min-w-0 gap-1 px-2 text-xs">
-          <FileText className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{label}</span>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 w-7 shrink-0 rounded-full border-border/80 bg-card p-0"
+          title={`View note for ${req.id}`}
+          aria-label={`View request note for ${req.id}`}
+        >
+          <FileText className="h-3.5 w-3.5" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-2 p-4 text-left">
@@ -1621,44 +1928,30 @@ const templates = [
   },
 ];
 
-const platformMeta = [
-  { key: "Website", icon: Globe },
-  { key: "Facebook", icon: Facebook },
-  { key: "Instagram", icon: Instagram },
-  { key: "Indeed", icon: Briefcase },
-];
-
-/** Channels a brand-new post is offered by default. */
-const DEFAULT_PLATFORM_TOGGLES: Record<string, boolean> = {
-  Website: true,
-  Facebook: true,
-  Instagram: false,
-  Indeed: true,
-};
+/**
+ * Publishing channel. The social media (Facebook / Instagram) and job-board
+ * (Indeed) targets were removed — the careers website is the only destination,
+ * so a post publishes there the moment it is published, with no channel choice
+ * to make. Kept as a constant because the create / update payloads still record
+ * it (`platforms: ["Website"]`) and legacy rows can hold older channel names.
+ */
+const KEPT_PLATFORMS: readonly string[] = ["Website"];
 
 /**
- * Publish To toggles for a post's stored channel list.
- *
- * The row used to keep one hard-coded set for every post, so opening a live
- * ad showed channels it was never published to while hiding ones it was —
- * and saving then wrote that fiction to the database. Seeding the toggles
- * from the post makes the row truthful, which is also what lets a plain save
- * keep the existing channels instead of wiping them.
- *
- * "Company Website" is the label older seed rows carry for the same channel;
- * it maps onto "Website" so a legacy post does not read as unpublished.
+ * Normalizes a post's stored channel list to the channels the UI still
+ * offers: legacy rows labelled "Company Website" map onto "Website", and
+ * removed channels (Facebook / Instagram / Indeed) are dropped so they can
+ * never leak into a save. A post with nothing left — or nothing stored —
+ * reads as published to the website.
  */
-function platformTogglesFrom(stored?: string[] | null): Record<string, boolean> {
+function normalizePlatforms(stored?: string[] | null): string[] {
   const list = Array.isArray(stored) ? stored : [];
-  const on = (name: string) =>
-    list.some((p) => p === name || (name === "Website" && p === "Company Website"));
-  if (list.length === 0) return { ...DEFAULT_PLATFORM_TOGGLES };
-  return {
-    Website: on("Website"),
-    Facebook: on("Facebook"),
-    Instagram: on("Instagram"),
-    Indeed: on("Indeed"),
-  };
+  const kept: string[] = [];
+  for (const p of list) {
+    const name = p === "Company Website" ? "Website" : p;
+    if (KEPT_PLATFORMS.includes(name) && !kept.includes(name)) kept.push(name);
+  }
+  return kept.length ? kept : ["Website"];
 }
 
 type BlockId =
@@ -1678,11 +1971,19 @@ const blockLibrary: { id: BlockId; label: string; hint: string }[] = [
   { id: "info", label: "Job Info", hint: "Type, schedule, vacancies, salary" },
   /* Requirements sit above the prose: what the screener matches against is the
      first thing HR should settle, before writing the ad around it. */
-  { id: "skills", label: "Screening Requirements", hint: "Skills, certifications, education and experience the resume screener matches" },
+  {
+    id: "skills",
+    label: "Screening Requirements",
+    hint: "Skills, certifications, education and experience the resume screener matches",
+  },
   { id: "description", label: "Job Description", hint: "Short role pitch" },
   { id: "responsibilities", label: "Key Responsibilities", hint: "Bulleted duties" },
   { id: "qualifications", label: "Qualifications", hint: "Bulleted requirements" },
-  { id: "additional", label: "Additional Info", hint: "Perks, shift details, dress code" },
+  {
+    id: "additional",
+    label: "Additional Info",
+    hint: "Perks, shift details, dress code (optional)",
+  },
   { id: "instructions", label: "Application Instruction", hint: "How to apply" },
   { id: "about", label: "About Company", hint: "Company blurb" },
   { id: "picture", label: "Picture of Hiring", hint: "Template or uploaded image" },
@@ -1706,7 +2007,7 @@ function blocksForJob(saved?: string[] | null): BlockId[] {
   return [...ordered, ...fullBlocks.filter((id) => !seen.has(id))];
 }
 
-/** The 6 AI-fillable content blocks — the prose blocks the checklist modal writes. Skills come from the requirement template, not the AI. */
+/** The 6 AI-fillable content blocks — the prose blocks the checklist modal writes. Skills are not written by the model; when the post has none they are adopted from the Reference Data vocabulary afterwards (see MAX_AI_SKILL_TERMS). */
 const AI_CONTENT_BLOCKS: BlockId[] = [
   "description",
   "responsibilities",
@@ -1715,6 +2016,52 @@ const AI_CONTENT_BLOCKS: BlockId[] = [
   "instructions",
   "about",
 ];
+
+/** Blocks that must hold text before publishing / updating a template.
+ *  Additional Info stays AI-fillable above but is optional — an empty
+ *  Additional Info never blocks Publish job post or Update template. */
+const REQUIRED_PUBLISH_BLOCKS: BlockId[] = [
+  "description",
+  "responsibilities",
+  "qualifications",
+  "instructions",
+  "about",
+];
+
+/**
+ * How many screening terms are adopted when "Generate with AI" runs on a post
+ * with an empty Screening Requirements block. Screening weights every listed
+ * term, so adopting all 60 grounding terms would make the post a checklist
+ * nobody can pass — a short, reviewable list is the point.
+ */
+const MAX_AI_SKILL_TERMS = 8;
+
+/** Cap on certificates adopted from the generated copy — certifications carry a
+ *  small screening weight, so a handful of canonical terms is the useful part. */
+const MAX_AI_CERT_TERMS = 4;
+
+/** Appends canonical terms to a text block without duplicating a line the block
+ *  already has (case- and punctuation-insensitively). */
+function mergeIntoBlock(current: string, additions: string[]): string {
+  const key = (s: string) => aiLineKeyOf(s);
+  const have = new Set(current.split("\n").map(key).filter(Boolean));
+  return [
+    ...current
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean),
+    ...additions.filter((a) => !have.has(key(a))),
+  ].join("\n");
+}
+
+/** Shared line key so AI-written bullets and adopted vocabulary terms dedupe. */
+function aiLineKeyOf(s: string) {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[.;,]+$/, "");
+}
 
 /** Raw draft text for one content block (used by publish validation). */
 function blockText(d: Draft, id: BlockId): string {
@@ -1772,7 +2119,8 @@ const AI_LIMIT_CODES = new Set(["quota_day", "rate_minute", "daily_limit", "quot
 const AI_TONE_CLASS = {
   ready: "border-success/30 bg-success/10 text-success",
   busy: "border-primary/30 bg-primary/10 text-primary",
-  limit: "border-amber-500/40 bg-amber-500/10 text-amber-600",
+  limit:
+    "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-400",
   off: "border-border bg-muted text-muted-foreground",
   muted: "border-border bg-muted text-muted-foreground",
 } as const;
@@ -1816,13 +2164,19 @@ type Draft = {
   additional: string;
   instructions: string;
   about: string;
-  /** Structured screening levels — the exact fields the NLP match scoring reads. */
-  educationLevel: Job["education"];
-  experienceLevel: Job["experience"];
-  /** Assessment test requirement for this position. */
-  requiresAssessment: boolean;
-  /** Practical assessment requirement for this position. */
-  requiresPractical: boolean;
+  /**
+   * Structured screening levels — the exact fields the NLP match scoring reads.
+   * Lists because the panel offers them as chips off Reference Data, so a post
+   * can accept several ("any of these"); the API derives the weakest accepted
+   * level for the single-value screening columns.
+   */
+  educationLevels: string[];
+  experienceLevels: string[];
+  /* Test requirements are owned by Core HCM (positions.requires_assessment /
+     requires_practical) — the Recruitment toggles were removed. The draft no
+     longer stores these; the linked position's flags (draftPosition) decide
+     the applicant pipeline. Legacy Job rows still carry the resolved values
+     for display. */
 };
 
 const blankDraft: Draft = {
@@ -1842,10 +2196,8 @@ const blankDraft: Draft = {
   additional: "",
   instructions: "",
   about: "",
-  educationLevel: "High School Graduate",
-  experienceLevel: "1-2 Years",
-  requiresAssessment: false,
-  requiresPractical: false,
+  educationLevels: [],
+  experienceLevels: [],
 };
 
 const defaultAbout =
@@ -1874,10 +2226,8 @@ function jobToDraft(j: Job): Draft {
     additional: (j.additional ?? []).join("\n"),
     instructions: j.instructions?.trim() ? j.instructions : defaultInstructions,
     about: j.about?.trim() ? j.about : defaultAbout,
-    educationLevel: j.education,
-    experienceLevel: j.experience,
-    requiresAssessment: j.requires_assessment ?? false,
-    requiresPractical: j.requires_practical ?? false,
+    educationLevels: acceptedLevels(j.educationLevels, j.education),
+    experienceLevels: acceptedLevels(j.experienceLevels, j.experience),
   };
 }
 
@@ -1967,9 +2317,10 @@ type RequirementTemplateBulkRow = {
   value: string;
 };
 
-function parseRequirementTemplateBulk(
-  text: string,
-): { rows: RequirementTemplateBulkRow[]; templateMode: boolean } {
+function parseRequirementTemplateBulk(text: string): {
+  rows: RequirementTemplateBulkRow[];
+  templateMode: boolean;
+} {
   const rows: RequirementTemplateBulkRow[] = [];
   let templateMode = false;
   text.split(/\r?\n/).forEach((line) => {
@@ -1978,7 +2329,9 @@ function parseRequirementTemplateBulk(
     const parts = trimmed.split(",").map((p) => p.trim());
     if (parts.length >= 4) {
       const [rawTemplate, rawPosition, rawType, ...rest] = parts;
-      const entityType = (rawType ?? "").toLowerCase().replace(/\s+/g, "_") as ScreeningRequirementEntityType;
+      const entityType = (rawType ?? "")
+        .toLowerCase()
+        .replace(/\s+/g, "_") as ScreeningRequirementEntityType;
       const value = rest.join(",").trim();
       if (!rawTemplate || !value || !REQUIREMENT_TEMPLATE_ENTITY_TYPES.includes(entityType)) return;
       templateMode = true;
@@ -1987,7 +2340,9 @@ function parseRequirementTemplateBulk(
     }
     if (parts.length === 2) {
       const [rawType, ...rest] = parts;
-      const entityType = (rawType ?? "").toLowerCase().replace(/\s+/g, "_") as ScreeningRequirementEntityType;
+      const entityType = (rawType ?? "")
+        .toLowerCase()
+        .replace(/\s+/g, "_") as ScreeningRequirementEntityType;
       const value = rest.join(",").trim();
       if (!value || !REQUIREMENT_TEMPLATE_ENTITY_TYPES.includes(entityType)) return;
       rows.push({ templateName: null, positionRef: null, entityType, value });
@@ -2049,6 +2404,8 @@ export function RequirementTemplateManager({
   const [form, setForm] = useState<RequirementTemplateForm>(blankRequirementForm);
   const [itemType, setItemType] = useState<ScreeningRequirementEntityType>("skill");
   const [itemValue, setItemValue] = useState("");
+  /** True while the open entity value is a custom entry instead of a vocabulary pick. */
+  const [itemCustom, setItemCustom] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ApiRequirementTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -2088,6 +2445,7 @@ export function RequirementTemplateManager({
     setForm(blankRequirementForm);
     setItemType("skill");
     setItemValue("");
+    setItemCustom(false);
     setEditorOpen(true);
   };
 
@@ -2102,6 +2460,7 @@ export function RequirementTemplateManager({
     });
     setItemType("skill");
     setItemValue("");
+    setItemCustom(false);
     setEditorOpen(true);
   };
 
@@ -2159,7 +2518,9 @@ export function RequirementTemplateManager({
           const next = [...f.items];
           for (const row of rows) {
             const exists = next.some(
-              (i) => i.entity_type === row.entityType && i.value.toLowerCase() === row.value.toLowerCase(),
+              (i) =>
+                i.entity_type === row.entityType &&
+                i.value.toLowerCase() === row.value.toLowerCase(),
             );
             if (exists) {
               dupes += 1;
@@ -2172,7 +2533,9 @@ export function RequirementTemplateManager({
         });
         toast.success(`${added} entit${added === 1 ? "y" : "ies"} added to this template`, {
           description:
-            dupes > 0 ? `${dupes} duplicate(s) skipped.` : "Review the list below, then press Create template.",
+            dupes > 0
+              ? `${dupes} duplicate(s) skipped.`
+              : "Review the list below, then press Create template.",
         });
         return;
       }
@@ -2188,14 +2551,24 @@ export function RequirementTemplateManager({
       for (const group of groups.values()) {
         const templateName = group[0]!.templateName!.trim();
         const positionId = resolveBulkPositionId(group[0]!.positionRef);
-        const items = group.map((r) => ({ entity_type: r.entityType, value: r.value, required: true }));
+        const items = group.map((r) => ({
+          entity_type: r.entityType,
+          value: r.value,
+          required: true,
+        }));
         try {
           const existing = templates.find(
-            (t) => t.name.toLowerCase() === templateName.toLowerCase() && (t.position_id ?? null) === positionId,
+            (t) =>
+              t.name.toLowerCase() === templateName.toLowerCase() &&
+              (t.position_id ?? null) === positionId,
           );
           if (existing) {
-            const known = new Set(existing.items.map((i) => `${i.entity_type}|${i.value.toLowerCase()}`));
-            const fresh = items.filter((i) => !known.has(`${i.entity_type}|${i.value.toLowerCase()}`));
+            const known = new Set(
+              existing.items.map((i) => `${i.entity_type}|${i.value.toLowerCase()}`),
+            );
+            const fresh = items.filter(
+              (i) => !known.has(`${i.entity_type}|${i.value.toLowerCase()}`),
+            );
             if (fresh.length === 0) {
               skipped += 1;
               continue;
@@ -2205,7 +2578,14 @@ export function RequirementTemplateManager({
               position_id: existing.position_id,
               description: existing.description ?? null,
               active: existing.active,
-              items: [...existing.items.map((i) => ({ entity_type: i.entity_type, value: i.value, required: true })), ...fresh],
+              items: [
+                ...existing.items.map((i) => ({
+                  entity_type: i.entity_type,
+                  value: i.value,
+                  required: true,
+                })),
+                ...fresh,
+              ],
             });
             updated += 1;
           } else {
@@ -2223,7 +2603,8 @@ export function RequirementTemplateManager({
         }
       }
       toast.success(`${created} template(s) created${updated > 0 ? `, ${updated} updated` : ""}`, {
-        description: skipped > 0 ? `${skipped} group(s) skipped (duplicate or invalid).` : undefined,
+        description:
+          skipped > 0 ? `${skipped} group(s) skipped (duplicate or invalid).` : undefined,
       });
       setEditorOpen(false);
       onReload();
@@ -2303,29 +2684,23 @@ export function RequirementTemplateManager({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold">Requirement templates per position</h3>
-          <p className="text-xs text-muted-foreground">
-            What to <span className="font-medium text-foreground">require</span> for a role. Each
-            template lists screening entities — skill, job role, certification, education,
-            experience — and can be applied to a job post, seeding Screening Requirements, Qualifications
-            and the education / experience levels.
-          </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-9 pl-8 text-xs"
+            placeholder="Search templates…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
         </div>
-        <Button size="sm" className="cursor-pointer" onClick={openCreate}>
-          <Plus className="mr-1.5 h-3.5 w-3.5" /> New template
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
         <Select value={positionFilter} onValueChange={setPositionFilter}>
-          <SelectTrigger className="h-9 w-64 text-xs">
+          <SelectTrigger className="h-9 w-full text-xs sm:w-52">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All positions</SelectItem>
-            <SelectItem value="unassigned">Any position (not position-bound)</SelectItem>
+            <SelectItem value="unassigned">Any position</SelectItem>
             {positions
               .filter((p) => p.dbId !== undefined)
               .map((p) => (
@@ -2335,18 +2710,12 @@ export function RequirementTemplateManager({
               ))}
           </SelectContent>
         </Select>
-        <div className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            className="h-9 w-56 pl-8 text-xs"
-            placeholder="Search templates…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <span className="text-[0.7rem] text-muted-foreground">
+        <span className="shrink-0 text-[0.7rem] text-muted-foreground">
           {filtered.length} of {templates.length} template{templates.length === 1 ? "" : "s"}
         </span>
+        <Button size="sm" className="shrink-0 cursor-pointer" onClick={openCreate}>
+          <Plus className="mr-1.5 h-3.5 w-3.5" /> New template
+        </Button>
       </div>
       {loading ? (
         <p className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-6 text-xs text-muted-foreground">
@@ -2362,11 +2731,11 @@ export function RequirementTemplateManager({
       ) : filtered.length === 0 ? (
         <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
           {templates.length === 0
-            ? "No requirement templates yet — create one so every job post for that position reuses the same screening requirements."
+            ? "No requirement templates yet."
             : "No templates match your filters."}
         </p>
       ) : (
-        <div className="max-h-[24rem] space-y-3 overflow-y-auto pr-1">
+        <div className="space-y-3">
           {filtered.map((template) => (
             <div
               key={template.template_id}
@@ -2401,7 +2770,7 @@ export function RequirementTemplateManager({
                     }
                     onClick={() => onUseTemplate(template)}
                   >
-                    <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Use in job post
+                    <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Use
                   </Button>
                   <Button
                     size="sm"
@@ -2473,9 +2842,7 @@ export function RequirementTemplateManager({
                   ];
                 })}
                 {template.items.length === 0 && (
-                  <span className="text-[0.7rem] text-muted-foreground">
-                    No requirement entities in this template yet — edit it to add some.
-                  </span>
+                  <span className="text-[0.7rem] text-muted-foreground">No requirements yet.</span>
                 )}
               </div>
             </div>
@@ -2489,10 +2856,8 @@ export function RequirementTemplateManager({
               {editingId !== null ? "Edit requirement template" : "New requirement template"}
             </DialogTitle>
             <DialogDescription>
-              Pick the position this template belongs to, then add the requirement entities a resume
-              must satisfy. Applying the template to a job post seeds the Screening Requirements panel, the
-              Qualifications block and the structured education / experience levels the screening
-              scores against.
+              Requirements a resume must satisfy. Applying the template seeds the job post's
+              screening panel and qualification blocks.
             </DialogDescription>
           </DialogHeader>
 
@@ -2507,7 +2872,7 @@ export function RequirementTemplateManager({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Position (entity)</Label>
+                <Label className="text-xs">Position</Label>
                 <Select
                   value={form.positionId}
                   onValueChange={(v) => setForm({ ...form, positionId: v })}
@@ -2541,7 +2906,7 @@ export function RequirementTemplateManager({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label className="text-xs">Requirement entities</Label>
                 <label className="flex items-center gap-2 text-[0.7rem] text-muted-foreground">
-                  Active for the builder
+                  Active
                   <Switch
                     checked={form.active}
                     onCheckedChange={(v) => setForm({ ...form, active: v })}
@@ -2554,92 +2919,93 @@ export function RequirementTemplateManager({
                   onValueChange={(v) => {
                     setItemType(v as ScreeningRequirementEntityType);
                     setItemValue("");
+                    setItemCustom(false);
                   }}
                 >
-                  <SelectTrigger className="h-9 w-40 text-xs">
+                  <SelectTrigger className="h-9 w-32 text-xs">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {REQUIREMENT_ENTITY_META.map((m) => (
                       <SelectItem key={m.value} value={m.value}>
-                        {m.label} ({refOptions[m.value]?.length ?? 0})
+                        {m.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <Select
-                  value=""
-                  onValueChange={(v) => {
-                    if (v === "__custom__") {
-                      customInputRef.current?.focus();
-                      return;
-                    }
-                    addItem(itemType, v);
-                  }}
-                >
-                  <SelectTrigger className="h-9 min-w-0 flex-1 text-xs">
-                    <SelectValue
-                      placeholder={
-                        (refOptions[itemType] ?? []).length > 0
-                          ? `Pick from Reference Data — ${(refOptions[itemType] ?? []).length} available, or type below`
-                          : "No vocabulary for this type yet — type a custom value below"
+                {itemCustom || (refOptions[itemType] ?? []).length === 0 ? (
+                  <Input
+                    ref={customInputRef}
+                    className="h-9 min-w-0 flex-1 text-xs"
+                    placeholder={`Type a custom ${requirementEntityMeta(itemType).label.toLowerCase()}…`}
+                    value={itemValue}
+                    onChange={(e) => setItemValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && itemValue.trim()) {
+                        e.preventDefault();
+                        addItem(itemType, itemValue);
+                        setItemValue("");
                       }
-                    />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-64">
-                    {(refOptions[itemType] ?? []).map((o) => (
-                      <SelectItem key={o.value} value={o.value}>
-                        {o.label}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value="__custom__">+ Type a custom value below…</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-9 cursor-pointer"
-                  disabled={!itemValue.trim()}
+                    }}
+                  />
+                ) : (
+                  <Select
+                    value=""
+                    onValueChange={(v) => {
+                      if (v === "__custom__") {
+                        setItemCustom(true);
+                        setItemValue("");
+                        customInputRef.current?.focus();
+                        return;
+                      }
+                      addItem(itemType, v);
+                    }}
+                  >
+                    <SelectTrigger className="h-9 min-w-0 flex-1 text-xs">
+                      <SelectValue
+                        placeholder={`Pick or add a ${requirementEntityMeta(itemType).label.toLowerCase()}…`}
+                      />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-64">
+                      {(refOptions[itemType] ?? []).map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="__custom__">+ Type a custom value</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+                {(itemCustom || (refOptions[itemType] ?? []).length === 0) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9 shrink-0 cursor-pointer"
+                    disabled={!itemValue.trim()}
+                    onClick={() => {
+                      addItem(itemType, itemValue);
+                      setItemValue("");
+                    }}
+                  >
+                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Add
+                  </Button>
+                )}
+              </div>
+              {itemCustom && (
+                <button
+                  type="button"
+                  className="cursor-pointer text-[0.7rem] font-medium text-primary hover:underline"
                   onClick={() => {
-                    addItem(itemType, itemValue);
+                    setItemCustom(false);
                     setItemValue("");
                   }}
                 >
-                  <Plus className="mr-1.5 h-3.5 w-3.5" /> Add entity
-                </Button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  ref={customInputRef}
-                  className="h-9 min-w-0 flex-1 text-xs"
-                  placeholder={
-                    itemType === "skill"
-                      ? "Or type a custom skill, e.g. Guest Recovery"
-                      : itemType === "job_role"
-                        ? "Or type a custom role, e.g. Night Auditor"
-                        : itemType === "certification"
-                          ? "Or type a custom cert, e.g. Barista NC II"
-                          : itemType === "education"
-                            ? "Or type a custom education, e.g. BS HRM"
-                            : "Or type a custom experience, e.g. 2+ Years"
-                  }
-                  value={itemValue}
-                  onChange={(e) => setItemValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && itemValue.trim()) {
-                      e.preventDefault();
-                      addItem(itemType, itemValue);
-                      setItemValue("");
-                    }
-                  }}
-                />
-              </div>
+                  Pick from vocabulary instead
+                </button>
+              )}
 
               <p className="text-[0.7rem] text-muted-foreground">
-                {requirementEntityMeta(itemType).appliesTo} · education / experience values matching{" "}
-                {EDUCATION_LEVEL_OPTIONS.join(" / ")} or {EXPERIENCE_LEVEL_OPTIONS.join(" / ")} fill
-                the job post&apos;s structured levels; any other value is added as a qualification
-                line.
+                These fill the job post&apos;s screening requirements and qualifications.
               </p>
 
               {suggestions.length > 0 && (
@@ -2663,8 +3029,7 @@ export function RequirementTemplateManager({
 
               {form.items.length === 0 ? (
                 <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-[0.7rem] text-muted-foreground">
-                  No entities yet — add the skills, certifications, education and experience this
-                  role requires.
+                  No entities yet — add what this role requires.
                 </p>
               ) : (
                 <div className="space-y-1.5">
@@ -2713,9 +3078,9 @@ export function RequirementTemplateManager({
                 </div>
               )}
             </div>
-            <div
+            <details
               className={cn(
-                "space-y-2 rounded-md border border-dashed p-3 transition-colors",
+                "rounded-md border border-dashed px-3 py-2 transition-colors",
                 bulkDragActive ? "border-primary bg-primary/10" : "border-border bg-muted/30",
               )}
               onDragOver={(e) => {
@@ -2736,11 +3101,13 @@ export function RequirementTemplateManager({
                 void handleTemplateBulkUpload(e.dataTransfer.files?.[0]);
               }}
             >
-              <Label className="flex items-center gap-1.5 text-xs">
+              <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
                 <Upload className="h-3.5 w-3.5" /> Bulk upload entities
-                {bulkSaving && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
-              </Label>
-              <div className="flex flex-wrap items-center gap-2">
+                {bulkSaving && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                )}
+              </summary>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Input
                   ref={bulkInputRef}
                   type="file"
@@ -2766,14 +3133,15 @@ export function RequirementTemplateManager({
                   <Download className="mr-1.5 h-3.5 w-3.5" /> Download sample
                 </Button>
               </div>
-              <p className="text-[0.7rem] leading-relaxed text-muted-foreground">
-                Drag &amp; drop a <code className="rounded bg-muted px-1">.csv / .txt</code> file here, or
-                pick one. Entity lines (<code className="rounded bg-muted px-1">entity_type,value</code>)
-                append to this template; template lines (
-                <code className="rounded bg-muted px-1">template_name,position,entity_type,value</code>)
-                create whole templates. Download the sample for the exact format.
+              <p className="mt-1.5 text-[0.7rem] leading-relaxed text-muted-foreground">
+                Drop a <code className="rounded bg-muted px-1">.csv / .txt</code> file here or pick
+                one. <code className="rounded bg-muted px-1">entity_type,value</code> adds entities;{" "}
+                <code className="rounded bg-muted px-1">
+                  template_name,position,entity_type,value
+                </code>{" "}
+                creates templates.
               </p>
-            </div>
+            </details>
           </div>
 
           <DialogFooter>
@@ -2837,7 +3205,71 @@ export function RequirementTemplateManager({
   );
 }
 
+/**
+ * A job posting's picture, with a two-step fallback: the saved upload, then
+ * the composed template poster, then a branded placeholder. A stale path or a
+ * backend without the template endpoint must never surface a broken image.
+ */
+function PosterThumb({
+  src,
+  fallbackSrc,
+  alt,
+  className,
+}: {
+  src?: string | null;
+  fallbackSrc?: string;
+  alt: string;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const [fallbackFailed, setFallbackFailed] = useState(false);
+
+  const effectiveSrc =
+    !failed && src
+      ? src
+      : !fallbackFailed && fallbackSrc && fallbackSrc !== src
+        ? fallbackSrc
+        : null;
+
+  if (!effectiveSrc) {
+    return (
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center gap-1.5 rounded-md border border-gold/30 bg-secondary/30 px-4 text-center text-primary",
+          className,
+        )}
+        role="img"
+        aria-label={alt}
+      >
+        <Briefcase className="h-6 w-6 text-gold" />
+        <span className="font-display text-sm font-semibold text-foreground">
+          Oxford Suites Makati
+        </span>
+        <span className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+          {alt}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={effectiveSrc}
+      alt={alt}
+      className={className}
+      onError={() => {
+        if (!failed && src) {
+          setFailed(true);
+        } else {
+          setFallbackFailed(true);
+        }
+      }}
+    />
+  );
+}
+
 export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }) {
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [jobList, setJobList] = useState<Job[]>([]);
   const [jobsLoading, setJobsLoading] = useState(true);
 
@@ -2865,7 +3297,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [apiDepartments, setApiDepartments] = useState<Department[]>([]);
   const [apiPositions, setApiPositions] = useState<Position[]>([]);
   const [salaryGrades, setSalaryGrades] = useState<
-    { salary_grade_id: number; code: string; title: string; min_salary: number | null; max_salary: number | null }[]
+    {
+      salary_grade_id: number;
+      code: string;
+      title: string;
+      min_salary: number | null;
+      max_salary: number | null;
+    }[]
   >([]);
 
   useEffect(() => {
@@ -2889,14 +3327,19 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             })),
           );
         }
-        const gradeById = new Map<number, { code: string; title: string; min_salary: number | null; max_salary: number | null }>();
+        const gradeById = new Map<
+          number,
+          { code: string; title: string; min_salary: number | null; max_salary: number | null }
+        >();
         if (gradeRes.status === "fulfilled") {
           const grades = (gradeRes.value?.data ?? []).map((g) => ({
             salary_grade_id: g.salary_grade_id,
             code: g.code,
             title: g.title,
-            min_salary: g.min_salary !== null && g.min_salary !== undefined ? Number(g.min_salary) : null,
-            max_salary: g.max_salary !== null && g.max_salary !== undefined ? Number(g.max_salary) : null,
+            min_salary:
+              g.min_salary !== null && g.min_salary !== undefined ? Number(g.min_salary) : null,
+            max_salary:
+              g.max_salary !== null && g.max_salary !== undefined ? Number(g.max_salary) : null,
           }));
           setSalaryGrades(grades);
           grades.forEach((g) => gradeById.set(g.salary_grade_id, g));
@@ -2912,7 +3355,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 p.salary_grade ||
                 (grade
                   ? `${grade.code} (₱${Number(grade.min_salary ?? 0).toLocaleString()} – ₱${Number(grade.max_salary ?? 0).toLocaleString()})`
-                  : p.salary_grade_code && (p.salary_grade_min !== null || p.salary_grade_max !== null)
+                  : p.salary_grade_code &&
+                      (p.salary_grade_min !== null || p.salary_grade_max !== null)
                     ? `${p.salary_grade_code} (₱${Number(p.salary_grade_min ?? 0).toLocaleString()} – ₱${Number(p.salary_grade_max ?? 0).toLocaleString()})`
                     : (p.salary_grade_code ?? ""));
               return {
@@ -2924,7 +3368,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 filled: p.filled_count,
                 /* Open slots from Core HCM (headcount - filled). Kept so the
                    builder can align the posting's vacancies with the request. */
-                vacancies: Math.max(0, (p.vacancies ?? p.headcount - p.filled_count)),
+                vacancies: Math.max(0, p.vacancies ?? p.headcount - p.filled_count),
                 salaryBand: band,
                 dbId: p.position_id,
                 departmentId: p.department_id,
@@ -2937,6 +3381,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   p.salary_grade_max !== undefined && p.salary_grade_max !== null
                     ? Number(p.salary_grade_max)
                     : (grade?.max_salary ?? null),
+                /* Test requirements owned by Core HCM — the builder shows them
+                   read-only; the applicant pipeline gates on these flags. */
+                requires_assessment: p.requires_assessment ?? false,
+                requires_practical: p.requires_practical ?? false,
+                requires_final_interview: p.requires_final_interview ?? false,
               };
             }),
           );
@@ -2981,11 +3430,14 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
   const [addOpen, setAddOpen] = useState(false);
   const [addStep, setAddStep] = useState<1 | 2>(1);
+  /* Which pipeline stage the preview result opens on. */
+  const [addStageTab, setAddStageTab] = useState("extraction");
   /**
    * Single smart upload box (Step 1): resume + supporting docs in any order.
-   * Each file is recognized by content (rule + filename + content check);
-   * the highest Resume-score file becomes the resume pick, the rest are
-   * supporting docs. First upload is expected to be the resume.
+   * Every file is auto-recognized on upload (rule + filename + content
+   * check); the highest Resume-score file becomes the resume pick, the rest
+   * are supporting docs. Details are auto-filled once, from the FIRST file
+   * actually recognized as a resume.
    * Derived bridges keep every downstream consumer (auto-fill, screening,
    * save, replace-confirm) working unchanged.
    */
@@ -3047,6 +3499,22 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   } | null>(null);
   /** True while the screening configuration is being saved. */
   const [savingConfig, setSavingConfig] = useState(false);
+  /** Per-position scoring overrides keyed by position_id string — loaded from
+   *  the backend and used to populate the Scoring tab when a position is picked. */
+  const [positionOverrides, setPositionOverrides] = useState<
+    Record<string, ScreeningConfiguration>
+  >({});
+  /** Which position the Scoring tab is editing: "general" = the fallback config
+   *  applied when no per-position override exists; a numeric string = a specific
+   *  Core HR position whose criteria can differ from the general defaults. */
+  const [scoringPositionId, setScoringPositionId] = useState<string>("general");
+  /** Snapshot of the general (all-position) config so switching from a position
+   *  back to "General" restores without a fresh API call. */
+  const [generalConfig, setGeneralConfig] = useState<{
+    criteria: { name: string; weight: number; enabled: boolean }[];
+    passing: number;
+    coverageMin: number;
+  } | null>(null);
   /** Vocabulary (Reference Data) lookup so template chips can show which
    *  terms the model already recognizes — loaded when the dialog opens. */
   const [refValues, setRefValues] = useState<Set<string>>(new Set());
@@ -3062,12 +3530,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [templatesLoading, setTemplatesLoading] = useState(true);
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [templateBusyId, setTemplateBusyId] = useState<number | null>(null);
-  /** Builder "Requirement template" picker (reset after a template is applied). */
-  const [builderTemplatePick, setBuilderTemplatePick] = useState("");
   const totalWeight = criteria.reduce((t, c) => t + (c.enabled ? c.weight : 0), 0);
 
-  /** Loads the requirement templates used by the Screening Setup manager and
-   *  the Job Post Builder picker. */
+  /** Loads the requirement templates used by the Screening Setup manager. */
   const loadRequirementTemplates = useCallback(() => {
     setTemplatesLoading(true);
     setTemplatesError(null);
@@ -3101,13 +3566,14 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       .list()
       .then((res) => {
         const set = new Set<string>();
-        const grouped: Record<ScreeningRequirementEntityType, { value: string; label: string }[]> = {
-          skill: [],
-          certification: [],
-          job_role: [],
-          education: [],
-          experience: [],
-        };
+        const grouped: Record<ScreeningRequirementEntityType, { value: string; label: string }[]> =
+          {
+            skill: [],
+            certification: [],
+            job_role: [],
+            education: [],
+            experience: [],
+          };
         (res.data ?? []).forEach((r) => {
           (r.aliases_json ?? [])
             .concat(r.canonical_value)
@@ -3117,7 +3583,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           if (!r.active) return;
           const bucket = grouped[r.data_type as ScreeningRequirementEntityType];
           if (!bucket) return;
-          if (bucket.some((o) => o.value.toLowerCase() === r.canonical_value.trim().toLowerCase())) return;
+          if (bucket.some((o) => o.value.toLowerCase() === r.canonical_value.trim().toLowerCase()))
+            return;
           bucket.push({ value: r.canonical_value, label: r.canonical_value });
         });
         (Object.keys(grouped) as ScreeningRequirementEntityType[]).forEach((k) =>
@@ -3133,15 +3600,31 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         const data = res.data;
         setNlpStatus(data.nlp_service);
         const effective = data.saved ?? data.effective;
-        setCriteria(
-          Object.entries(effective.criteria).map(([name, entry]) => ({
-            name,
-            weight: entry.weight,
-            enabled: entry.enabled,
-          })),
-        );
-        setPassing(effective.passing_score);
-        setCoverageMin(Math.round((effective.required_skills_coverage_min ?? 0.6) * 100));
+        const loadedCriteria = Object.entries(effective.criteria).map(([name, entry]) => ({
+          name,
+          weight: entry.weight,
+          enabled: entry.enabled,
+        }));
+        const loadedPassing = effective.passing_score;
+        const loadedCoverage = Math.round((effective.required_skills_coverage_min ?? 0.6) * 100);
+        setCriteria(loadedCriteria);
+        setPassing(loadedPassing);
+        setCoverageMin(loadedCoverage);
+        setGeneralConfig({
+          criteria: loadedCriteria,
+          passing: loadedPassing,
+          coverageMin: loadedCoverage,
+        });
+        // Per-position overrides — the UI lets HR pick a position to customise.
+        setPositionOverrides(data.position_overrides ?? {});
+        setScoringPositionId("general");
+        // Keep the builder's cached status in sync so Entities Indicated and
+        // Screening Requirements panels show the right scoring on the next flip.
+        setCachedScreeningStatus({
+          saved: data.saved,
+          effective: data.effective,
+          position_overrides: data.position_overrides ?? {},
+        });
       })
       .catch((e) => console.warn("Could not load screening configuration status:", e));
   }, [loadRequirementTemplates]);
@@ -3150,29 +3633,152 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     if (screeningOpen) loadScreeningStatus();
   }, [screeningOpen, loadScreeningStatus]);
 
-  /** Persists the HR screening configuration — it applies to every new
-   *  screening run through the NLP service (weights + thresholds). */
+  /** Switches the Scoring tab to a different position scope. Saves the current
+   *  form into the local overrides cache so switching back restores edits. */
+  const handleScoringPositionChange = useCallback(
+    (value: string) => {
+      // Snapshot current form into the cache for the outgoing scope.
+      const currentConfig: ScreeningConfiguration = {
+        criteria: Object.fromEntries(
+          criteria.map((c) => [c.name, { weight: c.weight, enabled: c.enabled }]),
+        ),
+        passing_score: passing,
+        required_skills_coverage_min: coverageMin / 100,
+      };
+      if (scoringPositionId === "general") {
+        setGeneralConfig({
+          criteria: [...criteria],
+          passing,
+          coverageMin,
+        });
+      } else {
+        setPositionOverrides((prev) => ({ ...prev, [scoringPositionId]: currentConfig }));
+      }
+
+      setScoringPositionId(value);
+
+      // Load the incoming scope's data into the form.
+      if (value === "general") {
+        if (generalConfig) {
+          setCriteria(generalConfig.criteria);
+          setPassing(generalConfig.passing);
+          setCoverageMin(generalConfig.coverageMin);
+        }
+      } else {
+        const override = positionOverrides[value];
+        if (override) {
+          setCriteria(
+            Object.entries(override.criteria).map(([name, entry]) => ({
+              name,
+              weight: entry.weight,
+              enabled: entry.enabled,
+            })),
+          );
+          setPassing(override.passing_score);
+          setCoverageMin(Math.round((override.required_skills_coverage_min ?? 0.6) * 100));
+        } else if (generalConfig) {
+          // No override yet — start from the general config as a base.
+          setCriteria(generalConfig.criteria.map((c) => ({ ...c })));
+          setPassing(generalConfig.passing);
+          setCoverageMin(generalConfig.coverageMin);
+        }
+      }
+    },
+    [criteria, passing, coverageMin, scoringPositionId, generalConfig, positionOverrides],
+  );
+
+  /** True when the scoring form is editing a per-position override (not the
+   *  general config) and that position already has a saved override. */
+  const hasPositionOverride =
+    scoringPositionId !== "general" && scoringPositionId in positionOverrides;
+
+  /** Persists the HR screening configuration — general or per-position. */
   const saveScreeningConfiguration = async () => {
     if (totalWeight !== 100) {
       toast.error(`Enabled criteria weights must total 100% — currently ${totalWeight}%.`);
       return;
     }
-    const configuration = {
+    const configuration: ScreeningConfiguration = {
       criteria: Object.fromEntries(
         criteria.map((c) => [c.name, { weight: c.weight, enabled: c.enabled }]),
       ),
       passing_score: passing,
       required_skills_coverage_min: coverageMin / 100,
     };
+    const posId = scoringPositionId !== "general" ? Number(scoringPositionId) : undefined;
+    const posTitle =
+      posId !== undefined
+        ? (knownPositions.find((p) => p.dbId === posId)?.title ?? `#${posId}`)
+        : undefined;
     setSavingConfig(true);
     try {
-      await screeningApi.configuration.save(configuration);
-      toast.success("Screening configuration saved — it applies to every new resume screening.");
+      const res = await screeningApi.configuration.save(configuration, posId);
+      if (posId !== undefined) {
+        setPositionOverrides((prev) => ({ ...prev, [String(posId)]: configuration }));
+        // Sync to the builder's cached status so Entities Indicated / Requirements
+        // update without a page reload.
+        setCachedScreeningStatus((prev) =>
+          prev
+            ? {
+                ...prev,
+                position_overrides: { ...prev.position_overrides, [String(posId)]: configuration },
+              }
+            : prev,
+        );
+      } else {
+        setGeneralConfig({ criteria: [...criteria], passing, coverageMin });
+        // Sync general config to builder cache.
+        setCachedScreeningStatus((prev) =>
+          prev ? { ...prev, saved: configuration, effective: configuration } : prev,
+        );
+      }
+      toast.success(
+        posTitle
+          ? `Scoring saved for "${posTitle}" — it applies to every new screening for this role.`
+          : "Screening configuration saved — it applies to every new resume screening.",
+      );
     } catch (e) {
       toast.error(
         e instanceof Error && e.message
           ? e.message
           : "The screening configuration could not be saved.",
+      );
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  /** Removes a per-position override so the role falls back to the general
+   *  config. Only enabled when a saved override exists for the selected position. */
+  const resetPositionOverride = async () => {
+    if (scoringPositionId === "general") return;
+    const posId = Number(scoringPositionId);
+    const posTitle = knownPositions.find((p) => p.dbId === posId)?.title ?? `#${posId}`;
+    setSavingConfig(true);
+    try {
+      await screeningApi.configuration.reset(posId);
+      setPositionOverrides((prev) => {
+        const next = { ...prev };
+        delete next[String(posId)];
+        return next;
+      });
+      // Sync to builder cache.
+      setCachedScreeningStatus((prev) => {
+        if (!prev) return prev;
+        const overrides = { ...prev.position_overrides };
+        delete overrides[String(posId)];
+        return { ...prev, position_overrides: overrides };
+      });
+      // Restore the form to the general config.
+      if (generalConfig) {
+        setCriteria(generalConfig.criteria.map((c) => ({ ...c })));
+        setPassing(generalConfig.passing);
+        setCoverageMin(generalConfig.coverageMin);
+      }
+      toast.success(`"${posTitle}" reset — it now inherits the general screening configuration.`);
+    } catch (e) {
+      toast.error(
+        e instanceof Error && e.message ? e.message : "The position override could not be removed.",
       );
     } finally {
       setSavingConfig(false);
@@ -3208,8 +3814,19 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
    *  Screening Requirements, certifications / job roles seed Qualifications (roles as
    *  an "Experience as …" line) and education / experience entities fill the
    *  structured levels the NLP screening scores against. Non-standard education
-   *  / experience values become qualification lines instead of being lost. */
-  const applyRequirementTemplateToDraft = (template: ApiRequirementTemplate) => {
+   *  / experience values become qualification lines instead of being lost.
+   *
+   *  `opts.replaceRequirements` makes the application a true replacement of the
+   *  post's screening requirements: skills, certifications, the role lines and
+   *  the structured education / experience levels become the template's — the
+   *  behavior the role-switch confirmation promises with its "+ / −" preview.
+   *  Called without it (auto-apply on a clean draft, Screening Setup "Use
+   *  template") keeps the additive behavior so hand-typed requirements survive.
+   */
+  const applyRequirementTemplateToDraft = (
+    template: ApiRequirementTemplate,
+    opts: { replaceRequirements?: boolean } = {},
+  ) => {
     const mergeLines = (current: string, additions: string[]) => {
       const existing = new Set(
         current
@@ -3226,41 +3843,97 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       ];
     };
 
-    const skills = template.items.filter((i) => i.entity_type === "skill").map((i) => i.value);
-    const qualificationLines = [
-      ...template.items.filter((i) => i.entity_type === "certification").map((i) => i.value),
-      ...template.items
-        .filter((i) => i.entity_type === "job_role")
-        .map((i) => `Experience as ${i.value}`),
-      ...template.items
-        .filter((i) => i.entity_type === "education" && !isEducationLevel(i.value))
-        .map((i) => `Education: ${i.value}`),
-      ...template.items
-        .filter((i) => i.entity_type === "experience" && !isExperienceLevel(i.value))
-        .map((i) => `Experience: ${i.value}`),
-    ];
-    const educationLevel = template.items
-      .filter((i) => i.entity_type === "education")
-      .map((i) => isEducationLevel(i.value))
-      .find((level) => level !== undefined);
-    const experienceLevel = template.items
-      .filter((i) => i.entity_type === "experience")
-      .map((i) => isExperienceLevel(i.value))
-      .find((level) => level !== undefined);
+    const parts = templateRequirementParts(template);
+    const currentSkillLines = draft.skills
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const templateSkillSet = new Set(parts.skills.map((s) => s.toLowerCase()));
 
-    const nextSkills = mergeLines(draft.skills, skills);
-    const nextQualifications = mergeLines(draft.qualifications, qualificationLines);
+    /** Whether a qualification line encodes a screening requirement — exactly
+     *  the lines a true replacement owns. */
+    const requirementLine = (line: string) =>
+      CERTIFICATION_LINE_RE.test(line) ||
+      EXPERIENCE_ROLE_LINE_RE.test(line) ||
+      EDUCATION_NOTE_LINE_RE.test(line) ||
+      EXPERIENCE_NOTE_LINE_RE.test(line);
+
+    const nextSkills = opts.replaceRequirements
+      ? [...new Set(parts.skills)]
+      : mergeLines(draft.skills, parts.skills);
+    /* Replace mode: the post's screening requirements become exactly the
+       template's — every requirement line the previous role left in
+       Qualifications (certifications, "Experience as …" roles, education /
+       experience notes) is swapped for the template's. Hand-written bullets
+       that encode no requirement survive. */
+    const nextQualifications = opts.replaceRequirements
+      ? [
+          ...new Set([
+            ...draft.qualifications
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .filter((l) => !requirementLine(l)),
+            ...parts.lines,
+          ]),
+        ]
+      : mergeLines(draft.qualifications, parts.lines);
+
+    /* Level chips. Replacing swaps the accepted levels for the template's; adding
+       unions them so a template that asks for one level never deletes the ones
+       already on the post. A template that names none leaves them alone — the
+       confirm dialog says so up front. */
+    const levelChips = (current: string[], incoming: string[]) => {
+      if (incoming.length === 0) return current;
+      if (!opts.replaceRequirements) {
+        return [
+          ...current,
+          ...incoming.filter(
+            (level) => !current.some((c) => normalizeEntityText(c) === normalizeEntityText(level)),
+          ),
+        ];
+      }
+      return incoming;
+    };
+    const educationLevels = levelChips(draft.educationLevels, parts.educationLevels);
+    const experienceLevels = levelChips(draft.experienceLevels, parts.experienceLevels);
+
+    const matchedPosition =
+      template.position_id !== null && template.position_id !== undefined
+        ? knownPositions.find((p) => p.dbId === template.position_id)
+        : null;
 
     setDraft((d) => ({
       ...d,
+      ...(matchedPosition
+        ? {
+            positionDbId: matchedPosition.dbId,
+            title: matchedPosition.title,
+            department: matchedPosition.department,
+            ...(matchedPosition.salaryGradeId
+              ? { salaryGradeId: String(matchedPosition.salaryGradeId) }
+              : {}),
+            ...(matchedPosition.salaryGradeMin !== null &&
+            matchedPosition.salaryGradeMin !== undefined
+              ? { salaryMin: String(matchedPosition.salaryGradeMin) }
+              : {}),
+            ...(matchedPosition.salaryGradeMax !== null &&
+            matchedPosition.salaryGradeMax !== undefined
+              ? { salaryMax: String(matchedPosition.salaryGradeMax) }
+              : {}),
+          }
+        : {}),
       skills: nextSkills.join("\n"),
       qualifications: nextQualifications.join("\n"),
-      ...(educationLevel ? { educationLevel } : {}),
-      ...(experienceLevel ? { experienceLevel } : {}),
+      educationLevels,
+      experienceLevels,
     }));
     setAppliedTemplate(template);
     // Make sure the seeded blocks sit on the builder canvas and are active.
+    // A bare canvas (Screening Setup → “Use in job post” on a fresh builder)
+    // opens with the full component set, exactly like Start a job post.
     setBlocks((b) => {
+      if (b.length === 0) return fullBlocks;
       const needed = (["skills", "qualifications"] as BlockId[]).filter((id) => !b.includes(id));
       return needed.length ? [...b, ...needed] : b;
     });
@@ -3268,24 +3941,84 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     setScreeningOpen(false);
     setTab("builder");
     setBuilderStarted(true);
-    setBuilderTemplatePick("");
 
     const summary: string[] = [];
-    if (skills.length) summary.push(`${skills.length} skill${skills.length === 1 ? "" : "s"}`);
-    if (qualificationLines.length) {
+    if (parts.skills.length)
+      summary.push(`${parts.skills.length} skill${parts.skills.length === 1 ? "" : "s"}`);
+    if (parts.lines.length) {
       summary.push(
-        `${qualificationLines.length} qualification line${
-          qualificationLines.length === 1 ? "" : "s"
-        }`,
+        `${parts.lines.length} qualification line${parts.lines.length === 1 ? "" : "s"}`,
       );
     }
-    if (educationLevel) summary.push(`education level ${educationLevel}`);
-    if (experienceLevel) summary.push(`experience level ${experienceLevel}`);
-    toast.success(`Requirement template "${template.name}" applied to the job post`, {
-      description: summary.length
-        ? `${summary.join(" · ")} — review them in the builder before saving.`
-        : "Review the builder draft before saving.",
-    });
+    if (parts.educationLevels.length)
+      summary.push(
+        `${parts.educationLevels.length} education level${parts.educationLevels.length === 1 ? "" : "s"}`,
+      );
+    if (parts.experienceLevels.length)
+      summary.push(
+        `${parts.experienceLevels.length} experience level${parts.experienceLevels.length === 1 ? "" : "s"}`,
+      );
+    if (opts.replaceRequirements) {
+      /* Say how much came off so the replacement reads as total, not additive —
+         the confirm dialog previews the same sets. */
+      const removedSkills = currentSkillLines.filter(
+        (s) => !templateSkillSet.has(s.toLowerCase()),
+      ).length;
+      const removedLines = draft.qualifications
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .filter((l) => requirementLine(l)).length;
+      if (removedSkills + removedLines > 0) {
+        summary.push(
+          `${removedSkills + removedLines} previous requirement line${
+            removedSkills + removedLines === 1 ? "" : "s"
+          } replaced`,
+        );
+      }
+    }
+    toast.success(
+      opts.replaceRequirements
+        ? `Requirement template "${template.name}" replaced the screening requirements`
+        : `Requirement template "${template.name}" applied to the job post`,
+      {
+        description: summary.length
+          ? `${summary.join(" · ")} — review them in the builder before saving.`
+          : "Review the builder draft before saving.",
+      },
+    );
+  };
+
+  const handleUseTemplateFromManager = (template: ApiRequirementTemplate) => {
+    const pos =
+      template.position_id !== null && template.position_id !== undefined
+        ? knownPositions.find((p) => p.dbId === template.position_id)
+        : null;
+    const positionLabel = pos ? `${pos.title} — ${pos.department}` : template.name;
+
+    const hasExistingContent =
+      draft.skills.trim() !== "" ||
+      draft.qualifications
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .some(
+          (l) =>
+            CERTIFICATION_LINE_RE.test(l) ||
+            EXPERIENCE_ROLE_LINE_RE.test(l) ||
+            EDUCATION_NOTE_LINE_RE.test(l) ||
+            EXPERIENCE_NOTE_LINE_RE.test(l),
+        );
+
+    setScreeningOpen(false);
+    setTab("builder");
+    setBuilderStarted(true);
+
+    if (hasExistingContent) {
+      setPendingTemplate({ template, positionLabel });
+    } else {
+      applyRequirementTemplateToDraft(template, { replaceRequirements: true });
+    }
   };
 
   /** Adds a template term to the Reference Data vocabulary (skill/role/cert)
@@ -3437,16 +4170,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       .map((p) => p[0]?.toUpperCase() ?? "")
       .join("") || "AP";
 
-  /** Positions of the department currently selected in the wizard — deduplicated by title. */
-  const addPositions = useMemo(() => {
-    const filtered = knownPositions.filter((p) => p.department === addDept);
-    const seen = new Map<string, (typeof filtered)[number]>();
-    for (const p of filtered) {
-      if (!seen.has(p.title)) seen.set(p.title, p);
-    }
-    return Array.from(seen.values());
-  }, [knownPositions, addDept]);
-
   /** A posting accepts applicants only while Open, active, and not fully filled. */
   const isPostAvailable = (j: Job) =>
     j.active &&
@@ -3490,6 +4213,23 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       ),
     [jobList],
   );
+
+  /* The wizard only offers what an applicant can actually apply to: a
+     department with at least one open, unfilled post, and the positions of
+     it that still accept applicants. */
+  const addDepartments = useMemo(
+    () => knownDepartments.filter((d) => postingIndicator(d.name)),
+    [knownDepartments, postingIndicator],
+  );
+
+  const addPositions = useMemo(() => {
+    const seen = new Map<string, (typeof knownPositions)[number]>();
+    for (const p of knownPositions) {
+      if (p.department !== addDept || seen.has(p.title)) continue;
+      if (postingIndicator(addDept, p.title)) seen.set(p.title, p);
+    }
+    return Array.from(seen.values());
+  }, [knownPositions, addDept, postingIndicator]);
 
   const resetAddWizard = () => {
     setAddStep(1);
@@ -3538,8 +4278,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   /** Super admin flow — free choice of any department & position. */
   const openAddApplicantFree = () => {
     setAddPresetJob(null);
-    const firstDept = knownDepartments[0]?.name ?? departments[0]?.name ?? "";
-    const firstPos = knownPositions.find((p) => p.department === firstDept)?.title ?? "";
+    const firstDept = addDepartments[0]?.name ?? "";
+    const firstPos =
+      knownPositions.find(
+        (p) => p.department === firstDept && postingIndicator(p.department, p.title),
+      )?.title ?? "";
     setAddDept(firstDept);
     setAddForm({ name: "", email: "", phone: "", address: "", position: firstPos });
     setAddStep(1);
@@ -3644,6 +4387,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       toast.success(
         `Screening complete — ${result.match_score ?? 0}% (${statusMeta[toUiStatus(result.screening_status)].label})`,
       );
+      setAddStageTab("extraction");
       setAddStep(2);
     } catch (e) {
       console.warn("Resume screening failed:", e);
@@ -3759,26 +4503,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
   const [draft, setDraft] = useState<Draft>(blankDraft);
 
-  /** Active requirement templates for the builder picker — the draft's own
-   *  position is listed first so the matching template is one click away. */
-  const builderTemplateOptions = useMemo(() => {
-    const draftPositionId = knownPositions.find((p) => p.title === draft.title)?.dbId;
-    return requirementTemplates
-      .filter((t) => t.active)
-      .sort((a, b) => {
-        const aMatch = a.position_id !== null && a.position_id === draftPositionId ? 0 : 1;
-        const bMatch = b.position_id !== null && b.position_id === draftPositionId ? 0 : 1;
-        if (aMatch !== bMatch) return aMatch - bMatch;
-        return a.name.localeCompare(b.name);
-      });
-  }, [requirementTemplates, draft.title, knownPositions]);
-
-  const [platforms, setPlatforms] = useState<Record<string, boolean>>({
-    ...DEFAULT_PLATFORM_TOGGLES,
-  });
-  const [preview, setPreview] = useState("Website");
-  const [previewDialogOpen, setPreviewDialogOpen] = useState(false);
-  const [dialogPreview, setDialogPreview] = useState("Website");
+  /** Website preview panel in the right column. Open by default — the recruiter
+   *  should see the posting as applicants will without clicking anything; the
+   *  close (X) only hides it until they ask for it again. */
+  const [previewOpen, setPreviewOpen] = useState(true);
   const [customPosterUrl, setCustomPosterUrl] = useState<string | null>(null);
   /** The actual File object, uploaded with the job post on publish. */
   const [posterFile, setPosterFile] = useState<File | null>(null);
@@ -3794,8 +4522,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [builderStarted, setBuilderStarted] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
   const [pendingTab, setPendingTab] = useState<string | null>(null);
-  const [confirmTemplateOpen, setConfirmTemplateOpen] = useState(false);
-  const [pendingTemplateJob, setPendingTemplateJob] = useState<Job | null>(null);
   /** Styled confirm before AI generation overwrites filled builder blocks. */
   const [confirmGenerateOpen, setConfirmGenerateOpen] = useState(false);
   /** Block awaiting delete-confirmation (only set when it holds user content). */
@@ -3804,11 +4530,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [skipRemoveConfirm, setSkipRemoveConfirm] = useState(false);
   /** Checkbox state inside the remove-confirm dialog. */
   const [removeForAll, setRemoveForAll] = useState(false);
-  const [templateSearch, setTemplateSearch] = useState("");
-  /** Content Templates opens with the builder — the saved-post list is the
-   *  offline fallback when the AI usage limit is spent, so hiding it behind a
-   *  click hid the exact path HR needs. Collapsing is still available. */
-  const [templatesOpen, setTemplatesOpen] = useState(true);
   const [savedSnapshot, setSavedSnapshot] = useState<string>(snapshotOf(blankDraft, []));
   /** Template the screening requirements on this post actually came from (provenance for the panel banner). Null when hand-typed or carried over. */
   const [appliedTemplate, setAppliedTemplate] = useState<ApiRequirementTemplate | null>(null);
@@ -3821,6 +4542,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   } | null>(null);
   /** AI checklist modal — the six prose blocks + per-block notes. */
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  /** Acknowledgement shown after a brand-new job post is persisted. */
+  const [createdPostNotice, setCreatedPostNotice] = useState<{
+    title: string;
+    status: "Draft" | "Open";
+  } | null>(null);
   const [aiChecked, setAiChecked] = useState<Record<string, boolean>>({
     description: true,
     responsibilities: true,
@@ -3837,9 +4563,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     instructions: "",
     about: "",
   });
-  /** Per-block write report shown inside the AI modal after generation. */
+  /** Per-block write report shown inside the AI modal after generation.
+   *  `reusedPrefix` overrides the bullet wording for rows that adopted terms
+   *  into Screening Requirements rather than reusing the post's own skills. */
   const [aiReport, setAiReport] = useState<
-    { block: string; label: string; detail: string; reused: string[] }[]
+    { block: string; label: string; detail: string; reused: string[]; reusedPrefix?: string }[]
   >([]);
   /** Entities view: false shows the builder canvas, true shows Entities Indicated. */
   const [builderFlipped, setBuilderFlipped] = useState(false);
@@ -3849,12 +4577,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [entityError, setEntityError] = useState<string | null>(null);
   /** Live scoring weights for the scoring reference — same lazy load. */
   const [entityScoring, setEntityScoring] = useState<BuilderScoringRef>(DEFAULT_BUILDER_SCORING);
+  /** Cached screening status so scoring can be recalculated when draft position changes. */
+  const [cachedScreeningStatus, setCachedScreeningStatus] = useState<{
+    saved: ScreeningConfiguration | null;
+    effective: ScreeningConfiguration;
+    position_overrides: Record<string, ScreeningConfiguration>;
+  } | null>(null);
   /** AI usage/limit snapshot behind the Generate with AI indicator. */
   const [aiUsage, setAiUsage] = useState<JobAiUsage | null>(null);
   /** Live countdown (seconds) until the AI limit resets — 0 when not blocked. */
   const [aiBlockedSeconds, setAiBlockedSeconds] = useState(0);
-  /** Content Templates palette — the fallback target when AI usage is used up. */
-  const templatesCardRef = useRef<HTMLDivElement | null>(null);
 
   /** Loads the live screening vocabulary the first time the card flips. */
   const loadEntityMapping = useCallback(() => {
@@ -3871,11 +4603,34 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       .finally(() => setEntityLoading(false));
     screeningApi.configuration
       .status()
-      .then((res) =>
-        setEntityScoring(builderScoringFromConfig(res.data.saved ?? res.data.effective)),
-      )
-      .catch(() => setEntityScoring(DEFAULT_BUILDER_SCORING));
+      .then((res) => {
+        const statusData = {
+          saved: res.data.saved,
+          effective: res.data.effective,
+          position_overrides: res.data.position_overrides ?? {},
+        };
+        setCachedScreeningStatus(statusData);
+        // Scoring will be derived from the draft position in the effect below.
+      })
+      .catch(() => {
+        setCachedScreeningStatus(null);
+        setEntityScoring(DEFAULT_BUILDER_SCORING);
+      });
   }, []);
+
+  /** Recalculates the builder scoring reference when the draft's position or
+   *  the cached screening status changes — so points reflect position overrides. */
+  useEffect(() => {
+    if (!cachedScreeningStatus) return;
+    const posId = draft.positionDbId;
+    const overrides = cachedScreeningStatus.position_overrides;
+    const posConfig =
+      posId !== null && posId !== undefined && String(posId) in overrides
+        ? overrides[String(posId)]
+        : null;
+    const effective = posConfig ?? cachedScreeningStatus.saved ?? cachedScreeningStatus.effective;
+    setEntityScoring(builderScoringFromConfig(effective));
+  }, [draft.positionDbId, cachedScreeningStatus]);
 
   const toggleBuilderFlip = () => {
     const next = !builderFlipped;
@@ -3895,9 +4650,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
    * Refreshes the AI usage/limit snapshot shown beside Generate with AI.
    * Best-effort: a failing indicator must never block the builder.
    */
-  const loadAiUsage = useCallback(() => {
+  const loadAiUsage = useCallback((clear = false) => {
     jobPostsApi
-      .aiUsage()
+      .aiUsage(clear ? { clear: true } : undefined)
       .then((res) => setAiUsage(res.data))
       .catch(() => {
         // Keep the last known snapshot — no toast, this is background data.
@@ -3983,11 +4738,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       if (canonical) push("skill", canonical);
     });
     [...toLines(draft.qualifications), ...toLines(draft.skills)]
-      .filter((line) =>
-        /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i.test(
-          line,
-        ),
-      )
+      .filter((line) => CERTIFICATION_LINE_RE.test(line))
       .forEach((line) => {
         const canonical = canonicalizeBuilderEntity(line, certsIdx);
         if (canonical) push("certification", canonical);
@@ -4010,14 +4761,15 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       (t) => t.active && (t.position_id ?? null) === positionId,
     );
     const existing =
-      forPosition.find((t) => t.name.trim().toLowerCase() === name.toLowerCase()) ??
-      forPosition[0];
+      forPosition.find((t) => t.name.trim().toLowerCase() === name.toLowerCase()) ?? forPosition[0];
 
     setCreatingTemplate(true);
     try {
       let saved: ApiRequirementTemplate;
       if (existing) {
-        const known = new Set(existing.items.map((i) => `${i.entity_type}|${i.value.toLowerCase()}`));
+        const known = new Set(
+          existing.items.map((i) => `${i.entity_type}|${i.value.toLowerCase()}`),
+        );
         const fresh = items.filter((i) => !known.has(`${i.entity_type}|${i.value.toLowerCase()}`));
         if (fresh.length === 0) {
           // Nothing new to fold in — re-saving would only bump updated_at.
@@ -4046,9 +4798,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         });
         saved = res.data;
         setAppliedTemplate(saved);
-        toast.success(`Added ${fresh.length} requirement${fresh.length === 1 ? "" : "s"} to “${saved.name}”`, {
-          description: "The existing template for this position was extended, not replaced.",
-        });
+        toast.success(
+          `Added ${fresh.length} requirement${fresh.length === 1 ? "" : "s"} to “${saved.name}”`,
+          {
+            description: "The existing template for this position was extended, not replaced.",
+          },
+        );
       } else {
         const res = await screeningApi.requirementTemplates.create({
           name,
@@ -4122,12 +4877,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         tone: "off" as const,
         label: "AI not configured",
         title:
-          "No GEMINI_API_KEY / OPENROUTER_API_KEY is set on the API server — ask an admin to configure one.",
+          "No GEMINI_API_KEY / JOB_GROQ_API_KEY / JOB_OPENROUTER_API_KEY is set on the API server — ask an admin to configure one.",
         percent: null as number | null,
         limited: false,
       };
     }
-    if (aiBlockedSeconds > 0) {
+    if (aiBlockedSeconds > 0 && aiUsage.blocked_code && AI_LIMIT_CODES.has(aiUsage.blocked_code)) {
       return {
         tone: "limit" as const,
         label: `AI limit · ${aiCountdown(aiBlockedSeconds)}`,
@@ -4136,6 +4891,17 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         } Use a Content Template meanwhile.`,
         percent: 100 as number | null,
         limited: true,
+      };
+    }
+    if (aiBlockedSeconds > 0) {
+      return {
+        tone: "busy" as const,
+        label: `AI cooling down · ${aiCountdown(aiBlockedSeconds)}`,
+        title: `${aiFailureLabel(aiUsage.blocked_code)} — ${
+          aiUsage.blocked_reason ?? "AI service temporarily cooling down."
+        }`,
+        percent: null as number | null,
+        limited: false,
       };
     }
 
@@ -4178,16 +4944,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       `draft-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString().slice(-4)}`;
     const existing = jobList.find((j) => j.id === draftId);
     /* Saving must not change what is live. A brand-new post becomes a draft;
-       an existing one keeps the status, active flag and channels it already
-       has, so editing a published ad through Save cannot quietly pull it off
-       the careers page. Publishing is the only thing that changes that, and
-       it is what the primary button does. */
+       an existing one keeps the status and active flag it already has, so
+       editing a published ad through Save cannot quietly pull it off the careers
+       page. Publishing is the only thing that changes that, and it is what the
+       primary button does. */
     const keepPublished = Boolean(existing?.dbId);
-    const liveStatus: JobStatus = keepPublished
-      ? (existing?.status ?? "Draft")
-      : "Draft";
+    const liveStatus: JobStatus = keepPublished ? (existing?.status ?? "Draft") : "Draft";
     const liveActive = keepPublished ? (existing?.active ?? false) : false;
-    const livePlatforms = Object.keys(platforms).filter((k) => platforms[k]);
+    /* Website is the only channel, so a save records it either way — the
+       status above is what decides draft vs live. */
+    const livePlatforms = [...KEPT_PLATFORMS];
     // One posting per position + department — refuse a new draft that
     // duplicates another posting's pair (updates to the same post are fine).
     const draftClash = jobList.find(
@@ -4216,10 +4982,24 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       posted: existing?.posted ?? new Date().toISOString().slice(0, 10),
       status: liveStatus,
       active: liveActive,
-      /* Levels come from the Screening Requirements panel, so a save keeps
-         whatever was picked there rather than falling back to a default. */
-      experience: (draft.experienceLevel || existing?.experience || "1-2 Years") as Job["experience"],
-      education: (draft.educationLevel || existing?.education || "High School Graduate") as Job["education"],
+      /* Levels come from the Screening Requirements chips. The scalars are the
+         weakest accepted level (what the screener gates on); the lists carry
+         every accepted level ("any of these"). An empty chip row means "no
+         requirement on this axis", so nothing is invented here. */
+      experience: (weakestAcceptedLevel(draft.experienceLevels, EXPERIENCE_LEVEL_OPTIONS) ??
+        existing?.experience ??
+        "1-2 Years") as Job["experience"],
+      education: (weakestAcceptedLevel(draft.educationLevels, EDUCATION_LEVEL_OPTIONS) ??
+        existing?.education ??
+        "High School Graduate") as Job["education"],
+      experienceLevels: acceptedLevels(
+        draft.experienceLevels.length ? draft.experienceLevels : existing?.experienceLevels,
+        existing?.experience,
+      ),
+      educationLevels: acceptedLevels(
+        draft.educationLevels.length ? draft.educationLevels : existing?.educationLevels,
+        existing?.education,
+      ),
       summary: draft.description,
       description: draft.description,
       responsibilities: lines(draft.responsibilities),
@@ -4248,7 +5028,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         positionsForDepartment(draft.department).find((p) => p.title === title)?.dbId;
       let departmentId = knownDepartments.find((d) => d.name === draft.department)?.dbId;
       if (!departmentId) {
-        const created = await coreHcmApi.createDepartment({ name: draft.department });
+        // Department codes are required by StoreDepartmentRequest; generate
+        // one from the name like the publish flow does.
+        const code =
+          draft.department
+            .split(/[\s&/\\-]+/)
+            .filter(Boolean)
+            .map((word) => word[0])
+            .join("")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "")
+            .slice(0, 20) || "DEPT";
+        const created = await coreHcmApi.createDepartment({ name: draft.department, code });
         departmentId = created.department_id;
       }
       if (!positionId) {
@@ -4266,7 +5057,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           return draftMin >= lo && draftMin <= hi;
         });
         const gradePick =
-          grades.find((g) => String(g.salary_grade_id) === draft.salaryGradeId) ?? inRange ?? byMin[0];
+          grades.find((g) => String(g.salary_grade_id) === draft.salaryGradeId) ??
+          inRange ??
+          byMin[0];
         if (!gradePick) {
           throw new Error("No salary grade exists — create one in Core HCM → Salary Grades first.");
         }
@@ -4294,9 +5087,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         status: liveStatus,
         active: liveActive,
         /* Structured screening levels — the NLP match scoring reads them, so
-           a save has to carry them or they silently revert to the old value. */
+           a save has to carry them or they silently revert to the old value.
+           The scalars are the weakest accepted level; the lists are every level
+           the chips accept ("any of these"). */
         experience_level: payload.experience,
         education_level: payload.education,
+        experience_levels: payload.experienceLevels ?? [],
+        education_levels: payload.educationLevels ?? [],
         summary: payload.summary,
         description: payload.description,
         responsibilities: payload.responsibilities,
@@ -4306,25 +5103,27 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         instructions: payload.instructions,
         about: payload.about,
         platforms: livePlatforms,
-        /* Canvas arrangement, so the recruiter's drag order survives the save. */
+        /* Canvas arrangement, so the recruiter's drag order survives the save.
+           Test requirements are owned by Core HCM (positions table) — never
+           sent from Recruitment; the linked position's flags decide the
+           applicant pipeline. */
         blocks: payload.blocks ?? [],
-        requires_assessment: draft.requiresAssessment,
-        requires_practical: draft.requiresPractical,
       };
 
       if (existing?.dbId) {
         await jobPostsApi.update(existing.dbId, basePayload);
+        toast.success(
+          keepPublished
+            ? `“${title}” saved${liveStatus === "Open" ? " — still live on " + livePlatforms.join(", ") : ""}`
+            : `Draft saved — “${title}” is in your postings as a draft`,
+        );
       } else {
         const created = await jobPostsApi.create(basePayload);
         setJobList((prev) =>
           prev.map((j) => (j.id === draftId ? { ...j, dbId: created.job_post_id } : j)),
         );
+        setCreatedPostNotice({ title, status: "Draft" });
       }
-      toast.success(
-        keepPublished
-          ? `“${title}” saved${liveStatus === "Open" ? " — still live on " + (livePlatforms.join(", ") || "no channel") : ""}`
-          : `Draft saved — “${title}” is in your postings as a draft`,
-      );
     } catch (e) {
       console.warn("Could not persist draft to database API:", e);
       toast.error(`“${title}” was kept locally, but could not be saved to the database.`);
@@ -4349,14 +5148,34 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   };
 
   const deleteJob = async (job: Job) => {
-    if (!job.dbId || !window.confirm(`Delete the “${job.title}” job posting?`)) return;
+    if (!job.dbId) return;
+    const applicantCount = Number(job.applicants) || 0;
+    const confirmed = await confirm({
+      title: applicantCount > 0 ? "Archive job posting?" : "Delete job posting?",
+      description:
+        applicantCount > 0
+          ? `Archive the “${job.title}” job posting? It has ${applicantCount} applicant${
+              applicantCount === 1 ? "" : "s"
+            }. The posting will be removed from the list, but candidate, interview and offer records will be kept.`
+          : `Delete the “${job.title}” job posting? Job posts with linked hiring records are archived instead of being permanently deleted.`,
+      confirmLabel: applicantCount > 0 ? "Archive" : "Delete",
+      destructive: applicantCount === 0,
+    });
+    if (!confirmed) return;
     try {
-      await jobPostsApi.delete(job.dbId);
+      const result = await jobPostsApi.delete(job.dbId);
       setJobList((prev) => prev.filter((item) => item.id !== job.id));
-      toast.success(`“${job.title}” deleted`);
+      if (result?.archived) {
+        toast.success(`“${job.title}” archived`, {
+          description: result.message,
+        });
+      } else {
+        toast.success(`“${job.title}” deleted`);
+      }
     } catch (e) {
+      const err = e as { message?: string };
       console.warn("Could not delete job on API:", e);
-      toast.error("The job posting could not be deleted.");
+      toast.error(err?.message || "The job posting could not be deleted.");
     }
   };
 
@@ -4385,21 +5204,34 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
    * Checklist-driven AI fill for the 6 prose blocks (description,
    * responsibilities, qualifications, additional, instructions, about).
    * Skills come from the requirement template, never the AI. The backend
-   * grounds prose in the screening vocabulary so matches stay meaningful.
-   * Nothing is published — HR reviews the filled draft in the builder first.
+   * grounds prose in the screening vocabulary so matches stay meaningful;
+   * when the post has no screening requirements yet, the modal seeds the AI
+   * context from Reference Data and highlights the fallback. The requisition's
+   * requested note (when the post is sourced from a staffing request) rides
+   * along as extra context. Nothing is published — HR reviews the filled
+   * draft in the builder first.
    */
   const generateDraftWithAI = () => {
     if (!draft.title.trim()) {
       toast.error("Select a job position first — the AI needs a role to write about.");
       return;
     }
+    /* The Reference Data vocabulary backs the "no screening requirements"
+       fallback shown in the modal — load it if the builder has not yet. */
+    if (!entityMapping && !entityLoading && !entityError) loadEntityMapping();
     setAiReport([]);
     setAiModalOpen(true);
   };
 
+  /** Reference Data skill terms (canonical values from the screening
+   *  vocabulary) used to ground the AI when the post has no requirements. */
+  const referenceSkillTerms = useMemo(
+    () => Object.keys(entityMapping?.skills ?? {}).sort((a, b) => a.localeCompare(b)),
+    [entityMapping],
+  );
+
   /** Punctuation-insensitive line key so regenerated bullets dedupe cleanly. */
-  const aiLineKey = (s: string) =>
-    s.toLowerCase().trim().replace(/\s+/g, " ").replace(/[.;,]+$/, "");
+  const aiLineKey = aiLineKeyOf;
 
   const runGenerateDraft = async () => {
     const wanted = (Object.keys(aiChecked) as BlockId[]).filter((b) => aiChecked[b]);
@@ -4412,21 +5244,46 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       const v = (aiNotes[b] ?? "").trim();
       if (v) notes[b] = v;
     });
+    const skillLines = lines(draft.skills);
+    const requestedNote = (sourceReq?.justification ?? "").trim();
+    const payload: JobDraftPayload = {
+      position_title: draft.title.trim(),
+      department: draft.department || undefined,
+      employment_type: draft.employmentType || undefined,
+      schedule: draft.schedule || undefined,
+      vacancies: Number(draft.vacancies) || 1,
+      /* Level chips: the scalar is the bar the applicant must clear, the list
+         says the post accepts any of them. */
+      experience_level:
+        weakestAcceptedLevel(draft.experienceLevels, EXPERIENCE_LEVEL_OPTIONS) ?? undefined,
+      education_level:
+        weakestAcceptedLevel(draft.educationLevels, EDUCATION_LEVEL_OPTIONS) ?? undefined,
+      experience_levels: draft.experienceLevels,
+      education_levels: draft.educationLevels,
+      blocks: wanted,
+      notes,
+    };
+    if (skillLines.length > 0) {
+      // The post's own requirements — the AI must reflect these verbatim.
+      payload.skills = skillLines;
+    } else if (referenceSkillTerms.length > 0) {
+      // No requirements yet: fall back to Reference Data so the AI still has
+      // screening terms to ground the prose on.
+      payload.screening_terms = referenceSkillTerms.slice(0, 60);
+    }
+    if (requestedNote) payload.requested_note = requestedNote;
     setGeneratingDraft(true);
     try {
-      const res = await jobPostsApi.generateDraft({
-        position_title: draft.title.trim(),
-        department: draft.department || undefined,
-        employment_type: draft.employmentType || undefined,
-        schedule: draft.schedule || undefined,
-        vacancies: Number(draft.vacancies) || 1,
-        experience_level: draft.experienceLevel || undefined,
-        education_level: draft.educationLevel || undefined,
-        blocks: wanted,
-        notes,
-      });
+      const res = await jobPostsApi.generateDraft(payload);
       const generated = res.data;
-      const report: { block: string; label: string; detail: string; reused: string[] }[] = [];
+      const matched = res.meta?.skills_matched ?? [];
+      const report: {
+        block: string;
+        label: string;
+        detail: string;
+        reused: string[];
+        reusedPrefix?: string;
+      }[] = [];
       /* Computed OUTSIDE the setDraft updater on purpose: pushing into `report`
          from inside an updater is a side effect, and React StrictMode invokes
          updaters twice in development — which duplicated every report row
@@ -4443,9 +5300,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           .filter(Boolean)
           .filter((l) => !have.has(aiLineKey(l)));
         return {
-          text: [...current.split("\n").map((l) => l.trim()).filter(Boolean), ...fresh].join(
-            "\n",
-          ),
+          text: [
+            ...current
+              .split("\n")
+              .map((l) => l.trim())
+              .filter(Boolean),
+            ...fresh,
+          ].join("\n"),
           added: fresh.length,
           total: incoming.filter(Boolean).length,
         };
@@ -4471,16 +5332,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         report.push({
           block: "description",
           label: "Job Description",
-          detail: replaced
-            ? "replaced (your previous paragraph was overwritten)"
-            : "written",
+          detail: replaced ? "replaced (your previous paragraph was overwritten)" : "written",
           reused: [],
         });
       }
-      if (
-        wanted.includes("responsibilities" as BlockId) &&
-        generated.responsibilities?.length
-      ) {
+      if (wanted.includes("responsibilities" as BlockId) && generated.responsibilities?.length) {
         const m = mergeLines(next.responsibilities, generated.responsibilities);
         next.responsibilities = m.text;
         report.push({
@@ -4530,22 +5386,199 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           reused: [],
         });
       }
+      /* All four screening axes are adopted from what the AI actually wrote,
+         not from what it could have written: one prose scan answers every
+         question below. Skills and certificates only ever ADD lines; the two
+         level dropdowns only move when the copy names a level the post does not
+         already require. Nothing is invented and nothing is dropped — the
+         recruiter still reviews it in the builder. */
+      const prose = [
+        next.description,
+        next.responsibilities,
+        next.qualifications,
+        next.additional,
+        next.instructions,
+        next.about,
+      ]
+        .join("\n")
+        .toLowerCase();
+      /** Does the generated copy name this vocabulary term (canonical or alias)?
+       *  Short tokens are skipped: "Bar" would match half the prose. */
+      const proseNames = (term: string, aliases: string[] = []) =>
+        [term, ...aliases].some((form) => {
+          const norm = normalizeEntityText(form);
+          return norm.length >= 4 && prose.includes(norm);
+        });
+
+      /* 1. SKILLS — only when the post had none, so the AI wrote from the
+            Reference Data fallback (payload.screening_terms) instead of the
+            post's own terms. Those become the post's requirements now, capped
+            so the recruiter reviews a short list. Leaving the block empty would
+            publish a post whose screening scores zero on the skills axis. */
+      const skillsMap = entityMapping?.skills ?? {};
+      const knownSkills = new Set(referenceSkillTerms.map((t) => normalizeEntityText(t)));
+      let addedSkills: string[] = [];
+      if (skillLines.length === 0 && referenceSkillTerms.length > 0) {
+        /* The backend reports which vocabulary terms it reused, but only scans
+           three blocks — so also scan the whole prose (aliases included)
+           against the grounding terms it was handed. */
+        const fromProse = (payload.screening_terms ?? []).filter((term) =>
+          proseNames(term, skillsMap[term] ?? []),
+        );
+        addedSkills = [
+          ...new Set([
+            ...matched.filter((t) => knownSkills.has(normalizeEntityText(t))),
+            ...fromProse,
+          ]),
+        ].slice(0, MAX_AI_SKILL_TERMS);
+      }
+      if (addedSkills.length > 0) {
+        next.skills = addedSkills.join("\n");
+        report.push({
+          block: "skills",
+          label: "Screening Requirements",
+          detail: `was empty — filled with ${addedSkills.length} Reference Data term(s) the copy uses`,
+          reused: addedSkills,
+          reusedPrefix: "✓ adopted from Reference Data",
+        });
+      } else if (skillLines.length === 0 && referenceSkillTerms.length > 0) {
+        report.push({
+          block: "skills",
+          label: "Screening Requirements",
+          detail: "left empty — the copy used no vocabulary term. Add skills from Reference Data.",
+          reused: [],
+        });
+      }
+
+      /* 2. CERTIFICATIONS — the panel reads them out of Qualifications, so the
+            canonical terms the copy names are written there. Needed because the
+            model is grounded on the whole certification vocabulary and writes
+            whatever it wants: a post asking for "a TESDA certification" but
+            never naming one scores every applicant zero on that axis. */
+      const certMap = entityMapping?.certifications ?? {};
+      const certIndex = buildBuilderEntityIndex(certMap);
+      const existingCerts = new Set(
+        [...lines(next.qualifications), ...lines(next.skills)]
+          .map((l) => canonicalizeBuilderEntity(l, certIndex))
+          .filter((c): c is string => Boolean(c)),
+      );
+      const addedCerts = Object.keys(certMap)
+        .filter((term) => !existingCerts.has(term) && proseNames(term, certMap[term] ?? []))
+        .slice(0, MAX_AI_CERT_TERMS);
+      if (addedCerts.length > 0) {
+        next.qualifications = mergeIntoBlock(next.qualifications, addedCerts);
+        report.push({
+          block: "certifications",
+          label: "Certifications",
+          detail: `${addedCerts.length} certificate(s) named by the copy, added to Qualifications so the screener can verify them`,
+          reused: addedCerts,
+          reusedPrefix: "✓ adopted from Reference Data",
+        });
+      }
+
+      /* 3. EDUCATION + 4. EXPERIENCE — structured fields the NLP scores
+            against, not prose, so they only move when the copy names a canonical
+            level. The model is told the post's current levels, so a mismatch
+            means the copy genuinely reads differently — surfaced in the report
+            rather than applied silently. */
+      /* Level chips — filled ONLY when the post has none, exactly like skills.
+         Adding a level to a post that already has one would LOOSEN screening
+         ("any of these" is gated by the weakest accepted level), so an AI must
+         never quietly lower the bar. When levels are already set, a level the
+         copy names but the post does not accept is reported as a suggestion. */
+      const levelChanges: string[] = [];
+      const levelSuggestions: string[] = [];
+      /* Strongest canonical level the copy names — a post that asks for nothing
+         gets the strictest thing the copy mentioned, so the bar is not softer
+         than the copy implies. */
+      const strongestNamedLevel = <T extends string>(
+        group: "education" | "experience",
+        order: readonly T[],
+      ): T | null => {
+        const map = entityMapping?.[group] ?? {};
+        const rank = (level: string) =>
+          order.findIndex((l) => normalizeEntityText(l) === normalizeEntityText(level));
+        const named = order.filter((level) => proseNames(level, map[level] ?? []));
+        if (named.length === 0) return null;
+        // Strongest = the one the post already ranks highest, so a copy that
+        // mentions both "college" and "bachelor's" lands on bachelor's.
+        return named.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+      };
+      const aiEducation = strongestNamedLevel("education", EDUCATION_LEVEL_OPTIONS);
+      const aiExperience = strongestNamedLevel("experience", EXPERIENCE_LEVEL_OPTIONS);
+      const hasEducation = draft.educationLevels.length > 0;
+      const hasExperience = draft.experienceLevels.length > 0;
+      if (aiEducation && !hasEducation) {
+        next.educationLevels = [aiEducation];
+        levelChanges.push(`education → ${aiEducation}`);
+      } else if (
+        aiEducation &&
+        hasEducation &&
+        !draft.educationLevels.some(
+          (l) => normalizeEntityText(l) === normalizeEntityText(aiEducation),
+        )
+      ) {
+        levelSuggestions.push(`education ${aiEducation}`);
+      }
+      if (aiExperience && !hasExperience) {
+        next.experienceLevels = [aiExperience];
+        levelChanges.push(`experience → ${aiExperience}`);
+      } else if (
+        aiExperience &&
+        hasExperience &&
+        !draft.experienceLevels.some(
+          (l) => normalizeEntityText(l) === normalizeEntityText(aiExperience),
+        )
+      ) {
+        levelSuggestions.push(`experience ${aiExperience}`);
+      }
+      if (levelChanges.length > 0) {
+        report.push({
+          block: "levels",
+          label: "Education / Experience",
+          detail: `was empty — filled with ${levelChanges.join(" · ")} from the copy`,
+          reused: [],
+        });
+      }
+      if (levelSuggestions.length > 0) {
+        report.push({
+          block: "levels",
+          label: "Education / Experience",
+          detail: `the copy also asks for ${levelSuggestions.join(" · ")} — adding a chip lowers the bar, so it is left to you`,
+          reused: [],
+        });
+      }
+
       setDraft(next);
       // Make sure generated blocks sit on the canvas and are visible.
-      setBlocks((b) => [...b, ...wanted.filter((id) => !b.includes(id))]);
+      setBlocks((b) => {
+        const ids: BlockId[] = [...wanted];
+        if (addedSkills.length > 0) ids.push("skills");
+        if (addedCerts.length > 0) ids.push("qualifications");
+        return [...b, ...ids.filter((id) => !b.includes(id))];
+      });
       setActiveBlock(wanted[0] ?? "description");
       setAiReport(report);
       if (res.meta?.usage) setAiUsage(res.meta.usage);
-      const matched = res.meta?.skills_matched ?? [];
       const via = res.meta?.generated_via;
       const viaNote = via ? ` via ${via.service}${via.free ? " (free model)" : ""}` : "";
       const usageNote = res.meta?.usage ? ` · ${res.meta.usage.used_today} AI draft(s) today` : "";
-      toast.success(`AI draft ready for “${draft.title}” — ${report.length} block(s) written${viaNote}`, {
-        description:
-          matched.length > 0
-            ? `Reused ${matched.length} vocabulary term(s): ${matched.slice(0, 4).join(", ")}${matched.length > 4 ? "…" : ""}.${usageNote}`
-            : `Review each block, then Save draft or Publish.${usageNote}`,
-      });
+      /* One line for the screening axes that moved, so the toast tells the
+         truth about the whole draft and not just the prose blocks. */
+      const adopted: string[] = [];
+      if (addedSkills.length) adopted.push(`${addedSkills.length} skill(s)`);
+      if (addedCerts.length) adopted.push(`${addedCerts.length} certificate(s)`);
+      if (levelChanges.length) adopted.push(levelChanges.join(", "));
+      toast.success(
+        `AI draft ready for “${draft.title}” — ${report.length} block(s) written${viaNote}`,
+        {
+          description: adopted.length
+            ? `Screening requirements adopted from Reference Data: ${adopted.join(" · ")}.${usageNote}`
+            : matched.length > 0
+              ? `Reused ${matched.length} vocabulary term(s): ${matched.slice(0, 4).join(", ")}${matched.length > 4 ? "…" : ""}.${usageNote}`
+              : `Review each block, then Save draft or Publish.${usageNote}`,
+        },
+      );
     } catch (e) {
       const err = e as Error & { status?: number; payload?: JobDraftErrorPayload };
       const payload = err.payload;
@@ -4564,11 +5597,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           description: `${payload.message ?? "The AI usage is used up."}${
             seconds ? ` Resets in ${aiCountdown(seconds)}.` : ""
           }`,
-          action: {
-            label: "Use a template",
-            onClick: () =>
-              templatesCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }),
-          },
         });
         void loadAiUsage();
         return;
@@ -4586,7 +5614,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   };
 
   const publish = async () => {
-    const chosen = Object.keys(platforms).filter((k) => platforms[k]);
+    /* The careers website is the only destination left, so this is no longer a
+       channel choice: publishing always goes live on the website. Draft vs live
+       is the button the recruiter pressed (Save draft vs Publish). */
+    const chosen = [...KEPT_PLATFORMS];
     // Both footer buttons ("Publish job post" for new posts, "Update template"
     // when editing) run this same function, so every guard below applies to
     // creating AND updating. Toasts name the active mode so that's visible.
@@ -4624,10 +5655,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       toast.error("Minimum salary cannot be greater than maximum salary.");
       return;
     }
-    // Publishing requires a complete post — every content block must hold
-    // real text (drafts may stay partial via "Save draft"). Missing blocks
+    // Publishing requires a complete post — every required content block must hold
+    // real text (drafts may stay partial via "Save draft"). Additional Info is
+    // optional and never blocks publishing / updating. Missing blocks
     // are added to the canvas and focused so HR can fill them immediately.
-    const missingIds = AI_CONTENT_BLOCKS.filter((id) => lines(blockText(draft, id)).length === 0);
+    const missingIds = REQUIRED_PUBLISH_BLOCKS.filter(
+      (id) => lines(blockText(draft, id)).length === 0,
+    );
     const missingLabels = missingIds.map(
       (id) => blockLibrary.find((b) => b.id === id)?.label ?? id,
     );
@@ -4649,7 +5683,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       setBlocks((b) => (b.includes("skills") ? b : [...b, "skills"]));
       setActiveBlock("skills");
       toast.error(`Add at least one skill in Screening Requirements before ${verb}.`, {
-        description: "Skills come from the position's requirement template or the vocabulary picker.",
+        description:
+          "Skills come from the position's requirement template or the vocabulary picker.",
       });
       return;
     }
@@ -4666,7 +5701,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         return;
       }
     }
-    const editingFilled = editingJobId ? (jobList.find((j) => j.id === editingJobId)?.filled ?? 0) : 0;
+    const editingFilled = editingJobId
+      ? (jobList.find((j) => j.id === editingJobId)?.filled ?? 0)
+      : 0;
     const editingDbId = editingJobId ? jobList.find((j) => j.id === editingJobId)?.dbId : undefined;
     const jobPayload: Job = {
       id:
@@ -4690,10 +5727,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         ? (jobList.find((j) => j.id === editingJobId)?.posted ??
           new Date().toISOString().slice(0, 10))
         : new Date().toISOString().slice(0, 10),
-      status: chosen.length ? "Open" : "Draft",
-      active: chosen.length > 0,
-      experience: draft.experienceLevel,
-      education: draft.educationLevel,
+      status: "Open",
+      active: true,
+      /* Chips -> weakest accepted level for the scalar columns, plus the full
+         accepted list so "any of these" survives the round trip. */
+      experience: (weakestAcceptedLevel(draft.experienceLevels, EXPERIENCE_LEVEL_OPTIONS) ??
+        "No Experience") as Job["experience"],
+      education: (weakestAcceptedLevel(draft.educationLevels, EDUCATION_LEVEL_OPTIONS) ??
+        "High School Graduate") as Job["education"],
+      experienceLevels: draft.experienceLevels,
+      educationLevels: draft.educationLevels,
       summary: draft.description,
       description: draft.description,
       responsibilities: lines(draft.responsibilities),
@@ -4716,9 +5759,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         ? prev.map((j) => (j.id === editingJobId ? jobPayload : j))
         : [jobPayload, ...prev],
     );
-    if (sourceReqId) {
-      requisitionStore.update(sourceReqId, { status: "Converted" });
-    }
+    /* The requisition is converted only after the job post is actually
+       persisted (see markConverted below). Converting it optimistically here
+       stranded it as "Converted" with no linked job post whenever the save
+       failed, hiding it from the pending requisitions list. */
     setTab("postings");
     setEditingJobId(null);
     setSourceReqId(null);
@@ -4812,9 +5856,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         vacancies: jobPayload.vacancies,
         status: jobPayload.status,
         active: jobPayload.active,
-        /* Structured screening levels — the NLP match scoring reads them. */
+        /* Structured screening levels — the NLP match scoring reads the scalar
+           (weakest accepted); the list keeps every level the chips accept. */
         experience_level: jobPayload.experience,
         education_level: jobPayload.education,
+        experience_levels: jobPayload.experienceLevels ?? [],
+        education_levels: jobPayload.educationLevels ?? [],
         summary: jobPayload.summary,
         description: jobPayload.description,
         responsibilities: jobPayload.responsibilities,
@@ -4824,10 +5871,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         instructions: jobPayload.instructions,
         about: jobPayload.about,
         platforms: chosen,
-        /* Builder canvas arrangement, so the recruiter's drag order survives. */
+        /* Builder canvas arrangement, so the recruiter's drag order survives.
+           Test requirements are owned by Core HCM (positions table) — never
+           sent from Recruitment; the linked position's flags decide the
+           applicant pipeline. */
         blocks: jobPayload.blocks ?? [],
-        requires_assessment: draft.requiresAssessment,
-        requires_practical: draft.requiresPractical,
       };
       // Uploaded poster picture rides along as multipart/form-data
       payload = basePayload;
@@ -4882,13 +5930,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           await requisitionStore.markConverted(srcReq?.id ?? sourceReqId, jobDbId);
         }
       }
-      toast.success(
-        editingJobId
-          ? `“${jobPayload.title}” template updated`
-          : chosen.length
-            ? `“${jobPayload.title}” published to ${chosen.join(", ")}`
-            : `“${jobPayload.title}” saved as a draft posting`,
-      );
+      if (editingJobId) {
+        toast.success(`“${jobPayload.title}” template updated`);
+      } else {
+        setCreatedPostNotice({ title: jobPayload.title, status: "Open" });
+      }
     } catch (e) {
       console.warn("Could not persist job post to database API:", e);
       const err = e as {
@@ -4947,9 +5993,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         : null) ??
       knownPositions.find(
         (p) =>
-          (((departmentId !== undefined && p.departmentId === departmentId) ||
+          ((departmentId !== undefined && p.departmentId === departmentId) ||
             (p.departmentId === undefined && p.department === department)) &&
-            p.title === title),
+          p.title === title,
       );
     if (!position) return base;
     const grade = position.salaryGradeId
@@ -4989,9 +6035,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     setEditingJobId(null);
     setSourceReqId(null);
     setLinkedReqId(null);
-    /* Nothing is live yet — offer the default channel set, not whatever the
-       previously opened post happened to be on. */
-    setPlatforms({ ...DEFAULT_PLATFORM_TOGGLES });
     /* Brand-new post: follow Core HCM for salary band and open slots. */
     setSalaryLocked(false);
     setVacanciesLocked(false);
@@ -5009,8 +6052,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     const order = blocksForJob(job.blocks);
     setDraft(seeded);
     setBlocks(order);
-    /* Same for the channels: show what this post is actually live on. */
-    setPlatforms(platformTogglesFrom(job.platforms));
     setEditingJobId(job.id);
     setSourceReqId(null);
     setLinkedReqId(null);
@@ -5025,55 +6066,25 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     toast.message(`Editing template for “${job.title}”`);
   };
 
-  const copyAndUseTemplate = (job: Job) => {
-    const seeded = jobToDraft(job);
-    const order = blocksForJob(job.blocks);
-    setDraft(seeded);
-    setBlocks(order);
-    /* A copy becomes a brand-new posting, so it starts on the default
-       channels rather than inheriting the source post's live ones. */
-    setPlatforms({ ...DEFAULT_PLATFORM_TOGGLES });
-    setEditingJobId(null);
-    setSourceReqId(null);
-    setLinkedReqId(null);
-    setMode("template");
-    setBuilderStarted(true);
-    /* A copy starts from Core HCM truth: salary band + open slots re-apply. */
-    setSalaryLocked(false);
-    setVacanciesLocked(false);
-    setSavedSnapshot(snapshotOf(seeded, order));
-    setTab("builder");
-    toast.message(`Copied “${job.title}” — publish as a new posting`);
-  };
-
   const convertRequisition = (reqId: string) => {
     const req = requisitions.find((r) => r.id === reqId);
     if (!req) return;
-    const seeded: Draft = seedFromPosition(
-      req.department,
-      req.position,
-      {
-        ...blankDraft,
-        title: req.position,
-        department: req.department,
-        vacancies: String(req.count),
-        description: `We are looking for ${req.count} ${req.position}(s) to join our ${req.department} team.`,
-      },
-    );
+    const seeded: Draft = seedFromPosition(req.department, req.position, {
+      ...blankDraft,
+      title: req.position,
+      department: req.department,
+      vacancies: String(req.count),
+      description: `We are looking for ${req.count} ${req.position}(s) to join our ${req.department} team.`,
+    });
     setDraft(seeded);
     setBlocks(fullBlocks);
     setEditingJobId(null);
     setSourceReqId(reqId);
     setLinkedReqId(null);
-    /* Nothing is live until it is published. */
-    setPlatforms({ ...DEFAULT_PLATFORM_TOGGLES });
     setMode("template");
     setBuilderStarted(true);
     setSavedSnapshot(snapshotOf(seeded, fullBlocks));
     setTab("builder");
-    toast.message(
-      `Building a job post from requisition ${req.id} — it stays pending until you publish`,
-    );
   };
 
   const addBlock = (id: BlockId) => {
@@ -5081,6 +6092,53 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     setActiveBlock(id);
   };
   const removeBlock = (id: BlockId) => setBlocks((b) => b.filter((x) => x !== id));
+
+  /** One-line summary under a collapsed block so the canvas reads at a glance. */
+  const blockPreview = (id: BlockId): string => {
+    const meta = blockLibrary.find((b) => b.id === id)!;
+    const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    switch (id) {
+      case "title":
+        return (
+          [draft.department, draft.title].filter(Boolean).join(" · ") ||
+          "Choose a department and position"
+        );
+      case "info": {
+        const bits = [
+          draft.employmentType,
+          draft.schedule,
+          draft.vacancies
+            ? `${draft.vacancies} ${draft.vacancies === "1" ? "vacancy" : "vacancies"}`
+            : "",
+          draft.salaryMin || draft.salaryMax
+            ? `₱${draft.salaryMin || "—"}–${draft.salaryMax || "—"}`
+            : "",
+        ].filter(Boolean);
+        return bits.join(" · ") || meta.hint;
+      }
+      case "picture":
+        return posterFile || customPosterUrl ? "Image attached" : "No image attached";
+      case "skills": {
+        const skills = lines(draft.skills).length;
+        const reqs = lines(draft.qualifications).length;
+        if (!skills && !reqs) return "No screening requirements yet";
+        return [
+          skills ? count(skills, "skill") : "",
+          draft.educationLevels.length
+            ? count(draft.educationLevels.length, "education level")
+            : "",
+          draft.experienceLevels.length
+            ? count(draft.experienceLevels.length, "experience level")
+            : "",
+          reqs ? count(reqs, "qualification line") : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      }
+      default:
+        return lines(blockText(draft, id)).map((l) => l.replace(/^[-•*]\s*/, ""))[0] ?? meta.hint;
+    }
+  };
 
   /** True when removing this block would discard text the user entered. */
   const blockHasContent = (id: BlockId): boolean => {
@@ -5104,8 +6162,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       }));
       return;
     }
-    if (id === "info")
-      setDraft((d) => ({ ...d, salaryGradeId: "", salaryMin: "", salaryMax: "" }));
+    if (id === "info") setDraft((d) => ({ ...d, salaryGradeId: "", salaryMin: "", salaryMax: "" }));
     if (id === "picture") handlePosterRemove();
   };
 
@@ -5228,8 +6285,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     setPage(1);
   }, [search, statusFilter, deptFilter, dateFilter]);
 
-  const listGridCols =
-    "md:grid-cols-[minmax(220px,1.5fr)_90px_150px_180px_minmax(180px,1fr)_130px_minmax(240px,auto)]";
+  /* Position / Status / Salary / Filled / Posted / Actions — the "Published to"
+     column went away with the channel badges (Website is the only channel). */
+  const listGridCols = "md:grid-cols-[minmax(220px,2fr)_90px_150px_180px_130px_minmax(240px,auto)]";
 
   // Metric cards jump to the postings list with the matching filter applied.
   const focusPostings = (status: "all" | "Open" | "Closed", sortBy?: "filled" | "applicants") => {
@@ -5258,9 +6316,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     setReqDept("all");
     setReqPage(1);
   };
-  // Requisitions use the same aligned-column treatment as the postings list view.
-  const reqGridCols = "grid-cols-[minmax(130px,1.1fr)_106px_62px_88px_80px_86px_112px_96px_104px]";
-
   function ListSortHead({
     sortKey,
     children,
@@ -5452,10 +6507,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       knownPositions.find((p) => p.title === title)?.department ?? fallback;
     const postRows = filteredJobs
       .map((job) => ({ ...job, department: deptOfJob(job.title, job.department) }))
-      .sort(
-        (a, b) =>
-          a.department.localeCompare(b.department) || a.title.localeCompare(b.title),
-      );
+      .sort((a, b) => a.department.localeCompare(b.department) || a.title.localeCompare(b.title));
     const deptCount = new Set(postRows.map((j) => j.department)).size;
     return {
       title: "Recruitment Management Report",
@@ -5593,39 +6645,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     title: option.title,
     description: option.description,
     build: () => buildRecruitmentReport(option.id),
-    recordCount:
-      option.id === "requisitions" ? filteredRequisitions.length : filteredJobs.length,
+    recordCount: option.id === "requisitions" ? filteredRequisitions.length : filteredJobs.length,
   }));
 
   const salaryLine =
     draft.salaryMin || draft.salaryMax
       ? `${peso(Number(draft.salaryMin) || 0)} — ${peso(Number(draft.salaryMax) || 0)} a month`
       : "Salary to be discussed";
-
-  const renderRequestedNote = () =>
-    sourceReq ? (
-      <div className="space-y-2 rounded-md border border-border bg-secondary/30 p-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-display text-sm font-semibold">Requested Note — {sourceReq.id}</p>
-          <Badge variant="outline" className={urgencyBadge(sourceReq.urgency)}>
-            {sourceReq.urgency} urgency
-          </Badge>
-        </div>
-        <p className="text-[0.7rem] text-muted-foreground">
-          {sourceReq.position} · {sourceReq.department} · {sourceReq.count} opening(s) · Requested{" "}
-          {sourceReq.requestedAt}
-        </p>
-        {sourceReq.justification && (
-          <p className="rounded-md bg-card p-3 text-xs italic leading-relaxed text-muted-foreground">
-            “{sourceReq.justification}”
-          </p>
-        )}
-      </div>
-    ) : (
-      <div className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
-        This posting wasn't sourced from a staffing request — no requested note on file.
-      </div>
-    );
 
   const posterImageUrl =
     customPosterUrl ??
@@ -5673,17 +6699,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft.department, draft.title, draft.positionDbId, knownPositions, knownDepartments]);
 
-  /** Salary grade object currently selected in Job Info ("") = position grade. */  const draftGrade = useMemo(() => {
-    if (draft.salaryGradeId) {
-      return salaryGrades.find((g) => String(g.salary_grade_id) === draft.salaryGradeId) ?? null;
-    }
-    if (draftPosition?.salaryGradeId) {
-      return (
-        salaryGrades.find((g) => g.salary_grade_id === draftPosition.salaryGradeId) ?? null
-      );
-    }
-    return null;
-  }, [draft.salaryGradeId, draftPosition, salaryGrades]);
+  /** Salary grade object currently selected in Job Info ("") = position grade. */ const draftGrade =
+    useMemo(() => {
+      if (draft.salaryGradeId) {
+        return salaryGrades.find((g) => String(g.salary_grade_id) === draft.salaryGradeId) ?? null;
+      }
+      if (draftPosition?.salaryGradeId) {
+        return salaryGrades.find((g) => g.salary_grade_id === draftPosition.salaryGradeId) ?? null;
+      }
+      return null;
+    }, [draft.salaryGradeId, draftPosition, salaryGrades]);
 
   /** Core HCM band the draft should follow — the selected grade, else the position's. */
   const draftBand = useMemo(() => {
@@ -5718,9 +6743,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
   /* A different grade/position is a new source of truth — re-arm the auto-fill
      so a stale manual override does not stick. */
-  const bandSourceRef = useRef(
-    draftBand ? `${draftBand.min}-${draftBand.max}` : null,
-  );
+  const bandSourceRef = useRef(draftBand ? `${draftBand.min}-${draftBand.max}` : null);
   useEffect(() => {
     const source = draftBand ? `${draftBand.min}-${draftBand.max}` : null;
     if (source !== bandSourceRef.current) {
@@ -5744,13 +6767,17 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const coreHcmVacancies = useMemo(() => {
     const req = sourceReqId ? requisitions.find((r) => r.id === sourceReqId) : undefined;
     if (req) {
-      return { count: Math.max(1, Number(req.count) || 1), source: `requisition ${req.id}` as const };
+      return {
+        count: Math.max(1, Number(req.count) || 1),
+        source: `requisition ${req.id}` as const,
+      };
     }
     if (draftPosition) {
       const open = Math.max(0, draftPosition.vacancies ?? 0);
       return {
         count: Math.max(1, open),
-        source: `Core HCM position (${draftPosition.headcount} headcount − ${draftPosition.filled} filled)` as const,
+        source:
+          `Core HCM position (${draftPosition.headcount} headcount − ${draftPosition.filled} filled)` as const,
       };
     }
     return null;
@@ -5849,14 +6876,14 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
        auto-apply. */
     const tpl =
       position?.dbId !== undefined && position?.dbId !== null
-        ? requirementTemplates.find(
+        ? (requirementTemplates.find(
             (t) => t.active && t.position_id !== null && t.position_id === position!.dbId,
-          ) ?? null
+          ) ?? null)
         : null;
     if (!tpl) {
       setAppliedTemplate(null);
     } else if (draft.skills.trim() === "") {
-      applyRequirementTemplateToDraft(tpl);
+      applyRequirementTemplateToDraft(tpl, { replaceRequirements: true });
     } else {
       setPendingTemplate({ template: tpl, positionLabel: `${title} — ${department}` });
     }
@@ -5913,55 +6940,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
    *  drift over the red shapes / building photo on the right. */
   const HiringPoster = ({ className }: { className?: string }) => (
     <div className={cn("relative aspect-square w-full overflow-hidden bg-card", className)}>
-      <img
+      <PosterThumb
         src={posterImageUrl}
         alt="Oxford Suites Makati hiring poster"
         className="h-full w-full object-cover"
       />
     </div>
   );
-
-  /** Compact summary used by the inline tabs — the full render lives in the Preview post dialog. */
-  const renderShortPreview = (channel: string) => {
-    const meta = platformMeta.find((p) => p.key === channel);
-    const Icon = meta?.icon ?? Globe;
-    const cta =
-      channel === "Website"
-        ? "Apply Now"
-        : channel === "Indeed"
-          ? "Apply with Indeed"
-          : channel === "Facebook"
-            ? "Like · Comment · Share"
-            : "Like · Comment · Share";
-    return (
-      <div className="space-y-2.5 rounded-md border border-border bg-card p-3">
-        <div className="flex items-center gap-2 text-[0.7rem] font-semibold text-muted-foreground">
-          <Icon className="h-3.5 w-3.5 text-gold" />
-          {channel}
-        </div>
-        <div>
-          <p className="text-sm font-semibold leading-tight text-foreground">
-            {draft.title || "Untitled role"}
-          </p>
-          <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
-            {draft.department || "Department"} · Makati City · {draft.employmentType}
-          </p>
-        </div>
-        {(draft.salaryMin || draft.salaryMax) && (
-          <p className="text-[0.7rem] font-semibold text-primary">{salaryLine}</p>
-        )}
-        {draft.description && (
-          <p className="line-clamp-2 text-[0.7rem] text-muted-foreground">{draft.description}</p>
-        )}
-        <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-          <span className="text-[0.7rem] font-medium text-foreground">{cta}</span>
-          <span className="text-[0.65rem] text-muted-foreground">
-            Full view in <span className="font-medium">Preview post</span>
-          </span>
-        </div>
-      </div>
-    );
-  };
 
   const renderWebsitePreview = () => (
     <div className="space-y-5 rounded-md border border-border bg-card p-6">
@@ -6045,178 +7030,33 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
     </div>
   );
 
-  const renderIndeedPreview = () => (
-    <div className="space-y-4 rounded-md border border-border bg-card p-4">
-      <div>
-        <h3 className="text-lg font-semibold">{draft.title || "Untitled role"}</h3>
-        <p className="flex items-center gap-1 text-sm font-medium text-primary underline-offset-2 hover:underline">
-          Oxford Suites Makati <Globe className="h-3 w-3" />
-        </p>
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <MapPin className="h-3 w-3" /> Makati City, Metro Manila
-        </p>
-        <p className="mt-1 text-sm font-semibold">{salaryLine}</p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm">Apply with Indeed</Button>
-        <Button size="icon" variant="outline" className="h-8 w-8">
-          <Bookmark className="h-3.5 w-3.5" />
-        </Button>
-        <Button size="icon" variant="outline" className="h-8 w-8">
-          <ThumbsDown className="h-3.5 w-3.5" />
-        </Button>
-        <Button size="icon" variant="outline" className="h-8 w-8">
-          <Share2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-      <div className="border-t border-border pt-3">
-        <p className="eyebrow mb-1.5">Job details</p>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary">Pay: {salaryLine}</Badge>
-          <Badge variant="secondary">Job type: {draft.employmentType}</Badge>
-        </div>
-      </div>
-      <div className="border-t border-border pt-3">
-        <p className="eyebrow mb-1.5">Location</p>
-        <p className="text-muted-foreground">Makati City, Metro Manila</p>
-      </div>
-      <div className="space-y-3 border-t border-border pt-3">
-        <p className="eyebrow">Full job description</p>
-        {draft.description && (
-          <div>
-            <p className="text-xs font-semibold">About the role</p>
-            <p className="text-muted-foreground">{draft.description}</p>
-          </div>
-        )}
-        {lines(draft.responsibilities).length > 0 && (
-          <div>
-            <p className="text-xs font-semibold">What you'll be doing</p>
-            <ul className="list-inside list-disc text-muted-foreground">
-              {lines(draft.responsibilities).map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {lines(draft.qualifications).length > 0 && (
-          <div>
-            <p className="text-xs font-semibold">What we're looking for</p>
-            <ul className="list-inside list-disc text-muted-foreground">
-              {lines(draft.qualifications).map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div>
-          <p className="text-xs font-semibold">About us</p>
-          <p className="text-muted-foreground">{draft.about || defaultAbout}</p>
-        </div>
-      </div>
-    </div>
-  );
-
-  const facebookCaption = (
-    <div className="space-y-2 whitespace-pre-line text-sm">
-      <p className="font-semibold">We're Hiring: {draft.title || "New Position"}</p>
-      <p className="text-muted-foreground">Location: Makati City, Philippines</p>
-      <p>{draft.description || "Join our growing team at Oxford Suites Makati!"}</p>
-      {lines(draft.responsibilities).length > 0 && (
-        <div>
-          <p className="font-semibold">What You'll Do:</p>
-          <ul className="list-inside list-disc text-muted-foreground">
-            {lines(draft.responsibilities).map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {lines(draft.qualifications).length > 0 && (
-        <div>
-          <p className="font-semibold">What We're Looking For:</p>
-          <ul className="list-inside list-disc text-muted-foreground">
-            {lines(draft.qualifications).map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {draft.about && (
-        <div>
-          <p className="font-semibold">About us:</p>
-          <p className="text-muted-foreground">{draft.about}</p>
-        </div>
-      )}
-      <p>Ready to join our team? {draft.instructions || defaultInstructions}</p>
-    </div>
-  );
-
-  const renderFacebookPreview = () => (
-    <div className="overflow-hidden rounded-md border border-border bg-card text-foreground">
-      <div className="flex items-center gap-2 p-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-          O
-        </span>
-        <div className="leading-tight">
-          <p className="text-sm font-semibold text-foreground">Oxford Suites Makati</p>
-          <p className="text-[0.65rem] text-muted-foreground">Just now · ðŸŒ</p>
-        </div>
-        <MoreHorizontal className="ml-auto h-4 w-4 text-muted-foreground" />
-      </div>
-      <div className="px-3 pb-3 text-muted-foreground">{facebookCaption}</div>
-      {has("picture") && <HiringPoster className="border-t border-border" />}
-      <div className="flex items-center justify-around border-t border-border px-3 py-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <ThumbsUp className="h-3.5 w-3.5" /> Like
-        </span>
-        <span className="flex items-center gap-1.5">
-          <MessageCircle className="h-3.5 w-3.5" /> Comment
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Share2 className="h-3.5 w-3.5" /> Share
-        </span>
-      </div>
-    </div>
-  );
-
-  const renderInstagramPreview = () => (
-    <div className="mx-auto max-w-sm overflow-hidden rounded-md border border-border bg-card text-foreground">
-      <div className="flex items-center gap-2 border-b border-border p-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-[0.6rem] font-bold text-primary-foreground">
-          O
-        </span>
-        <p className="text-xs font-semibold text-foreground">
-          oxfordsuitesmakati <span className="font-normal text-primary">· Follow</span>
-        </p>
-        <MoreHorizontal className="ml-auto h-4 w-4 text-muted-foreground" />
-      </div>
-      <div className="px-3 pb-3 text-sm text-muted-foreground">
-        <p className="font-semibold text-foreground">
-          oxfordsuitesmakati{" "}
-          <span className="font-normal text-muted-foreground">
-            We're Hiring: {draft.title || "New Position"}
-          </span>
-        </p>
-        <p className="text-muted-foreground">Location: Makati City, Philippines</p>
-        <div className="mt-1">{facebookCaption}</div>
-      </div>
-      {has("picture") && <HiringPoster />}
-      <div className="flex items-center gap-3 p-3">
-        <Heart className="h-5 w-5" />
-        <MessageCircle className="h-5 w-5" />
-        <Send className="h-5 w-5" />
-        <Bookmark className="ml-auto h-5 w-5" />
-      </div>
-    </div>
-  );
-
   return (
     <div>
-      <PageHeader
-        title="Recruitment Management"
-        description="Job post builder with multi-platform previews, vacancy status and posting list."
-        actions={
-          <div className="flex items-center gap-2">
+      {confirmDialog}
+      <div className="-mx-1 mb-4 space-y-3 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              {/* Solid briefcase with the handle punched out, so it reads as a
+                  filled mark like the Applicant Management icon. */}
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-11 w-11 fill-current">
+                <path
+                  fillRule="evenodd"
+                  clipRule="evenodd"
+                  d="M5 8.5h14a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3Zm3 0V7a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v1.5h-1.8V7a1.2 1.2 0 0 0-1.2-1.2h-2A1.2 1.2 0 0 0 9.8 7v1.5H8Z"
+                />
+              </svg>
+            </span>
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                Recruitment Management
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Post vacancies, review requisitions and build job posts.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 self-start">
             <ReportMenu reports={recruitmentMenuOptions} />
             <Button
               size="icon"
@@ -6228,84 +7068,117 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               <Settings2 className="h-4 w-4" />
             </Button>
           </div>
-        }
-      />
+        </div>
+      </div>
 
       {jobsLoading ? (
-        <StatCardsSkeleton count={4} />
+        <div
+          className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+          aria-busy="true"
+          aria-label="Loading recruitment metrics"
+        >
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div
+              key={`skeleton-metric-${i}`}
+              className="flex items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5"
+            >
+              <Skeleton className="h-12 w-12 rounded-xl" />
+              <div className="space-y-2">
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-5 w-16" />
+              </div>
+            </div>
+          ))}
+        </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            label="Active Postings"
-            value={openCount}
-            icon={Send}
-            tone="primary"
-            onClick={() => focusPostings("Open")}
-          />
-          <StatCard
-            label="Total Vacancies"
-            value={totalVacancies}
-            icon={Briefcase}
-            tone="gold"
-            onClick={() => focusPostings("all")}
-          />
-          <StatCard
-            label="Pending Requisitions"
-            value={pendingRequisitions.length}
-            icon={FileText}
-            tone="success"
-            onClick={() => focusRequisitions({ status: "Pending" })}
-          />
-          <StatCard
-            label="High Urgency"
-            value={highUrgencyCount}
-            icon={AlertTriangle}
-            tone="caution"
-            onClick={() => focusRequisitions({ urgency: "High" })}
-          />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: "Active Postings",
+              value: openCount,
+              hint: "Currently accepting applications",
+              icon: Send,
+              onClick: () => focusPostings("Open"),
+            },
+            {
+              label: "Total Vacancies",
+              value: totalVacancies,
+              hint: "Open headcount across roles",
+              icon: Briefcase,
+              onClick: () => focusPostings("all"),
+            },
+            {
+              label: "Pending Requisitions",
+              value: pendingRequisitions.length,
+              hint: "Awaiting HR review & approval",
+              icon: FileText,
+              onClick: () => focusRequisitions({ status: "Pending" }),
+            },
+            {
+              label: "High Urgency",
+              value: highUrgencyCount,
+              hint: "Positions needing fast-track hiring",
+              icon: AlertTriangle,
+              onClick: () => focusRequisitions({ urgency: "High" }),
+            },
+          ].map((m) => (
+            <button
+              key={m.label}
+              type="button"
+              onClick={m.onClick}
+              title={m.hint}
+              className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <m.icon className="h-6 w-6" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-muted-foreground">
+                  {m.label}
+                </span>
+                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                  {m.value.toLocaleString()}
+                </span>
+              </span>
+            </button>
+          ))}
         </div>
       )}
 
       <Tabs value={tab} onValueChange={handleTabChange} className="mt-6">
-        <TabsList className="flex h-auto flex-wrap justify-start gap-2 border-0 bg-transparent p-0 shadow-none">
-          <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg border-border/70 bg-card px-4 py-2 text-xs font-semibold shadow-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
-            value="postings"
-          >
-            <Briefcase className="h-3.5 w-3.5" /> Vacancies &amp; Postings
+        <TabsList>
+          <TabsTrigger value="postings">
+            <Briefcase className="mr-1.5 h-3.5 w-3.5" /> Vacancies &amp; postings
           </TabsTrigger>
-          <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg border-border/70 bg-card px-4 py-2 text-xs font-semibold shadow-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
-            value="builder"
-          >
-            <FilePlus2 className="h-3.5 w-3.5" /> Job Post Builder
+          <TabsTrigger value="builder">
+            <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Job post builder
           </TabsTrigger>
-          <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg border-border/70 bg-card px-4 py-2 text-xs font-semibold shadow-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
-            value="requisitions"
-          >
-            <Send className="h-3.5 w-3.5" /> Requisitions
-            {pendingRequisitions.length ? ` (${pendingRequisitions.length})` : ""}
+          <TabsTrigger value="requisitions">
+            <Send className="mr-1.5 h-3.5 w-3.5" /> Requisitions
+            {pendingRequisitions.length > 0 && (
+              <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground">
+                {pendingRequisitions.length}
+              </span>
+            )}
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent id="recruitment-postings" value="postings" className="mt-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
-              <Briefcase className="h-4 w-4 text-primary" /> Vacancies &amp; Postings
-            </h2>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <div className="relative w-56">
+        <TabsContent id="recruitment-postings" value="postings" className="mt-4">
+          <div className="rounded-xl border border-border/70 bg-card">
+            {/* One control bar: filters, view toggle and the posting actions.
+                The posting list lives inside the same bordered surface. */}
+            <div className="flex flex-wrap items-center gap-2 rounded-t-xl border-b border-border/70 bg-muted/20 p-2.5">
+              <div className="relative w-full min-w-0 sm:w-64">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search posted positions…"
-                  className="pl-8"
+                  className="w-full pl-8"
                 />
               </div>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-36">
+                <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-36">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -6316,7 +7189,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 </SelectContent>
               </Select>
               <Select value={deptFilter} onValueChange={setDeptFilter}>
-                <SelectTrigger className="w-44">
+                <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-44">
                   <SelectValue placeholder="Department" />
                 </SelectTrigger>
                 <SelectContent>
@@ -6329,7 +7202,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 </SelectContent>
               </Select>
               <Select value={dateFilter} onValueChange={setDateFilter}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-40">
                   <SelectValue placeholder="Date posted" />
                 </SelectTrigger>
                 <SelectContent>
@@ -6340,89 +7213,210 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   <SelectItem value="year">This year</SelectItem>
                 </SelectContent>
               </Select>
-              <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+              {(search ||
+                statusFilter !== "all" ||
+                deptFilter !== "all" ||
+                dateFilter !== "all") && (
                 <Button
-                  type="button"
-                  size="icon"
-                  variant={viewMode === "list" ? "secondary" : "ghost"}
-                  className="h-7 w-7"
-                  onClick={() => setViewMode("list")}
-                  aria-label="List view"
+                  variant="ghost"
+                  size="sm"
+                  className="h-9 px-2 text-xs text-muted-foreground"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("all");
+                    setDeptFilter("all");
+                    setDateFilter("all");
+                  }}
                 >
-                  <List className="h-4 w-4" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant={viewMode === "grid" ? "secondary" : "ghost"}
-                  className="h-7 w-7"
-                  onClick={() => setViewMode("grid")}
-                  aria-label="Grid view"
-                >
-                  <LayoutGrid className="h-4 w-4" />
-                </Button>
-              </div>
-              <Button onClick={() => setNewOpen(true)}>
-                <Plus className="mr-2 h-4 w-4" /> New job post
-              </Button>
-              {role === "superadmin" && (
-                <Button onClick={openAddApplicantFree}>
-                  <UserPlus className="mr-2 h-4 w-4" /> Add applicant
+                  Clear filters
                 </Button>
               )}
-            </div>
-          </div>
-
-          <ListBody
-            className={cn(
-              viewMode === "grid" ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "space-y-2",
-            )}
-          >
-            {jobsLoading ? (
-              viewMode === "grid" ? (
-                <>
-                  {[0, 1, 2, 3, 4, 5].map((i) => (
-                    <Card key={i} className="border-border/70">
-                      <CardContent className="p-5">
-                        <CardSkeleton rows={5} />
-                      </CardContent>
-                    </Card>
-                  ))}
-                </>
-              ) : (
-                <div className="space-y-2">
-                  {[0, 1, 2, 3].map((i) => (
-                    <Card key={i} className="border-border/70">
-                      <CardContent className="p-5">
-                        <CardSkeleton rows={2} />
-                      </CardContent>
-                    </Card>
-                  ))}
+              <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+                <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant={viewMode === "list" ? "secondary" : "ghost"}
+                    className="h-7 w-7"
+                    onClick={() => setViewMode("list")}
+                    aria-label="List view"
+                    title="List view"
+                  >
+                    <List className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant={viewMode === "grid" ? "secondary" : "ghost"}
+                    className="h-7 w-7"
+                    onClick={() => setViewMode("grid")}
+                    aria-label="Grid view"
+                    title="Grid view"
+                  >
+                    <LayoutGrid className="h-4 w-4" />
+                  </Button>
                 </div>
-              )
-            ) : (
-              <>
-                {viewMode === "list" && (
-                  <div className="space-y-2 overflow-x-auto pb-1">
-                    <div
-                      className={cn(
-                        "hidden min-w-[1240px] items-center gap-3 rounded-md border border-transparent px-3 py-1.5 md:grid",
-                        listGridCols,
-                      )}
-                    >
-                      <ListSortHead sortKey="title">Position</ListSortHead>
-                      <ListSortHead sortKey="status">Status</ListSortHead>
-                      <ListSortHead sortKey="salary">Salary</ListSortHead>
-                      <ListSortHead sortKey="filled">Filled</ListSortHead>
-                      <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Published to
-                      </span>
-                      <ListSortHead sortKey="posted">Posted</ListSortHead>
-                      <span className="text-right text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Actions
-                      </span>
+                <Button size="sm" className="h-9" onClick={() => setNewOpen(true)}>
+                  <Plus className="mr-1.5 h-3.5 w-3.5" /> New job post
+                </Button>
+                {role === "superadmin" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-9"
+                    onClick={openAddApplicantFree}
+                  >
+                    <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Add applicant
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <ListBody
+              className={cn(
+                "p-3",
+                viewMode === "grid" ? "grid gap-4 md:grid-cols-2 xl:grid-cols-3" : "space-y-2",
+              )}
+            >
+              {jobsLoading ? (
+                viewMode === "grid" ? (
+                  <>
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <Card key={i} className="border-border/70">
+                        <CardContent className="p-5">
+                          <CardSkeleton rows={5} />
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    {[0, 1, 2, 3].map((i) => (
+                      <Card key={i} className="border-border/70">
+                        <CardContent className="p-5">
+                          <CardSkeleton rows={2} />
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <>
+                  {viewMode === "list" && (
+                    <div className="space-y-2 overflow-x-auto pb-1">
+                      <div
+                        className={cn(
+                          "hidden min-w-[1240px] items-center gap-3 rounded-md border border-transparent px-3 py-1.5 md:grid",
+                          listGridCols,
+                        )}
+                      >
+                        <ListSortHead sortKey="title">Position</ListSortHead>
+                        <ListSortHead sortKey="status">Status</ListSortHead>
+                        <ListSortHead sortKey="salary">Salary</ListSortHead>
+                        <ListSortHead sortKey="filled">Filled</ListSortHead>
+                        <ListSortHead sortKey="posted">Posted</ListSortHead>
+                        <span className="text-right text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                          Actions
+                        </span>
+                      </div>
+                      {pagedJobs.map((j) => {
+                        const pct = Math.min(
+                          100,
+                          Math.round((j.filled / Math.max(1, j.vacancies)) * 100),
+                        );
+                        return (
+                          <Card
+                            key={j.id}
+                            className={cn(
+                              "md:min-w-[1240px]",
+                              j.active ? "border-success/40" : "border-border/70 opacity-80",
+                            )}
+                          >
+                            <CardContent
+                              className={cn("grid items-center gap-3 p-3 md:grid", listGridCols)}
+                            >
+                              <div className="min-w-0">
+                                <p className="eyebrow truncate">{j.department}</p>
+                                <h3 className="truncate font-display text-base font-semibold leading-tight">
+                                  {j.title}
+                                </h3>
+                                <p className="truncate text-[0.7rem] text-muted-foreground">
+                                  {j.employmentType} · {j.schedule}
+                                </p>
+                              </div>
+                              <div>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    j.status === "Open"
+                                      ? "border-success/30 bg-success/15 text-success"
+                                      : "border-border"
+                                  }
+                                >
+                                  {j.status}
+                                </Badge>
+                              </div>
+                              <p className="truncate text-xs font-medium">
+                                {peso(j.salaryMin)} — {peso(j.salaryMax)}
+                              </p>
+                              <div>
+                                <div className="flex justify-between text-[0.65rem] text-muted-foreground">
+                                  <span>
+                                    {j.filled}/{j.vacancies} filled
+                                  </span>
+                                  <span>{j.applicants} applicants</span>
+                                </div>
+                                <Progress value={pct} className="mt-1 h-1.5" />
+                              </div>
+                              <span
+                                className="whitespace-nowrap text-[0.7rem] text-muted-foreground"
+                                title={`Posted ${j.posted}`}
+                              >
+                                Posted {j.posted}
+                              </span>
+                              <div className="flex items-center justify-end gap-2">
+                                {role === "admin" && (
+                                  <Button
+                                    size="sm"
+                                    onClick={() => openAddApplicantForJob(j)}
+                                    disabled={!isPostAvailable(j)}
+                                    title={
+                                      isPostAvailable(j)
+                                        ? `Add applicant for ${j.title}`
+                                        : `Cannot add applicant — this posting is ${j.status === "Open" ? "full" : j.status}`
+                                    }
+                                  >
+                                    <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Add applicant
+                                  </Button>
+                                )}
+                                <Button size="sm" variant="outline" onClick={() => editTemplate(j)}>
+                                  Edit
+                                </Button>
+                                <Switch
+                                  checked={j.active}
+                                  onCheckedChange={() => toggleActive(j.id)}
+                                  aria-label={`Toggle posting for ${j.title}`}
+                                />
+                                {role === "superadmin" && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-8 w-8 border border-destructive/40 text-destructive hover:text-destructive"
+                                    onClick={() => deleteJob(j)}
+                                    aria-label={`Delete posting for ${j.title}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
                     </div>
-                    {pagedJobs.map((j) => {
+                  )}
+                  {viewMode === "grid" &&
+                    pagedJobs.map((j) => {
                       const pct = Math.min(
                         100,
                         Math.round((j.filled / Math.max(1, j.vacancies)) * 100),
@@ -6431,248 +7425,147 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         <Card
                           key={j.id}
                           className={cn(
-                            "md:min-w-[1240px]",
-                            j.active ? "border-success/40" : "border-border/70 opacity-80",
+                            "group flex h-full flex-col overflow-hidden border-border/70 transition-shadow hover:shadow-md",
+                            !j.active && "opacity-80",
                           )}
                         >
-                          <CardContent
-                            className={cn("grid items-center gap-3 p-3 md:grid", listGridCols)}
-                          >
-                            <div className="min-w-0">
-                              <p className="eyebrow truncate">{j.department}</p>
-                              <h3 className="truncate font-display text-base font-semibold leading-tight">
-                                {j.title}
-                              </h3>
-                              <p className="truncate text-[0.7rem] text-muted-foreground">
-                                {j.employmentType} · {j.schedule}
-                              </p>
-                            </div>
-                            <div>
-                              <Badge
-                                variant="outline"
-                                className={
-                                  j.status === "Open"
-                                    ? "border-success/30 bg-success/15 text-success"
-                                    : "border-border"
-                                }
-                              >
-                                {j.status}
-                              </Badge>
-                            </div>
-                            <p className="truncate text-xs font-medium">
-                              {peso(j.salaryMin)} — {peso(j.salaryMax)}
-                            </p>
-                            <div>
-                              <div className="flex justify-between text-[0.65rem] text-muted-foreground">
-                                <span>
-                                  {j.filled}/{j.vacancies} filled
-                                </span>
-                                <span>{j.applicants} applicants</span>
-                              </div>
-                              <Progress value={pct} className="mt-1 h-1.5" />
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1">
-                              {j.platforms.map((p) => (
-                                <Badge key={p} variant="secondary" className="text-[0.6rem]">
-                                  {p}
-                                </Badge>
-                              ))}
-                            </div>
-                            <span
-                              className="whitespace-nowrap text-[0.7rem] text-muted-foreground"
-                              title={`Posted ${j.posted}`}
+                          <div className="border-b border-border/70 bg-secondary/30">
+                            {/* Fixed band framed on the poster's message: the
+                                window starts at the "We are hiring" headline and
+                                reaches the position printed under POSITION. */}
+                            <PosterThumb
+                              src={j.picture ?? null}
+                              fallbackSrc={`${API_BASE_URL}/job-posts/template-picture?title=${encodeURIComponent(j.title)}`}
+                              alt={`${j.title} hiring poster`}
+                              className="block h-64 w-full object-cover object-[center_30%]"
+                            />
+                          </div>
+
+                          <CardContent className="flex flex-1 flex-col p-4">
+                            <p className="eyebrow truncate">{j.department}</p>
+                            <h3
+                              className="mt-0.5 truncate font-display text-lg font-semibold leading-snug"
+                              title={j.title}
                             >
-                              Posted {j.posted}
-                            </span>
-                            <div className="flex items-center justify-end gap-2">
-                              {role === "admin" && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => openAddApplicantForJob(j)}
-                                  disabled={!isPostAvailable(j)}
-                                  title={
-                                    isPostAvailable(j)
-                                      ? `Add applicant for ${j.title}`
-                                      : `Cannot add applicant — this posting is ${j.status === "Open" ? "full" : j.status}`
-                                  }
+                              {j.title}
+                            </h3>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
+                              <span className="rounded-full border border-border/70 px-2 py-0.5">
+                                {j.employmentType}
+                              </span>
+                              <span className="rounded-full border border-border/70 px-2 py-0.5">
+                                {j.schedule}
+                              </span>
+                            </div>
+
+                            <p className="mt-3 text-sm font-medium tabular-nums">
+                              {peso(j.salaryMin)} <span className="text-muted-foreground">—</span>{" "}
+                              {peso(j.salaryMax)}
+                            </p>
+
+                            <div className="mt-3">
+                              <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                                <span>
+                                  <span className="font-semibold tabular-nums text-foreground">
+                                    {j.filled}
+                                  </span>{" "}
+                                  of {j.vacancies} filled
+                                </span>
+                                <span className="tabular-nums">{j.applicants} applicants</span>
+                              </div>
+                              <Progress value={pct} className="mt-1.5 h-1.5" />
+                            </div>
+
+                            <div className="mt-auto space-y-2 pt-4">
+                              <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
+                                <span className="text-[0.7rem] text-muted-foreground">
+                                  Posted {j.posted}
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                  <span className="text-[0.7rem] font-medium text-muted-foreground">
+                                    {j.active ? "Live" : "Paused"}
+                                  </span>
+                                  <Switch
+                                    checked={j.active}
+                                    onCheckedChange={() => toggleActive(j.id)}
+                                    aria-label={`Toggle posting for ${j.title}`}
+                                  />
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {role === "admin" && (
+                                  <Button
+                                    size="sm"
+                                    className="min-w-0 flex-1"
+                                    onClick={() => openAddApplicantForJob(j)}
+                                    disabled={!isPostAvailable(j)}
+                                    title={
+                                      isPostAvailable(j)
+                                        ? `Add applicant for ${j.title}`
+                                        : `Cannot add applicant — this posting is ${j.status === "Open" ? "full" : j.status}`
+                                    }
+                                  >
+                                    <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+                                    <span className="truncate">Add applicant</span>
+                                  </Button>
+                                )}
+                                {/* Edit and Delete stay one group, so the card
+                                    has one obvious place for row actions. */}
+                                <div
+                                  className={cn(
+                                    "flex items-center gap-1.5",
+                                    role === "admin" && "ml-auto",
+                                  )}
                                 >
-                                  <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Add applicant
-                                </Button>
-                              )}
-                              <Button size="sm" variant="outline" onClick={() => editTemplate(j)}>
-                                Edit
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => copyAndUseTemplate(j)}
-                              >
-                                <Copy className="h-3.5 w-3.5" />
-                              </Button>
-                              <Switch
-                                checked={j.active}
-                                onCheckedChange={() => toggleActive(j.id)}
-                                aria-label={`Toggle posting for ${j.title}`}
-                              />
-                              {role === "superadmin" && (
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 border border-destructive/40 text-destructive hover:text-destructive"
-                                  onClick={() => deleteJob(j)}
-                                  aria-label={`Delete posting for ${j.title}`}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className={role === "admin" ? "" : "flex-1"}
+                                    onClick={() => editTemplate(j)}
+                                  >
+                                    Edit
+                                  </Button>
+                                  {role === "superadmin" && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                      onClick={() => deleteJob(j)}
+                                      aria-label={`Delete posting for ${j.title}`}
+                                      title={`Delete posting for ${j.title}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
                             </div>
                           </CardContent>
                         </Card>
                       );
                     })}
-                  </div>
-                )}
-                {viewMode === "grid" &&
-                  pagedJobs.map((j) => {
-                    const pct = Math.min(
-                      100,
-                      Math.round((j.filled / Math.max(1, j.vacancies)) * 100),
-                    );
-                    return (
-                      <Card
-                        key={j.id}
-                        className={j.active ? "border-success/40" : "border-border/70 opacity-80"}
-                      >
-                        <CardContent className="flex h-full flex-col p-5">
-                          <div className="min-h-0 flex-1">
-                            <img
-                              src={
-                                j.picture ||
-                                `${API_BASE_URL}/job-posts/template-picture?title=${encodeURIComponent(j.title)}`
-                              }
-                              alt={`${j.title} hiring poster`}
-                              className="mb-3 aspect-video w-full rounded-md border border-border object-cover"
-                              onError={(e) => {
-                                // A stale picture path 404s — fall back to the
-                                // composed template poster instead of a broken icon.
-                                const el = e.currentTarget;
-                                const fallback = `${API_BASE_URL}/job-posts/template-picture?title=${encodeURIComponent(j.title)}`;
-                                if (el.src !== fallback) el.src = fallback;
-                              }}
-                            />
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="eyebrow">{j.department}</p>
-                                <h3 className="font-display text-xl font-semibold">{j.title}</h3>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  {j.employmentType} · {j.schedule}
-                                </p>
-                              </div>
-                              <Badge
-                                variant="outline"
-                                className={
-                                  j.status === "Open"
-                                    ? "border-success/30 bg-success/15 text-success"
-                                    : "border-border"
-                                }
-                              >
-                                {j.status}
-                              </Badge>
-                            </div>
+                  {filteredJobs.length === 0 && (
+                    <div className="md:col-span-2 xl:col-span-3">
+                      <ListEmptyState placeholder="Search posted positions…" />
+                    </div>
+                  )}
+                </>
+              )}
+            </ListBody>
 
-                            <p className="mt-3 text-sm font-medium">
-                              {peso(j.salaryMin)} — {peso(j.salaryMax)}
-                            </p>
-
-                            <div className="mt-3 flex justify-between text-xs text-muted-foreground">
-                              <span>
-                                {j.filled} filled of {j.vacancies}
-                              </span>
-                              <span>{j.applicants} applicants</span>
-                            </div>
-                            <Progress value={pct} className="mt-2 h-2" />
-
-                            <div className="mt-3 flex flex-wrap gap-1">
-                              {j.platforms.map((p) => (
-                                <Badge key={p} variant="secondary" className="text-[0.65rem]">
-                                  {p}
-                                </Badge>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="mt-4 flex min-h-[76px] flex-wrap content-end gap-2 border-t border-border pt-3">
-                            {role === "admin" && (
-                              <Button
-                                size="sm"
-                                onClick={() => openAddApplicantForJob(j)}
-                                disabled={!isPostAvailable(j)}
-                                title={
-                                  isPostAvailable(j)
-                                    ? `Add applicant for ${j.title}`
-                                    : `Cannot add applicant — this posting is ${j.status === "Open" ? "full" : j.status}`
-                                }
-                              >
-                                <UserPlus className="mr-1.5 h-3.5 w-3.5" /> Add applicant
-                              </Button>
-                            )}
-                            <Button size="sm" variant="outline" onClick={() => editTemplate(j)}>
-                              Edit Template
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => copyAndUseTemplate(j)}
-                            >
-                              <Copy className="mr-1.5 h-3.5 w-3.5" /> Copy & Use Template
-                            </Button>
-                            {role === "superadmin" && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="border border-destructive/40 text-destructive hover:text-destructive"
-                                onClick={() => deleteJob(j)}
-                              >
-                                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
-                              </Button>
-                            )}
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-between">
-                            <span className="text-xs text-muted-foreground">Posted {j.posted}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-medium">
-                                {j.active ? "Open" : "Closed"}
-                              </span>
-                              <Switch
-                                checked={j.active}
-                                onCheckedChange={() => toggleActive(j.id)}
-                                aria-label={`Toggle posting for ${j.title}`}
-                              />
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                {filteredJobs.length === 0 && (
-                  <div className="md:col-span-2 xl:col-span-3">
-                    <ListEmptyState placeholder="Search posted positions…" />
-                  </div>
-                )}
-              </>
-            )}
-          </ListBody>
-
-          <TablePagination
-            page={safePage}
-            pageCount={pageCount}
-            from={filteredJobs.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}
-            to={Math.min(safePage * PAGE_SIZE, filteredJobs.length)}
-            total={filteredJobs.length}
-            label="postings"
-            showRangeLabel={false}
-            onPageChange={setPage}
-          />
+            <div className="border-t border-border/70 px-3 py-2">
+              <TablePagination
+                page={safePage}
+                pageCount={pageCount}
+                from={filteredJobs.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}
+                to={Math.min(safePage * PAGE_SIZE, filteredJobs.length)}
+                total={filteredJobs.length}
+                label="postings"
+                showRangeLabel={false}
+                onPageChange={setPage}
+              />
+            </div>
+          </div>
         </TabsContent>
 
         <TabsContent value="requisitions" className="mt-4">
@@ -6684,11 +7577,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     <Send className="h-5 w-5 text-primary" /> Vacancy Requisitions
                   </h2>
                 </div>
-                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                  <div className="relative">
+                <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:w-auto md:flex-wrap md:justify-end [&_input]:w-full [&_button[role=combobox]]:w-full md:[&_button[role=combobox]]:w-44">
+                  <div className="relative col-span-2 w-full min-w-0 md:col-span-1 md:w-64">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="w-56 pl-9"
+                      className="pl-9"
                       placeholder="Search position, department…"
                       value={reqSearch}
                       onChange={(e) => {
@@ -6751,197 +7644,229 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       ))}
                     </SelectContent>
                   </Select>
-                  <ReportMenu
-                    report={() => buildRequisitionsReport()}
-                    recordCount={filteredRequisitions.length}
-                    buttonClassName="h-10 whitespace-nowrap"
-                  />
+                  {(reqSearch ||
+                    reqStatus !== "all" ||
+                    reqDept !== "all" ||
+                    reqUrgency !== "all") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="col-span-2 h-9 px-2 text-xs text-muted-foreground md:col-span-1"
+                      onClick={() => {
+                        setReqSearch("");
+                        setReqStatus("all");
+                        setReqDept("all");
+                        setReqUrgency("all");
+                        setReqPage(1);
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </div>
               </div>
-              <ListBody className="mt-4 space-y-2 overflow-x-auto">
-                {reqsLoading && requisitions.length === 0 ? (
-                  <Card className="border-border/70">
-                    <CardContent className="p-5">
-                      <CardSkeleton rows={5} />
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <>
-                    <div
-                      className={cn(
-                        "hidden min-w-[960px] items-center gap-2 px-3 py-1.5 md:grid",
-                        reqGridCols,
-                      )}
-                    >
-                      <RequisitionSortHead sortKey="id" sort={reqSort.sort} onSort={reqSort.toggle}>
-                        Ref Number
-                      </RequisitionSortHead>
-                      <RequisitionSortHead
-                        sortKey="department"
-                        sort={reqSort.sort}
-                        onSort={reqSort.toggle}
-                      >
-                        Department
-                      </RequisitionSortHead>
-                      <RequisitionSortHead
-                        sortKey="count"
-                        sort={reqSort.sort}
-                        onSort={reqSort.toggle}
-                      >
-                        Openings
-                      </RequisitionSortHead>
-                      <RequisitionSortHead
-                        sortKey="requestedAt"
-                        sort={reqSort.sort}
-                        onSort={reqSort.toggle}
-                      >
-                        Requested
-                      </RequisitionSortHead>
-                      <RequisitionSortHead
-                        sortKey="urgency"
-                        sort={reqSort.sort}
-                        onSort={reqSort.toggle}
-                      >
-                        Urgency
-                      </RequisitionSortHead>
-                      <RequisitionSortHead
-                        sortKey="status"
-                        sort={reqSort.sort}
-                        onSort={reqSort.toggle}
-                      >
-                        Status
-                      </RequisitionSortHead>
-                      <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Set status
-                      </span>
-                      <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Note
-                      </span>
-                      <span className="text-right text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                        Job post
-                      </span>
-                    </div>
-                    {visibleRequisitions.map((r) => (
-                      <Card key={r.id} className="border-border/70">
-                        <CardContent
-                          className={cn(
-                            "grid min-w-[960px] items-center gap-2 px-3 py-2 md:grid",
-                            reqGridCols,
-                          )}
-                        >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="eyebrow shrink-0">{r.id}</span>
-                            <span className="truncate text-sm font-semibold leading-tight">
-                              {r.position}
-                            </span>
-                          </div>
-                          <p className="truncate text-sm text-muted-foreground">{r.department}</p>
-                          <p className="text-xs font-medium">{r.count}</p>
-                          <p className="truncate text-[0.7rem] text-muted-foreground">
-                            {r.requestedAt}
-                          </p>
-                          <div>
-                            <Badge variant="outline" className={urgencyBadge(r.urgency)}>
-                              {r.urgency}
-                            </Badge>
-                          </div>
-                          <div>
-                            <Badge
-                              variant="outline"
-                              className={
-                                r.status === "Done"
-                                  ? "border-success/30 bg-success/15 text-success"
-                                  : r.status === "Converted"
-                                    ? "border-border bg-muted text-muted-foreground"
-                                    : "border-caution/40 bg-caution/15 text-caution"
-                              }
-                            >
-                              {r.status}
-                            </Badge>
-                          </div>
-                          <div>
-                            {r.status === "Converted" ? (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            ) : (
-                              <Select
-                                value={r.status}
-                                onValueChange={(v) =>
-                                  requisitionStore.update(r.id, {
-                                    status: v as Requisition["status"],
-                                  })
+              <div className="mt-4">
+                <ListBody>
+                  <Table className="min-w-[880px] text-xs">
+                    <TableHeader>
+                      <TableRow className="border-border/50 hover:bg-transparent">
+                        <TableHead className="w-[22%]">
+                          <RequisitionSortHead
+                            sortKey="position"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Requisition
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[15%]">
+                          <RequisitionSortHead
+                            sortKey="department"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Department
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[9%]">
+                          <RequisitionSortHead
+                            sortKey="count"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Openings
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[12%]">
+                          <RequisitionSortHead
+                            sortKey="requestedAt"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Requested
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[10%]">
+                          <RequisitionSortHead
+                            sortKey="urgency"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Urgency
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[10%]">
+                          <RequisitionSortHead
+                            sortKey="status"
+                            sort={reqSort.sort}
+                            onSort={reqSort.toggle}
+                          >
+                            Status
+                          </RequisitionSortHead>
+                        </TableHead>
+                        <TableHead className="w-[22%] text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {reqsLoading && requisitions.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="py-6">
+                            <CardSkeleton rows={5} />
+                          </TableCell>
+                        </TableRow>
+                      ) : filteredRequisitions.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="py-10 text-center">
+                            <ListEmptyState subject="requisitions" />
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        visibleRequisitions.map((r) => (
+                          <TableRow key={r.id}>
+                            <TableCell className="max-w-0">
+                              <p
+                                className="truncate text-sm font-semibold leading-tight text-foreground"
+                                title={r.position}
+                              >
+                                {r.position}
+                              </p>
+                              <p className="eyebrow mt-0.5">{r.id}</p>
+                            </TableCell>
+                            <TableCell className="max-w-0">
+                              <p className="truncate text-muted-foreground" title={r.department}>
+                                {r.department}
+                              </p>
+                            </TableCell>
+                            <TableCell className="tabular-nums">{r.count}</TableCell>
+                            <TableCell className="whitespace-nowrap text-muted-foreground">
+                              {r.requestedAt}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={urgencyBadge(r.urgency)}>
+                                {r.urgency}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  r.status === "Done"
+                                    ? "border-success/30 bg-success/15 text-success"
+                                    : r.status === "Converted"
+                                      ? "border-border bg-muted text-muted-foreground"
+                                      : "border-caution/40 bg-caution/15 text-caution"
                                 }
                               >
-                                <SelectTrigger className="h-8 w-full text-xs">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Pending">Pending</SelectItem>
-                                  <SelectItem value="Done">Mark as Done</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            )}
-                          </div>
-                          <div className="flex min-w-0 items-center">
-                            <RequisitionNote req={r} />
-                          </div>
-                          <div className="flex items-center justify-end">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-8 gap-1.5 px-2 text-xs"
-                              title="Convert to job post"
-                              onClick={() => convertRequisition(r.id)}
-                            >
-                              <SquareArrowOutUpRight className="h-3.5 w-3.5" />
-                              Convert
-                            </Button>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    ))}
-
-                    {filteredRequisitions.length === 0 && <ListEmptyState subject="requisitions" />}
-                  </>
-                )}
-              </ListBody>
-              <TablePagination
-                page={reqPageSafe}
-                pageCount={reqPageCount}
-                from={filteredRequisitions.length === 0 ? 0 : (reqPageSafe - 1) * REQ_PER_PAGE + 1}
-                to={Math.min(reqPageSafe * REQ_PER_PAGE, filteredRequisitions.length)}
-                total={filteredRequisitions.length}
-                label="requisitions"
-                showRangeLabel={false}
-                onPageChange={setReqPage}
-              />
+                                {r.status}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <RequisitionNote req={r} />
+                                {r.status === "Converted" ? (
+                                  <span className="text-[0.68rem] text-muted-foreground">
+                                    Job post created
+                                  </span>
+                                ) : (
+                                  <Select
+                                    value={r.status}
+                                    onValueChange={(v) =>
+                                      requisitionStore.update(r.id, {
+                                        status: v as Requisition["status"],
+                                      })
+                                    }
+                                  >
+                                    <SelectTrigger
+                                      className="h-7 w-[108px] rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                      title="Set requisition status"
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="Pending">Pending</SelectItem>
+                                      <SelectItem value="Done">Mark as Done</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                  title="Convert to job post"
+                                  onClick={() => convertRequisition(r.id)}
+                                >
+                                  <SquareArrowOutUpRight className="h-3 w-3" />
+                                  Convert
+                                </Button>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </ListBody>
+                <TablePagination
+                  page={reqPageSafe}
+                  pageCount={reqPageCount}
+                  from={
+                    filteredRequisitions.length === 0 ? 0 : (reqPageSafe - 1) * REQ_PER_PAGE + 1
+                  }
+                  to={Math.min(reqPageSafe * REQ_PER_PAGE, filteredRequisitions.length)}
+                  total={filteredRequisitions.length}
+                  label="requisitions"
+                  showRangeLabel={false}
+                  onPageChange={setReqPage}
+                />
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="builder" className="mt-4">
           {!builderStarted ? (
-            <button
-              type="button"
-              onClick={() => {
-                setPendingDept(draft.department || (knownDepartments[0]?.name ?? ""));
-                setPendingPosition("");
-                setPendingPositionDbId(null);
-                setDeptDialogOpen(true);
-              }}
-              className="group flex min-h-[520px] w-full flex-col items-center justify-center gap-5 rounded-2xl border-2 border-dashed border-border bg-muted/20 p-12 text-center transition-all hover:border-primary/60 hover:bg-primary/5 active:scale-[0.995]"
-            >
-              <span className="flex h-20 w-20 items-center justify-center text-primary transition-transform group-hover:scale-105">
-                <FilePlus2 className="h-9 w-9" />
+            <div className="flex min-h-[420px] w-full flex-col items-center justify-center rounded-xl border border-border/70 bg-card p-8 text-center">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <FilePlus2 className="h-6 w-6" />
               </span>
-              <span className="font-display text-3xl font-semibold">Create a job posting</span>
-              <span className="max-w-lg text-sm text-muted-foreground">
-                Choose a department and job position to start a new posting, then build it with
-                drag-and-drop content blocks and preview it across every hiring channel.
-              </span>
-              <span className="mt-1 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-card px-4 py-2 text-xs font-medium text-primary">
-                <Plus className="h-3.5 w-3.5" /> Start a new posting
-              </span>
-            </button>
+              <h2 className="mt-4 font-display text-2xl font-semibold tracking-tight">
+                Job post builder
+              </h2>
+              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                Pick a department and position, then write the post beside a live website preview.
+              </p>
+              <Button
+                className="mt-6"
+                onClick={() => {
+                  setPendingDept(draft.department || (knownDepartments[0]?.name ?? ""));
+                  setPendingPosition("");
+                  setPendingPositionDbId(null);
+                  setDeptDialogOpen(true);
+                }}
+              >
+                <Plus className="mr-2 h-4 w-4" /> Start a job post
+              </Button>
+            </div>
           ) : (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -6982,180 +7907,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 >
                   {draft.title || "Untitled position"}
                 </button>
-
-                {/* Requirement template picker — seeds the post's screening
-                    requirements from a Screening Setup template. */}
-                <div className="ml-auto flex items-center gap-2">
-                  <ClipboardList className="h-3.5 w-3.5 text-primary" />
-                  <Select
-                    value={builderTemplatePick}
-                    onValueChange={(v) => {
-                      const template = requirementTemplates.find(
-                        (t) => String(t.template_id) === v,
-                      );
-                      if (template) applyRequirementTemplateToDraft(template);
-                    }}
-                  >
-                    <SelectTrigger
-                      className="h-7 w-64 text-xs"
-                      title="Apply a requirement template to this job post"
-                    >
-                      <SelectValue placeholder="Use requirement template…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {builderTemplateOptions.map((t) => (
-                        <SelectItem key={t.template_id} value={String(t.template_id)}>
-                          {t.name}
-                          {t.position_title ? ` · ${t.position_title}` : ""}
-                        </SelectItem>
-                      ))}
-                      {builderTemplateOptions.length === 0 && (
-                        <SelectItem value="__no_templates" disabled>
-                          No active templates — create one in Screening setup
-                        </SelectItem>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
               </div>
 
-              {/* All three columns stretch to the tallest one so the palette,
-                  canvas and preview share a top and bottom edge. */}
-              <div className="grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)_minmax(340px,420px)] 2xl:grid-cols-[240px_minmax(0,1fr)_480px]">
-                {/* Component palette */}
-                <Card className="flex h-full flex-col border-border/70" ref={templatesCardRef}>
-                  <CardContent className="flex h-full flex-col p-3">
-                    <p className="eyebrow mb-2 font-bold">Add Components</p>
-                    <div className="space-y-1.5">
-                      {blockLibrary.map((b) => (
-                        <div
-                          key={b.id}
-                          draggable
-                          onDragStart={() => setDragging(b.id)}
-                          onDragEnd={() => setDragging(null)}
-                          onClick={() => addBlock(b.id)}
-                          className={`flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-[0.7rem] transition ${
-                            has(b.id)
-                              ? "border-success/30 bg-success/5 opacity-60"
-                              : "border-border hover:border-primary/40"
-                          }`}
-                        >
-                          {has(b.id) ? (
-                            <Check
-                              className="h-3 w-3 shrink-0 text-success"
-                              aria-label="Already on the canvas"
-                            />
-                          ) : (
-                            <Plus className="h-3 w-3 shrink-0 text-muted-foreground" />
-                          )}
-                          <span className="font-semibold">{b.label}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <p className="mt-3 text-[0.65rem] text-muted-foreground">
-                      Drag onto the canvas to reorder — the arrangement is saved with the post. Click
-                      to add a block you removed.
-                    </p>
-
-                    <div className="mt-4 flex min-h-0 flex-1 flex-col border-t border-border pt-3">
-                      <button
-                        type="button"
-                        onClick={() => setTemplatesOpen((v) => !v)}
-                        className="flex w-full items-center justify-between gap-2 text-left"
-                        aria-expanded={templatesOpen}
-                      >
-                        <span className="eyebrow font-bold">Content Templates</span>
-                        <span className="flex items-center gap-1 text-[0.65rem] text-muted-foreground">
-                          {jobList.length} saved
-                          <ChevronDown
-                            className={`h-3.5 w-3.5 transition-transform ${templatesOpen ? "rotate-180" : ""}`}
-                          />
-                        </span>
-                      </button>
-                      {templatesOpen && (
-                    <div className="mt-3 flex min-h-0 flex-1 flex-col space-y-3">
-                      <div className="relative">
-                        <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <Input
-                          placeholder="Search templates..."
-                          value={templateSearch}
-                          onChange={(e) => setTemplateSearch(e.target.value)}
-                          className="h-7 pl-7 text-xs"
-                        />
-                      </div>
-                      {/* Capped so a long list scrolls instead of stretching the
-                          palette column and shoving the canvas down the page. */}
-                      <div className="max-h-64 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-                        {(() => {
-                          const q = templateSearch.trim().toLowerCase();
-                          const filtered = q
-                            ? jobList.filter((j) =>
-                                `${j.title} ${j.department}`.toLowerCase().includes(q),
-                              )
-                            : jobList;
-                          const grouped: Record<string, Job[]> = {
-                            Draft: [],
-                            Open: [],
-                            Closed: [],
-                          };
-                          for (const j of filtered) {
-                            const s = j.status as string;
-                            if (grouped[s]) grouped[s].push(j);
-                            else grouped[j.status]?.push(j);
-                          }
-                          const order: (keyof typeof grouped)[] = ["Draft", "Open", "Closed"];
-                          const hasAny = order.some((k) => (grouped[k]?.length ?? 0) > 0);
-                          if (!hasAny) {
-                            return (
-                              <p className="py-2 text-xs text-muted-foreground">
-                                {q
-                                  ? `No templates match "${templateSearch}"`
-                                  : "No templates yet — create a draft, open or closed post."}
-                              </p>
-                            );
-                          }
-                          return order.map((status) => {
-                            const list = grouped[status];
-                            if (!list || list.length === 0) return null;
-                            return (
-                              <div key={status}>
-                                <p className="text-[0.68rem] font-semibold uppercase tracking-wide text-muted-foreground">
-                                  {status} ({list.length})
-                                </p>
-                                <div className="mt-1 space-y-1.5">
-                                  {list.map((j) => (
-                                    <button
-                                      key={j.id}
-                                      type="button"
-                                      onClick={() => {
-                                        setPendingTemplateJob(j);
-                                        setConfirmTemplateOpen(true);
-                                      }}
-                                      className="w-full rounded-md border border-border px-2 py-1.5 text-left text-[0.68rem] hover:border-primary/40"
-                                      title={`${j.title} — ${j.department}`}
-                                    >
-                                      <span className="block truncate font-medium">{j.title}</span>
-                                      <span className="block truncate text-[0.62rem] text-muted-foreground">
-                                        {j.department}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          });
-                        })()}
-                      </div>
-                    </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-
+              {/* One fixed band, two columns: the composer scrolls its blocks
+                  and the preview scrolls the posting, so the cards always end
+                  level whatever the draft length. */}
+              <div className="grid items-stretch gap-4 xl:h-[clamp(560px,calc(100vh-15rem),860px)] xl:grid-cols-[minmax(0,1fr)_minmax(360px,440px)]">
                 {/* Canvas / composer — toggles to Entities Indicated via the header button */}
-                <Card className="flex h-full flex-col border-border/70">
+                <Card className="flex h-full min-h-0 flex-col border-border/70">
                   {builderFlipped ? (
-                    <CardContent className="space-y-3 p-4">
+                    <CardContent className="min-h-0 flex-1 overflow-y-auto p-4">
                       <BuilderEntitiesCard
                         draft={draft}
                         mapping={entityMapping}
@@ -7169,12 +7930,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       />
                     </CardContent>
                   ) : (
-                    <CardContent className="space-y-3 p-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <h2 className="flex items-center gap-2 font-display text-xl font-semibold">
-                          <FilePlus2 className="h-4 w-4 text-primary" />
-                          {editingJobId ? "Edit Your Job Post" : "Edit Your Job Post"}
-                        </h2>
+                    <CardContent className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+                            <FilePlus2 className="h-4 w-4 text-primary" />
+                            {editingJobId ? "Edit job post" : "New job post"}
+                          </h2>
+                          <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+                            {blocks.filter((id) => hasContentFor(id, draft)).length} of{" "}
+                            {blocks.length} blocks filled · click a block to edit, drag to reorder
+                          </p>
+                        </div>
                         <div className="flex items-center gap-1.5">
                           <Button
                             type="button"
@@ -7240,15 +8007,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 <Info className="h-4 w-4" />
                               </button>
                             </PopoverTrigger>
-                            <PopoverContent align="end" className="w-80 space-y-3 p-4 text-left">
-                              <div>
-                                <p className="font-display text-sm font-semibold">
-                                  What Generate with AI fills
-                                </p>
-                                <p className="text-[0.7rem] text-muted-foreground">
-                                  One click fills these 6 components on the canvas:
-                                </p>
-                              </div>
+                            <PopoverContent align="end" className="w-72 space-y-3 p-4 text-left">
+                              <p className="font-display text-sm font-semibold">
+                                Writes these 6 blocks
+                              </p>
                               <ul className="space-y-1">
                                 {AI_CONTENT_BLOCKS.map((id) => (
                                   <li
@@ -7260,37 +8022,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                   </li>
                                 ))}
                               </ul>
-                              <div className="space-y-1.5 rounded-md bg-secondary/40 p-3">
-                                <p className="text-[0.7rem] font-semibold">How it is built</p>
-                                <ol className="list-decimal space-y-1 pl-4 text-[0.7rem] leading-relaxed text-muted-foreground">
-                                  <li>
-                                    <span className="font-medium text-foreground">Job input</span> —
-                                    position, department, type, schedule & vacancies from this
-                                    builder.
-                                  </li>
-                                  <li>
-                                    <span className="font-medium text-foreground">
-                                      + Screening vocabulary
-                                    </span>{" "}
-                                    — recognized skills & certifications, so applicant matching
-                                    keeps working. New terms (max 2) are flagged for your review.
-                                  </li>
-                                  <li>
-                                    <span className="font-medium text-foreground">
-                                      + Gemini 3.5 Flash-Lite
-                                    </span>{" "}
-                                    — server default model; writes the 6 components from the job +
-                                    vocabulary.
-                                  </li>
-                                </ol>
-                              </div>
                               {/* Usage & limits — the indicator's detail view */}
                               <div className="space-y-1.5 rounded-md bg-secondary/40 p-3">
                                 <div className="flex items-center justify-between gap-2">
                                   <p className="text-[0.7rem] font-semibold">Usage &amp; limits</p>
                                   <button
                                     type="button"
-                                    onClick={() => void loadAiUsage()}
+                                    onClick={() => void loadAiUsage(true)}
                                     className="text-[0.65rem] font-medium text-primary underline-offset-2 hover:underline"
                                   >
                                     Refresh
@@ -7318,13 +8056,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       />
                                     )}
                                     <ul className="space-y-1">
-                                      {aiUsage.providers.map((p) => (
+                                      {(aiUsage.providers ?? []).map((p) => (
                                         <li
                                           key={`${p.kind}-${p.service}-${p.model}`}
                                           className="flex items-start gap-1.5 text-[0.68rem] leading-relaxed text-muted-foreground"
                                         >
                                           {p.blocked ? (
-                                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-500" />
+                                            <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-500 dark:text-amber-400" />
                                           ) : (
                                             <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0 text-success" />
                                           )}
@@ -7341,9 +8079,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       ))}
                                     </ul>
                                     {aiUsage.blocked_until && aiBlockedSeconds > 0 && (
-                                      <p className="text-[0.68rem] font-medium text-amber-600">
-                                        Limit reached — ready again in{" "}
-                                        {aiCountdown(aiBlockedSeconds)}.
+                                      <p className="text-[0.68rem] font-medium text-amber-600 dark:text-amber-400">
+                                        {aiUsage.blocked_code &&
+                                        AI_LIMIT_CODES.has(aiUsage.blocked_code)
+                                          ? `Limit reached — ready again in ${aiCountdown(aiBlockedSeconds)}.`
+                                          : `Service cooling down — ready again in ${aiCountdown(aiBlockedSeconds)}.`}
                                       </p>
                                     )}
                                     {aiUsage.last_error && (
@@ -7369,7 +8109,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         </div>
                       </div>
 
-                      <div className="space-y-2" ref={composerRef}>
+                      <div
+                        className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"
+                        ref={composerRef}
+                      >
                         {blocks.map((id) => {
                           const meta = blockLibrary.find((b) => b.id === id)!;
                           return (
@@ -7381,125 +8124,146 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                               onDragOver={(e) => e.preventDefault()}
                               onDrop={() => dropOn(id)}
                               onClick={(e) => selectBlock(id, e)}
-                              className={`rounded-md border px-3 py-2 transition ${
+                              className={cn(
+                                "group cursor-pointer rounded-lg border bg-card transition-colors",
                                 activeBlock === id
                                   ? "border-primary bg-secondary/40"
-                                  : "border-border hover:border-primary/40"
-                              }`}
+                                  : "border-border hover:border-primary/40 hover:bg-secondary/20",
+                              )}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="flex items-center gap-2 text-xs font-medium">
-                                  <GripVertical className="h-3 w-3 shrink-0 cursor-grab text-muted-foreground" />
-                                  {meta.label}
-                                  <span className="hidden text-[0.65rem] font-normal text-muted-foreground sm:inline">
-                                    {meta.hint}
+                              <div className="flex items-start justify-between gap-2 px-3 py-2.5">
+                                <div className="min-w-0">
+                                  <span className="flex items-center gap-2 text-xs font-semibold">
+                                    <GripVertical className="h-3.5 w-3.5 shrink-0 cursor-grab text-muted-foreground" />
+                                    {meta.label}
                                   </span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    requestRemoveBlock(id);
-                                  }}
-                                  aria-label={`Remove ${meta.label}`}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5 text-muted-foreground hover:text-destructive" />
-                                </button>
+                                  {activeBlock !== id && (
+                                    <p className="mt-0.5 truncate pl-5 text-[0.68rem] text-muted-foreground">
+                                      {blockPreview(id)}
+                                    </p>
+                                  )}
+                                </div>
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  {activeBlock !== id && (
+                                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground/50" />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      requestRemoveBlock(id);
+                                    }}
+                                    aria-label={`Remove ${meta.label}`}
+                                    title={`Remove ${meta.label}`}
+                                    className="rounded p-1 text-muted-foreground opacity-60 transition-colors hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
                               </div>
 
                               {activeBlock === id && (
-                                <div className="mt-2 space-y-2">
+                                <div className="space-y-2 border-t border-border/60 px-3 py-2.5">
                                   {id === "title" && (
                                     <div className="space-y-2">
-                                    <div className="grid gap-2 sm:grid-cols-2">
-                                      <div className="space-y-1">
-                                        <Label className="text-[0.7rem]">Department</Label>
-                                        <Select
-                                          value={draft.department}
-                                          onValueChange={(department) => {
-                                            const firstPosition =
-                                              positionsForDepartment(department)[0];
-                                            if (firstPosition) {
-                                              applyPositionToDraft(department, firstPosition.title, {
-                                                forceSalary: true,
-                                                positionDbId: firstPosition.dbId,
-                                              });
-                                            } else {
-                                              setDraft({
-                                                ...draft,
-                                                department,
-                                                title: "",
-                                                positionDbId: null,
-                                              });
+                                      <div className="grid gap-2 sm:grid-cols-2">
+                                        <div className="space-y-1">
+                                          <Label className="text-[0.7rem]">Department</Label>
+                                          <Select
+                                            value={draft.department}
+                                            onValueChange={(department) => {
+                                              const firstPosition =
+                                                positionsForDepartment(department)[0];
+                                              if (firstPosition) {
+                                                applyPositionToDraft(
+                                                  department,
+                                                  firstPosition.title,
+                                                  {
+                                                    forceSalary: true,
+                                                    positionDbId: firstPosition.dbId,
+                                                  },
+                                                );
+                                              } else {
+                                                setDraft({
+                                                  ...draft,
+                                                  department,
+                                                  title: "",
+                                                  positionDbId: null,
+                                                });
+                                              }
+                                            }}
+                                          >
+                                            <SelectTrigger className="h-8 text-xs">
+                                              <SelectValue placeholder="Select a department" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {knownDepartments.map((d) => (
+                                                <SelectItem key={d.code} value={d.name}>
+                                                  {d.name}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
+                                        <div className="space-y-1">
+                                          <Label className="text-[0.7rem]">Job title</Label>
+                                          <Select
+                                            value={
+                                              draft.positionDbId != null
+                                                ? titleBlockKey({ dbId: draft.positionDbId })
+                                                : draft.title
+                                                  ? titleBlockKey({
+                                                      dbId: null,
+                                                      title: draft.title,
+                                                    })
+                                                  : ""
                                             }
-                                          }}
-                                        >
-                                          <SelectTrigger className="h-8 text-xs">
-                                            <SelectValue placeholder="Select a department" />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {knownDepartments.map((d) => (
-                                              <SelectItem key={d.code} value={d.name}>
-                                                {d.name}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
-                                      </div>
-                                      <div className="space-y-1">
-                                        <Label className="text-[0.7rem]">Job title</Label>
-                                        <Select
-                                          value={
-                                            draft.positionDbId != null
-                                              ? titleBlockKey({ dbId: draft.positionDbId })
-                                              : draft.title
-                                                ? titleBlockKey({ dbId: null, title: draft.title })
-                                                : ""
-                                          }
-                                          onValueChange={(v) => {
-                                            const picked = deptPositions.find(
-                                              (p) => titleBlockKey(p) === v,
-                                            );
-                                            if (picked) {
-                                              applyPositionToDraft(
-                                                draft.department,
-                                                picked.title,
-                                                {
-                                                  forceSalary: true,
-                                                  positionDbId: picked.dbId,
-                                                },
+                                            onValueChange={(v) => {
+                                              const picked = deptPositions.find(
+                                                (p) => titleBlockKey(p) === v,
                                               );
-                                            }
-                                          }}
-                                        >
-                                          <SelectTrigger className="h-8 text-xs">
-                                            <SelectValue placeholder="Select a position from Core HR" />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            {deptPositions.map((p) => (
-                                              <SelectItem
-                                                key={titleBlockKey(p)}
-                                                value={titleBlockKey(p)}
-                                              >
-                                                {titleBlockDuplicates ? `${p.title} · ${p.level}` : p.title}
-                                              </SelectItem>
-                                            ))}
-                                          </SelectContent>
-                                        </Select>
+                                              if (picked) {
+                                                applyPositionToDraft(
+                                                  draft.department,
+                                                  picked.title,
+                                                  {
+                                                    forceSalary: true,
+                                                    positionDbId: picked.dbId,
+                                                  },
+                                                );
+                                              }
+                                            }}
+                                          >
+                                            <SelectTrigger className="h-8 text-xs">
+                                              <SelectValue placeholder="Select a position from Core HR" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {deptPositions.map((p) => (
+                                                <SelectItem
+                                                  key={titleBlockKey(p)}
+                                                  value={titleBlockKey(p)}
+                                                >
+                                                  {titleBlockDuplicates
+                                                    ? `${p.title} · ${p.level}`
+                                                    : p.title}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
                                       </div>
-                                    </div>
-                                    {draftPosition?.salaryBand && (
-                                      <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-muted-foreground">
-                                        Core HCM salary band — {draftPosition.salaryBand}
-                                      </p>
-                                    )}
+                                      {draftPosition?.salaryBand && (
+                                        <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-muted-foreground">
+                                          Core HCM salary band — {draftPosition.salaryBand}
+                                        </p>
+                                      )}
                                     </div>
                                   )}
                                   {id === "info" && (
                                     <div className="space-y-2">
-                                     <div className="grid gap-2 sm:grid-cols-3">
-                                         <div className="space-y-1">
-                                           <Label className="text-[0.7rem]">Type</Label>
+                                      <div className="grid gap-2 sm:grid-cols-3">
+                                        <div className="space-y-1">
+                                          <Label className="text-[0.7rem]">Type</Label>
                                           <Select
                                             value={draft.employmentType}
                                             onValueChange={(v) =>
@@ -7570,7 +8334,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                                 setDraft((d) => ({
                                                   ...d,
                                                   vacancies: String(
-                                                    Math.max(coreHcmVacancies.count, editingFilledRef.current),
+                                                    Math.max(
+                                                      coreHcmVacancies.count,
+                                                      editingFilledRef.current,
+                                                    ),
                                                   ),
                                                 }));
                                               }}
@@ -7625,32 +8392,56 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                         </div>
                                       </div>
 
-                                      {/* Assessment / Practical toggles */}
-                                      <div className="space-y-2 pt-2 border-t border-border/50">
-                                        <div className="flex items-center gap-2">
-                                          <label className="flex items-center gap-2 text-xs cursor-pointer">
-                                            <Switch
-                                              checked={draft.requiresAssessment}
-                                              onCheckedChange={(v) => setDraft({ ...draft, requiresAssessment: v })}
-                                            />
-                                            <span className="font-medium">Requires Assessment Test</span>
-                                          </label>
-                                          <span className="text-[0.65rem] text-muted-foreground">Enables the post-interview assessment test for this position</span>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                          <label className="flex items-center gap-2 text-xs cursor-pointer">
-                                            <Switch
-                                              checked={draft.requiresPractical}
-                                              onCheckedChange={(v) => setDraft({ ...draft, requiresPractical: v })}
-                                            />
-                                            <span className="font-medium">Requires Practical Test</span>
-                                          </label>
-                                          <span className="text-[0.65rem] text-muted-foreground">Enables the hands-on practical assessment for designated positions</span>
-                                        </div>
+                                      {/* Test requirements — owned by Core HCM. Read-only here:
+                                          the linked position's flags decide the applicant
+                                          pipeline (edit them in Core HCM → Departments &
+                                          Positions). */}
+                                      <div className="flex flex-wrap items-center gap-2 border-t border-border/50 pt-2 text-xs">
+                                        <span
+                                          className={
+                                            draftPosition?.requires_assessment
+                                              ? "inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary"
+                                              : "inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground"
+                                          }
+                                        >
+                                          Assessment Test{" "}
+                                          {draftPosition?.requires_assessment
+                                            ? "required"
+                                            : "not required"}
+                                        </span>
+                                        <span
+                                          className={
+                                            draftPosition?.requires_practical
+                                              ? "inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary"
+                                              : "inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground"
+                                          }
+                                        >
+                                          Practical Test{" "}
+                                          {draftPosition?.requires_practical
+                                            ? "required"
+                                            : "not required"}
+                                        </span>
+                                        <span
+                                          className={
+                                            draftPosition?.requires_final_interview
+                                              ? "inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary"
+                                              : "inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground"
+                                          }
+                                        >
+                                          Final Interview{" "}
+                                          {draftPosition?.requires_final_interview
+                                            ? "required"
+                                            : "not required"}
+                                        </span>
+                                        <span className="text-[0.65rem] text-muted-foreground">
+                                          {draftPosition
+                                            ? `From ${draftPosition.title}`
+                                            : "Select a position to load its test requirements"}
+                                        </span>
                                       </div>
                                     </div>
-                                     )}
-                                   {id === "description" && (
+                                  )}
+                                  {id === "description" && (
                                     <Textarea
                                       autoFocus
                                       rows={2}
@@ -7750,8 +8541,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       onLevelsChange={(levels) =>
                                         setDraft((d) => ({
                                           ...d,
-                                          educationLevel: levels.educationLevel,
-                                          experienceLevel: levels.experienceLevel,
+                                          educationLevels: levels.educationLevels,
+                                          experienceLevels: levels.experienceLevels,
                                         }))
                                       }
                                       onCreateTemplate={createTemplateForDraftPosition}
@@ -7802,169 +8593,131 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         <div
                           onDragOver={(e) => e.preventDefault()}
                           onDrop={() => dragging && addBlock(dragging)}
-                          className="rounded-md border border-dashed border-border py-3 text-center text-[0.7rem] text-muted-foreground"
+                          title="Drop a dragged block here to move it to the end"
+                          className="rounded-lg border border-dashed border-border/80 bg-muted/20 p-3"
                         >
-                          Drop a component here
+                          {blocks.length < fullBlocks.length ? (
+                            <>
+                              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                                Add a block
+                              </p>
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                {blockLibrary
+                                  .filter((b) => !blocks.includes(b.id))
+                                  .map((b) => (
+                                    <button
+                                      key={b.id}
+                                      type="button"
+                                      title={b.hint}
+                                      onClick={() => addBlock(b.id)}
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[0.7rem] font-medium transition-colors hover:border-primary/50 hover:bg-secondary/60 hover:text-primary"
+                                    >
+                                      <Plus className="h-3 w-3" /> {b.label}
+                                    </button>
+                                  ))}
+                              </div>
+                            </>
+                          ) : (
+                            <p className="text-center text-[0.7rem] text-muted-foreground">
+                              All blocks are on the canvas — drag one here to move it to the end.
+                            </p>
+                          )}
                         </div>
                       </div>
 
-                      <div className="rounded-md border border-border p-3">
-                        <p className="eyebrow mb-2">Publish To</p>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {platformMeta.map((p) => (
-                            <label
-                              key={p.key}
-                              className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border/70 px-2.5 py-2 transition-colors hover:border-primary/40"
-                            >
-                              <span className="flex items-center gap-2 text-xs">
-                                <p.icon className="h-3.5 w-3.5 text-muted-foreground" /> {p.key}
-                              </span>
-                              <Switch
-                                checked={platforms[p.key] ?? false}
-                                onCheckedChange={(v) =>
-                                  setPlatforms({ ...platforms, [p.key]: v })
-                                }
-                              />
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canSaveDraft}
-                          onClick={saveDraftAction}
+                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+                        <span
+                          className={cn(
+                            "flex items-center gap-1.5 text-[0.7rem]",
+                            isDirty ? "font-medium text-caution" : "text-muted-foreground",
+                          )}
                         >
-                          {/* Naming it "Save draft" on a post that is already
-                              live would promise an unpublish that no longer
-                              happens. */}
-                          {editingJobId ? "Save changes" : "Save draft"}
-                        </Button>
-                        <Button size="sm" onClick={publish}>
-                          <Send className="mr-2 h-4 w-4" />
-                          {editingJobId ? "Update template" : "Publish job post"}
-                        </Button>
+                          {isDirty ? (
+                            <>
+                              <span className="h-1.5 w-1.5 rounded-full bg-caution" /> Unsaved
+                              changes
+                            </>
+                          ) : canSaveDraft ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Saved
+                            </>
+                          ) : (
+                            "Nothing to save yet"
+                          )}
+                        </span>
+                        <div className="ml-auto flex gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!canSaveDraft}
+                            onClick={saveDraftAction}
+                          >
+                            {/* Save never unpublishes: new posts save as Draft,
+                                edits keep their live status — only Publish /
+                                Update template changes what is live. */}
+                            {editingJobId ? "Save changes as draft" : "Save draft"}
+                          </Button>
+                          <Button size="sm" onClick={publish}>
+                            <Send className="mr-2 h-4 w-4" />
+                            {editingJobId ? "Update template" : "Publish job post"}
+                          </Button>
+                        </div>
                       </div>
                     </CardContent>
                   )}
                 </Card>
 
-                {/* Preview */}
-                <Card className="flex h-full flex-col border-border/70">
-                  <CardContent className="flex h-full flex-col gap-4 p-4">
-                    <div>
-                      <h2 className="font-display text-lg font-semibold">Requested Note</h2>
-                      {!sourceReqId && (
-                        <div className="mt-2 space-y-1.5">
-                          <Label className="text-xs">Link a pending staffing request</Label>
-                          <Select
-                            value={linkedReqId ?? "none"}
-                            onValueChange={(v) => setLinkedReqId(v === "none" ? null : v)}
+                {/* Live website preview — shares the composer's height and
+                    scrolls the posting inside. */}
+                <div className="flex h-full min-h-0 flex-col gap-3">
+                  {/* Website is the only publishing channel, so the preview needs
+                      no channel tabs — and it is rendered here instead of behind
+                      a "Preview post" click, so the recruiter always sees the
+                      posting as applicants will. */}
+                  {previewOpen ? (
+                    <Card className="flex h-full min-h-0 flex-col border-border/70">
+                      <CardContent className="flex min-h-0 flex-1 flex-col p-4">
+                        <div className="flex shrink-0 items-start justify-between gap-2">
+                          <h2 className="min-w-0 truncate font-display text-base font-semibold">
+                            {draft.title || "Untitled position"}
+                            <span className="ml-1.5 font-sans text-xs font-normal text-muted-foreground">
+                              Website preview
+                            </span>
+                          </h2>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 shrink-0"
+                            onClick={() => setPreviewOpen(false)}
+                            aria-label="Close website preview"
                           >
-                            <SelectTrigger className="h-9 text-xs">
-                              <SelectValue placeholder="No staffing request" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="none">No staffing request</SelectItem>
-                              {requisitions
-                                .filter((r) => r.status === "Pending")
-                                .map((r) => (
-                                  <SelectItem key={r.id} value={r.id}>
-                                    {r.id} — {r.position} ({r.department})
-                                  </SelectItem>
-                                ))}
-                            </SelectContent>
-                          </Select>
+                            <X className="h-4 w-4" />
+                          </Button>
                         </div>
-                      )}
-                      <div className="mt-2">{renderRequestedNote()}</div>
-                    </div>
-                    <div>
-                      <Tabs value={preview} onValueChange={setPreview}>
-                        <TabsList className="grid w-full grid-cols-4 gap-1">
-                          {platformMeta.map((p) => (
-                            <TabsTrigger
-                              key={p.key}
-                              value={p.key}
-                              className="min-w-0 px-1 text-[0.7rem]"
-                            >
-                              <p.icon className="mr-1 h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{p.key}</span>
-                            </TabsTrigger>
-                          ))}
-                        </TabsList>
-
-                        <TabsContent value="Website" className="mt-3 text-[0.7rem]">
-                          {renderShortPreview("Website")}
-                        </TabsContent>
-                        <TabsContent value="Indeed" className="mt-3 text-[0.7rem]">
-                          {renderShortPreview("Indeed")}
-                        </TabsContent>
-                        <TabsContent value="Facebook" className="mt-3 text-[0.7rem]">
-                          {renderShortPreview("Facebook")}
-                        </TabsContent>
-                        <TabsContent value="Instagram" className="mt-3 text-[0.7rem]">
-                          {renderShortPreview("Instagram")}
-                        </TabsContent>
-                      </Tabs>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <h2 className="font-display text-lg font-semibold">Preview</h2>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setDialogPreview(preview);
-                            setPreviewDialogOpen(true);
-                          }}
-                        >
-                          Preview post
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                        {/* Scrolls inside the card, so both columns end level
+                            whatever the draft length. */}
+                        <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1 text-sm">
+                          {renderWebsitePreview()}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setPreviewOpen(true)}
+                    >
+                      <Eye className="mr-2 h-4 w-4" /> Show website preview
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           )}
         </TabsContent>
       </Tabs>
-
-      <Dialog open={previewDialogOpen} onOpenChange={setPreviewDialogOpen}>
-        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">
-              {draft.title || "Untitled position"} — {dialogPreview} preview
-            </DialogTitle>
-            <DialogDescription>
-              Full-size preview of how this posting will appear on {dialogPreview}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-wrap gap-2">
-            {platformMeta.map((p) => (
-              <Button
-                key={p.key}
-                type="button"
-                size="sm"
-                variant={dialogPreview === p.key ? "default" : "outline"}
-                className="cursor-pointer"
-                onClick={() => setDialogPreview(p.key)}
-              >
-                <p.icon className="mr-1.5 h-3.5 w-3.5" />
-                {p.key}
-              </Button>
-            ))}
-          </div>
-          <div className="text-sm">
-            {dialogPreview === "Website" && renderWebsitePreview()}
-            {dialogPreview === "Indeed" && renderIndeedPreview()}
-            {dialogPreview === "Facebook" && renderFacebookPreview()}
-            {dialogPreview === "Instagram" && renderInstagramPreview()}
-          </div>
-        </DialogContent>
-      </Dialog>
 
       <Dialog
         open={newOpen || deptDialogOpen}
@@ -8030,9 +8783,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 <SelectContent>
                   {positionsForDepartment(pendingDept).map((p) => (
                     <SelectItem key={titleBlockKey(p)} value={titleBlockKey(p)}>
-                      {pendingDeptTitleCount(p.title) > 1
-                        ? `${p.title} · ${p.level}`
-                        : p.title}
+                      {pendingDeptTitleCount(p.title) > 1 ? `${p.title} · ${p.level}` : p.title}
                     </SelectItem>
                   ))}
                   {positionsForDepartment(pendingDept).length === 0 && (
@@ -8074,6 +8825,30 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             >
               <PencilRuler className="mr-2 h-4 w-4" /> Start job post
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={createdPostNotice !== null}
+        onOpenChange={(open) => {
+          if (!open) setCreatedPostNotice(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {createdPostNotice?.status === "Open" ? "Job post published" : "Job post created"}
+            </DialogTitle>
+            <DialogDescription>
+              “{createdPostNotice?.title}” has been{" "}
+              {createdPostNotice?.status === "Open"
+                ? "created and published to the careers website."
+                : "created and saved as a draft. Publish it when the content is ready."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setCreatedPostNotice(null)}>OK</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -8143,111 +8918,89 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[95vw] w-[95vw] lg:max-w-[1500px]">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Add Applicant</DialogTitle>
-            <DialogDescription>
-              {addPresetJob
-                ? `${addPresetJob.department} · Step ${addStep} of 2 — `
-                : `Step ${addStep} of 2 — `}
-              {addStep === 1
-                ? "upload documents and enter applicant details"
-                : "review the screening result"}
-            </DialogDescription>
           </DialogHeader>
 
           {addStep === 1 && (
             <div className="space-y-4">
               {/* Department — locked to the clicked job post for admins,
                   free choice of every department for the super admin. */}
-              <div className="space-y-2">
-                <Label>Department</Label>
-                <Select
-                  value={addDept}
-                  disabled={Boolean(addPresetJob)}
-                  onValueChange={(v) => {
-                    setAddDept(v);
-                    const first = knownPositions.find((p) => p.department === v);
-                    setAddForm((f) => ({ ...f, position: first?.title ?? "" }));
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {knownDepartments.map((d) => (
-                      <SelectItem key={d.code} value={d.name}>
-                        <span className="flex items-center gap-2">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Department</Label>
+                  <Select
+                    value={addDept}
+                    disabled={Boolean(addPresetJob)}
+                    onValueChange={(v) => {
+                      setAddDept(v);
+                      const first = knownPositions.find(
+                        (p) => p.department === v && postingIndicator(v, p.title),
+                      );
+                      setAddForm((f) => ({ ...f, position: first?.title ?? "" }));
+                    }}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {addDepartments.map((d) => (
+                        <SelectItem key={d.code} value={d.name}>
                           {d.name}
-                          {postingIndicator(d.name) && (
-                            <span className="rounded bg-success/15 px-1.5 py-0.5 text-[0.6rem] font-semibold text-success">
-                              Posting
-                            </span>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                        </SelectItem>
+                      ))}
+                      {addDepartments.length === 0 && (
+                        <div className="px-2 py-3 text-xs text-muted-foreground">
+                          No open job post — publish one first.
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Applying for — locked to the clicked job post for admins. */}
+                <div className="space-y-2">
+                  <Label>Applying for</Label>
+                  <Select
+                    value={addForm.position}
+                    disabled={Boolean(addPresetJob) || addPositions.length === 0}
+                    onValueChange={(v) => setAddForm({ ...addForm, position: v })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue
+                        placeholder={
+                          addPositions.length === 0
+                            ? "No open job post for this department"
+                            : "Select a position"
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {addPositions.map((p) => (
+                        <SelectItem key={p.id} value={p.title}>
+                          {p.title}
+                        </SelectItem>
+                      ))}
+                      {addPositions.length === 0 && (
+                        <div className="px-2 py-3 text-xs text-muted-foreground">
+                          No open job post for this department.
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              {/* Applying for — locked to the clicked job post for admins. */}
-              <div className="space-y-2">
-                <Label>Applying for</Label>
-                <Select
-                  value={addForm.position}
-                  disabled={Boolean(addPresetJob) || addPositions.length === 0}
-                  onValueChange={(v) => setAddForm({ ...addForm, position: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={
-                        addPositions.length === 0
-                          ? "No positions defined for this department"
-                          : "Select a position"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {addPositions.map((p) => (
-                      <SelectItem key={p.id} value={p.title}>
-                        <span className="flex items-center gap-2">
-                          {p.title}
-                          {postingIndicator(addDept, p.title) && (
-                            <span className="rounded bg-success/15 px-1.5 py-0.5 text-[0.6rem] font-semibold text-success">
-                              Posting
-                            </span>
-                          )}
-                        </span>
-                      </SelectItem>
-                    ))}
-                    {addPositions.length === 0 && (
-                      <div className="px-2 py-3 text-xs text-muted-foreground">
-                        No positions defined for this department.
-                      </div>
-                    )}
-                  </SelectContent>
-                </Select>
-                {!addPresetJob && (
-                  <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {!addPresetJob &&
+                addForm.position !== "" &&
+                addDept !== "" &&
+                !postingIndicator(addDept, addForm.position) && (
+                  <p className="flex items-start gap-1.5 text-xs font-medium text-destructive">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      Position not listed? Create it first in Core HCM → Departments &amp;
-                      Positions, then create and publish a job post — applicants can only be added
-                      to open postings with remaining slots.
+                      No available job post for {addForm.position} in {addDept} — the posting is
+                      closed, in draft, or full. Reopen or publish it before adding applicants.
                     </span>
                   </p>
                 )}
-                {!addPresetJob &&
-                  addForm.position !== "" &&
-                  addDept !== "" &&
-                  !postingIndicator(addDept, addForm.position) && (
-                    <p className="flex items-start gap-1.5 text-xs font-medium text-destructive">
-                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      <span>
-                        No available job post for {addForm.position} in {addDept} — the posting is
-                        closed, in draft, or full. Reopen or publish it before adding applicants.
-                      </span>
-                    </p>
-                  )}
-              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
@@ -8289,37 +9042,32 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
               <UnifiedDocumentsUploader
                 docs={unifiedDocs}
-                onChange={(next) => {
-                  // Route each newly added file through the replace-confirm
-                  // guard (protects typed / previously extracted details).
-                  // Files are always kept — only the auto-fill waits for confirm,
-                  // so the staged resume is never lost.
-                  const prevIds = new Set(unifiedDocs.map((d) => d.id));
-                  const added = next.filter((d) => !prevIds.has(d.id));
-                  setUnifiedDocs(next);
-                  if (added.length === 0) {
-                    return;
-                  }
-                  const hasExistingDetails = [addForm.name, addForm.email, addForm.phone, addForm.address].some(
-                    (v) => v.trim().length > 0,
-                  );
-                  const firstAdded = added[0];
-                  if (hasExistingDetails && firstAdded) {
-                    setPendingResume(firstAdded.file);
+                onChange={setUnifiedDocs}
+                onResumeRecognized={(file) => {
+                  // Fires once, only when a file is actually RECOGNIZED as the
+                  // resume (not merely the first upload). Details already on
+                  // the form are protected by the replace-confirm guard;
+                  // otherwise the four fields are filled once, automatically.
+                  const hasExistingDetails = [
+                    addForm.name,
+                    addForm.email,
+                    addForm.phone,
+                    addForm.address,
+                  ].some((v) => v.trim().length > 0);
+                  if (hasExistingDetails) {
+                    setPendingResume(file);
                     setReplaceOpen(true);
                     return;
                   }
-                  const pick = pickResumeDoc(next);
-                  if (pick) void autofillFromResume(pick.file, { overwrite: false });
-                }}
-                onResumePick={(file) => {
-                  if (file) void autofillFromResume(file, { overwrite: false });
+                  void autofillFromResume(file, { overwrite: false });
                 }}
                 title="Resume + supporting documents"
-                hint="Drop the resume + COE + certificates in any order — first file is expected to be the resume, but every file is recognized by content. Press Recognize files, then Run resume screening."
+                hint="Drop the resume + COE + certificates in any order — every file is auto-recognized. Details are filled from the first recognized resume, then you can run resume screening."
               />
               {resumeAutofilling && (
-                <p className="text-xs text-muted-foreground">Reading resume — filling contact fields…</p>
+                <p className="text-xs text-muted-foreground">
+                  Reading resume — filling contact fields…
+                </p>
               )}
               {/* OLD_RESUME_DROPZONE_REMOVED */}
               {/* Supporting docs auto-split inside the unified box above — no
@@ -8329,6 +9077,9 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 <Button
                   disabled={
                     screeningLoading ||
+                    // Files are auto-recognized right after upload — wait for
+                    // that to settle so the resume pick is always accurate.
+                    unifiedDocs.some((d) => d.status === "pending" || d.status === "classifying") ||
                     (!addPresetJob &&
                       addForm.position !== "" &&
                       addDept !== "" &&
@@ -8469,7 +9220,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   {(() => {
                     const detail = screenResult.detail;
                     const breakdown = detail?.score_breakdown;
-                    const passed = screenResult.score >= passing;
+                    // Use position-specific passing score when the job has one.
+                    const addPosId = addPresetJob?.positionId;
+                    const addPosOverride =
+                      addPosId != null ? positionOverrides[String(addPosId)] : undefined;
+                    const effectivePassing = addPosOverride?.passing_score ?? passing;
+                    const passed = screenResult.score >= effectivePassing;
                     const matched =
                       breakdown?.["skills"]?.matched_required ??
                       screenResult.entities.filter((e) => e.label === "SKILL").map((e) => e.value);
@@ -8590,29 +9346,46 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       );
                     }
                     const alt = detail?.alternative_job;
-                    const addVm = {
-                      score: screenResult.score,
-                      detail,
-                      /* Preview screening has no stored documents yet, so the
-                         ranking score equals the resume score here. */
-                      resumeScore: detail?.resume_match_score ?? screenResult.score,
-                      verification: detail?.document_verification ?? null,
-                      matched,
-                      missing,
-                      rows,
-                      skills: panelSkills,
-                      skillsRecognized: profileSkills.length > 0,
-                      recognizedRoles,
-                      unrecognizedRoles,
-                      workExperience,
-                      education,
-                      certifications,
-                      unrecognizedCertifications: unrecognizedCerts,
-                      personalInfo,
-                      yearsExperience,
-                      experienceMinYears: expMinYears,
-                      educationLabel,
-                    };
+                    const verification = detail?.document_verification ?? null;
+                    const docsChecked =
+                      (verification?.verified_count ?? 0) +
+                      (verification?.discrepancy_count ?? 0) +
+                      (verification?.unable_count ?? 0);
+                    /* The four pipeline stages HR reads in the applicant review:
+                       what was parsed, what was recognized, what matched, and
+                       which proofs were checked. */
+                    const stages = [
+                      {
+                        value: "extraction",
+                        label: "Extraction",
+                        result: detail ? "Parsed" : "Not run",
+                        ok: Boolean(detail),
+                      },
+                      {
+                        value: "recognition",
+                        label: "Recognition",
+                        result: `${panelSkills.length} skills · ${recognizedRoles.length} roles`,
+                        ok:
+                          panelSkills.length > 0 &&
+                          unrecognizedRoles.length === 0 &&
+                          unrecognizedCerts.length === 0,
+                      },
+                      {
+                        value: "matching",
+                        label: "Matching",
+                        result: `${matched.length}/${rows.length}`,
+                        ok: rows.length > 0 && missing.length === 0,
+                      },
+                      {
+                        value: "documents",
+                        label: "Documents",
+                        result:
+                          docsChecked > 0
+                            ? `${verification?.verified_count ?? 0}/${docsChecked}`
+                            : "None",
+                        ok: docsChecked > 0 && (verification?.discrepancy_count ?? 0) === 0,
+                      },
+                    ];
 
                     return (
                       <>
@@ -8625,184 +9398,242 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                           educationLabel={educationLabel}
                         />
 
-                        <div className="grid items-stretch gap-4 lg:grid-cols-3">
-                          <ResumeInfoPanel
-                            title="Key Information Extracted"
-                            variant="modal"
-                            skills={panelSkills}
-                            recognizedRoles={recognizedRoles}
-                            unrecognizedRoles={unrecognizedRoles}
-                            workExperience={workExperience}
-                            education={education}
-                            experienceYears={yearsExperience}
-                            certifications={certifications}
-                            personalInfo={personalInfo}
-                            skillsRecognized={profileSkills.length > 0}
-                            unrecognizedCertifications={unrecognizedCerts}
-                          />
-                          <RequirementMatchPanel rows={rows} experienceMinYears={expMinYears} />
-                          <ScreeningResumeDocsMatchDetail
-                            docs={detail?.preview_documents ?? []}
-                            loading={screeningLoading}
-                            resumeName={personalInfo.name ?? addForm.name}
-                            resumeEducation={education}
-                            resumeCertifications={certifications}
-                          />
-                        </div>
-
-                        {/* Supporting documents staged in this application */}
-                        <div className="rounded-xl border border-border bg-card p-5">
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="flex items-center gap-2 font-display text-base font-semibold">
-                              <FileCheck className="h-4.5 w-4.5 text-primary" /> Supporting Document
-                              Verification
-                            </h3>
-                            <Badge
-                              variant="outline"
-                              className="border-border bg-secondary text-secondary-foreground"
-                            >
-                              {verificationDocs.length} document
-                              {verificationDocs.length === 1 ? "" : "s"}
-                            </Badge>
-                          </div>
-                          <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
-                            {detail?.preview_documents && detail.preview_documents.length > 0
-                              ? `Checked against the resume in this preview — the ${screenResult.score}% score already includes this evidence. They will be re-verified after the applicant is saved.`
-                              : "Proofs staged with this application — they will be verified against the resume after the applicant is saved."}
-                          </p>
-                          {verificationDocs.length === 0 ? (
-                            <p className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
-                              <Info className="h-4 w-4 shrink-0" /> No verification papers staged.
-                              Upload a COE, certificate or credential in Step 2 (optional).
-                            </p>
-                          ) : (
-                            <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                              {verificationDocs.map((d, i) => {
-                                const preview =
-                                  detail?.preview_documents?.[i] ?? null;
-                                const status = preview?.verification_status
-                                  ? String(preview.verification_status)
-                                  : null;
-                                const badgeLabel =
-                                  status === "VERIFIED"
-                                    ? "Verified"
-                                    : status === "DISCREPANCY_FOUND"
-                                      ? "Discrepancy"
-                                      : status === "PENDING" || status === "PROCESSING"
-                                        ? status === "PENDING"
-                                          ? "Pending"
-                                          : "Checking"
-                                        : status === "UNABLE_TO_VERIFY"
-                                          ? "Unable to verify"
-                                          : "Staged";
-                                const badgeClass =
-                                  status === "VERIFIED"
-                                    ? "border-success/25 bg-success/10 text-success"
-                                    : status === "DISCREPANCY_FOUND"
-                                      ? "border-warning/30 bg-warning/10 text-warning-foreground"
-                                      : "border-border bg-secondary text-muted-foreground";
-                                return (
-                                <div
-                                  key={`${d.docType}-${d.file.name}-${i}`}
-                                  className="rounded-lg border border-border/70 p-3"
-                                >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive">
-                                      <FileText className="h-4 w-4" />
-                                    </span>
-                                    <Badge
-                                      variant="outline"
-                                      className={`text-[0.65rem] ${badgeClass}`}
-                                      title={
-                                        preview?.verification_result?.summary ??
-                                        "Staged with this application"
-                                      }
-                                    >
-                                      {badgeLabel}
-                                    </Badge>
-                                  </div>
-                                  <p
-                                    className="mt-2 truncate text-xs font-semibold"
-                                    title={d.title}
+                        <Tabs
+                          value={addStageTab}
+                          onValueChange={setAddStageTab}
+                          className="w-full space-y-4"
+                        >
+                          <TabsList className="grid h-auto w-full grid-cols-2 gap-2 bg-transparent p-0 sm:grid-cols-4">
+                            {stages.map((stage, i) => (
+                              <TabsTrigger
+                                key={stage.value}
+                                value={stage.value}
+                                className="flex h-auto w-full cursor-pointer flex-col items-start justify-start gap-1 whitespace-normal rounded-lg border border-border bg-card px-2.5 py-2 text-left shadow-none data-[state=active]:border-primary/40 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none"
+                              >
+                                <span className="flex items-center gap-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                                  <span
+                                    className={cn(
+                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold tabular-nums",
+                                      stage.ok
+                                        ? "bg-success text-success-foreground"
+                                        : "bg-muted-foreground/20 text-muted-foreground",
+                                    )}
                                   >
-                                    {d.title}
-                                  </p>
-                                  <p className="truncate text-[0.7rem] text-muted-foreground">
-                                    {d.docType} · {d.originalCopy ? "Original" : "Copy"}
-                                  </p>
-                                  <div className="mt-2 flex gap-1.5">
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-7 flex-1 px-2 text-[0.7rem]"
-                                      onClick={() => openLocalFile(d.file)}
-                                    >
-                                      <Eye className="mr-1 h-3 w-3" /> View
-                                    </Button>
-                                    <Button
-                                      size="sm"
-                                      variant="outline"
-                                      className="h-7 flex-1 px-2 text-[0.7rem]"
-                                      onClick={() => downloadLocalFile(d.file)}
-                                    >
-                                      <Download className="mr-1 h-3 w-3" /> Download
-                                    </Button>
-                                  </div>
+                                    {i + 1}
+                                  </span>
+                                  {stage.label}
+                                </span>
+                                <span
+                                  className={cn(
+                                    "w-full truncate text-xs font-semibold",
+                                    stage.ok ? "text-success" : "text-foreground",
+                                  )}
+                                  title={stage.result}
+                                >
+                                  {stage.result}
+                                </span>
+                              </TabsTrigger>
+                            ))}
+                          </TabsList>
+
+                          <TabsContent value="extraction" className="mt-0">
+                            <ResumeInfoPanel
+                              title="Extracted Information"
+                              variant="modal"
+                              focus="profile"
+                              skills={panelSkills}
+                              recognizedRoles={recognizedRoles}
+                              unrecognizedRoles={unrecognizedRoles}
+                              workExperience={workExperience}
+                              education={education}
+                              experienceYears={yearsExperience}
+                              certifications={certifications}
+                              personalInfo={personalInfo}
+                              skillsRecognized={profileSkills.length > 0}
+                              unrecognizedCertifications={unrecognizedCerts}
+                            />
+                          </TabsContent>
+
+                          <TabsContent value="recognition" className="mt-0">
+                            <ResumeInfoPanel
+                              title="Recognized Entities"
+                              variant="modal"
+                              focus="entities"
+                              skills={panelSkills}
+                              recognizedRoles={recognizedRoles}
+                              unrecognizedRoles={unrecognizedRoles}
+                              workExperience={workExperience}
+                              education={education}
+                              experienceYears={yearsExperience}
+                              certifications={certifications}
+                              personalInfo={personalInfo}
+                              skillsRecognized={profileSkills.length > 0}
+                              unrecognizedCertifications={unrecognizedCerts}
+                            />
+                          </TabsContent>
+
+                          <TabsContent value="matching" className="mt-0">
+                            <RequirementMatchPanel rows={rows} experienceMinYears={expMinYears} />
+                          </TabsContent>
+
+                          <TabsContent value="documents" className="mt-0 space-y-4">
+                            {/* Supporting documents staged in this application */}
+                            <div className="rounded-xl border border-border bg-card p-5">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="flex items-center gap-2 font-display text-base font-semibold">
+                                  <FileCheck className="h-4.5 w-4.5 text-primary" /> Supporting
+                                  Document Verification
+                                </h3>
+                                <Badge
+                                  variant="outline"
+                                  className="border-border bg-secondary text-secondary-foreground"
+                                >
+                                  {verificationDocs.length} document
+                                  {verificationDocs.length === 1 ? "" : "s"}
+                                </Badge>
+                              </div>
+                              <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+                                {detail?.preview_documents && detail.preview_documents.length > 0
+                                  ? `Checked against the resume in this preview — the ${screenResult.score}% score already includes this evidence. They will be re-verified after the applicant is saved.`
+                                  : "Proofs staged with this application — they will be verified against the resume after the applicant is saved."}
+                              </p>
+                              {verificationDocs.length === 0 ? (
+                                <p className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
+                                  <Info className="h-4 w-4 shrink-0" /> No verification papers
+                                  staged. Add a COE, certificate or credential with the resume
+                                  (optional).
+                                </p>
+                              ) : (
+                                <div className="mt-3 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(260px,1fr))]">
+                                  {verificationDocs.map((d, i) => {
+                                    const preview = detail?.preview_documents?.[i] ?? null;
+                                    const status = preview?.verification_status
+                                      ? String(preview.verification_status)
+                                      : null;
+                                    const badgeLabel =
+                                      status === "VERIFIED"
+                                        ? "Verified"
+                                        : status === "DISCREPANCY_FOUND"
+                                          ? "Discrepancy"
+                                          : status === "PENDING" || status === "PROCESSING"
+                                            ? status === "PENDING"
+                                              ? "Pending"
+                                              : "Checking"
+                                            : status === "UNABLE_TO_VERIFY"
+                                              ? "Unable to verify"
+                                              : "Staged";
+                                    const badgeClass =
+                                      status === "VERIFIED"
+                                        ? "border-success/25 bg-success/10 text-success"
+                                        : status === "DISCREPANCY_FOUND"
+                                          ? "border-warning/30 bg-warning/10 text-warning-foreground"
+                                          : "border-border bg-secondary text-muted-foreground";
+                                    return (
+                                      <div
+                                        key={`${d.docType}-${d.file.name}-${i}`}
+                                        className="rounded-lg border border-border/70 p-3"
+                                      >
+                                        <div className="flex items-start justify-between gap-2">
+                                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive">
+                                            <FileText className="h-4 w-4" />
+                                          </span>
+                                          <Badge
+                                            variant="outline"
+                                            className={`text-[0.65rem] ${badgeClass}`}
+                                            title={
+                                              preview?.verification_result?.summary ??
+                                              "Staged with this application"
+                                            }
+                                          >
+                                            {badgeLabel}
+                                          </Badge>
+                                        </div>
+                                        <p
+                                          className="mt-2 truncate text-xs font-semibold"
+                                          title={d.title}
+                                        >
+                                          {d.title}
+                                        </p>
+                                        <p className="truncate text-[0.7rem] text-muted-foreground">
+                                          {d.docType} · {d.originalCopy ? "Original" : "Copy"}
+                                        </p>
+                                        <div className="mt-2 flex gap-1.5">
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 flex-1 px-2 text-[0.7rem]"
+                                            onClick={() => openLocalFile(d.file)}
+                                          >
+                                            <Eye className="mr-1 h-3 w-3" /> View
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 flex-1 px-2 text-[0.7rem]"
+                                            onClick={() => downloadLocalFile(d.file)}
+                                          >
+                                            <Download className="mr-1 h-3 w-3" /> Download
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
                                 </div>
-                                );
-                              })}
+                              )}
                             </div>
-                          )}
-                        </div>
 
-                        <ScreeningDetailsAccordion
-                          detail={detail}
-                          variant="modal"
-                          position={addForm.position || "Position"}
-                          score={screenResult.score}
-                          vm={addVm}
-                        />
+                            <ScreeningResumeDocsMatchDetail
+                              docs={detail?.preview_documents ?? []}
+                              loading={screeningLoading}
+                              resumeName={personalInfo.name ?? addForm.name}
+                              resumeEducation={education}
+                              resumeCertifications={certifications}
+                            />
 
-                        {/* Alternative job recommendation */}
-                        {alt && (
-                          <div className="rounded-md border border-warning/40 bg-warning/5 p-3 text-sm">
-                            <p className="font-medium text-warning">
-                              Recommended alternative: {alt.title} (
-                              {Math.round(alt.alternative_match_score ?? 0)}%)
-                            </p>
-                            {alt.reason && (
-                              <p className="mt-1 text-xs text-muted-foreground">{alt.reason}</p>
+                            {/* Alternative job recommendation */}
+                            {alt && (
+                              <div className="rounded-xl border border-warning/40 bg-warning/5 p-4 text-sm">
+                                <p className="font-medium text-warning-foreground">
+                                  Recommended alternative: {alt.title} (
+                                  {Math.round(alt.alternative_match_score ?? 0)}%)
+                                </p>
+                                {alt.reason && (
+                                  <p className="mt-1 text-xs text-muted-foreground">{alt.reason}</p>
+                                )}
+                              </div>
                             )}
-                          </div>
-                        )}
+                          </TabsContent>
+                        </Tabs>
 
                         {/* Recommendation */}
-                        <div
-                          className={cn(
-                            "rounded-md border p-3 text-sm",
-                            passed
-                              ? "border-success/30 bg-success/10 text-success"
-                              : "border-destructive/30 bg-destructive/10 text-destructive",
-                          )}
-                        >
-                          <p className="font-medium">
-                            {passed
-                              ? "Recommendation: Move forward — the applicant is saved to the applicant list for interview scheduling."
-                              : "Recommendation: Save for review or refer to a better-matching role in Applicant Management."}
-                          </p>
-                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div
+                            className={cn(
+                              "min-w-0 flex-1 rounded-md border p-3 text-sm",
+                              passed
+                                ? "border-success/30 bg-success/10 text-success"
+                                : "border-destructive/30 bg-destructive/10 text-destructive",
+                            )}
+                          >
+                            <p className="font-medium">
+                              {passed
+                                ? "Recommendation: Move forward — the applicant is saved to the applicant list for interview scheduling."
+                                : "Recommendation: Save for review or refer to a better-matching role in Applicant Management."}
+                            </p>
+                          </div>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="cursor-pointer"
-                          onClick={() => {
-                            toast("Re-running resume analysis…");
-                            runScreening();
-                          }}
-                        >
-                          <ScanLine className="mr-2 h-4 w-4" /> Retry analysis
-                        </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="cursor-pointer"
+                            onClick={() => {
+                              toast("Re-running resume analysis…");
+                              runScreening();
+                            }}
+                          >
+                            <ScanLine className="mr-2 h-4 w-4" /> Retry analysis
+                          </Button>
+                        </div>
                       </>
                     );
                   })()}
@@ -8820,46 +9651,6 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         </DialogContent>
       </Dialog>
 
-      {/* CONTENT TEMPLATE CONFIRMATION — fill all components */}
-      <Dialog open={confirmTemplateOpen} onOpenChange={setConfirmTemplateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Use this template?</DialogTitle>
-            <DialogDescription>
-              This will fill all components in the builder with &quot;{pendingTemplateJob?.title}
-              &quot;
-              {pendingTemplateJob ? ` — ${pendingTemplateJob.department}` : ""} data. Missing
-              components will be automatically created. Continue?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setConfirmTemplateOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => {
-                if (!pendingTemplateJob) return;
-                const seeded = jobToDraft(pendingTemplateJob);
-                setDraft(seeded);
-                setBlocks(fullBlocks);
-                setEditingJobId(pendingTemplateJob.id);
-                setSourceReqId(null);
-                setLinkedReqId(null);
-                setMode("template");
-                setBuilderStarted(true);
-                setSavedSnapshot(snapshotOf(seeded, fullBlocks));
-                setConfirmTemplateOpen(false);
-                toast.success(
-                  `Template "${pendingTemplateJob.title}" applied — all components filled`,
-                );
-              }}
-            >
-              Fill all components
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* AI GENERATE CONFIRMATION — replaces the 6 filled content blocks */}
       <Dialog open={confirmGenerateOpen} onOpenChange={setConfirmGenerateOpen}>
         <DialogContent className="sm:max-w-md">
@@ -8868,7 +9659,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             <DialogDescription>
               This will replace the current Job Description, Key Responsibilities, Qualifications,
               Additional Info, Application Instruction and About Company with AI-generated content
-              grounded in your screening vocabulary. Continue?
+              grounded in your screening vocabulary.
+              {!lines(draft.skills).length && (
+                <>
+                  {" "}
+                  Screening Requirements are empty, so they get filled from the Reference Data terms
+                  the copy uses — the same pass adopts any certificates it names and sets the
+                  education / experience levels it asks for. Continue?
+                </>
+              )}
+              {lines(draft.skills).length > 0 && " Continue?"}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -8905,46 +9705,164 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             <DialogTitle>Replace the requirements already on this post?</DialogTitle>
             <DialogDescription>
               This draft already has screening requirements. Applying “
-              {pendingTemplate?.template.name}” for {pendingTemplate?.positionLabel} will
-              replace them.
+              {pendingTemplate?.template.name}” for {pendingTemplate?.positionLabel} will replace
+              its skills, certifications and education / experience levels with the template's.
             </DialogDescription>
           </DialogHeader>
           {pendingTemplate && (
             <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs leading-relaxed">
               {(() => {
-                const cur = draft.skills
-                  .split("\n")
-                  .map((l) => l.trim())
-                  .filter(Boolean);
-                const curSet = new Set(cur.map((c) => c.toLowerCase()));
-                const incoming = pendingTemplate.template.items
-                  .filter((i) => i.entity_type === "skill")
-                  .map((i) => i.value);
-                const incSet = new Set(incoming.map((c) => c.trim().toLowerCase()));
-                const add = incoming.filter((s) => !curSet.has(s.trim().toLowerCase()));
-                const rem = cur.filter((s) => !incSet.has(s.toLowerCase()));
+                const split = (s: string) =>
+                  s
+                    .split("\n")
+                    .map((l) => l.trim())
+                    .filter(Boolean);
+                const key = (s: string) => s.trim().toLowerCase();
+                const curSkills = split(draft.skills);
+                const curQual = split(draft.qualifications);
+                const parts = templateRequirementParts(pendingTemplate.template);
+
+                /* Preview the same sets apply() swaps: every template piece not
+                   already on the draft (+), every requirement line on the draft
+                   not in the template (−). */
+                const curSkillsSet = new Set(curSkills.map(key));
+                const tplSkillsSet = new Set(parts.skills.map(key));
+                const curQualSet = new Set(curQual.map(key));
+                const tplRoleLines = parts.lines.filter((l) => EXPERIENCE_ROLE_LINE_RE.test(l));
+                const tplNoteLines = parts.lines.filter(
+                  (l) => EDUCATION_NOTE_LINE_RE.test(l) || EXPERIENCE_NOTE_LINE_RE.test(l),
+                );
+                const tplCertSet = new Set(parts.certifications.map(key));
+                const tplRoleSet = new Set(tplRoleLines.map(key));
+                const tplNoteSet = new Set(tplNoteLines.map(key));
+                const noteLine = (l: string) =>
+                  EDUCATION_NOTE_LINE_RE.test(l) || EXPERIENCE_NOTE_LINE_RE.test(l);
+
+                const rows = [
+                  {
+                    label: "Skills",
+                    add: parts.skills.filter((s) => !curSkillsSet.has(key(s))),
+                    remove: curSkills.filter((s) => !tplSkillsSet.has(key(s))),
+                  },
+                  {
+                    label: "Certifications",
+                    add: parts.certifications.filter((c) => !curQualSet.has(key(c))),
+                    remove: curQual.filter(
+                      (l) => CERTIFICATION_LINE_RE.test(l) && !tplCertSet.has(key(l)),
+                    ),
+                  },
+                  {
+                    label: "Job roles",
+                    add: tplRoleLines.filter((l) => !curQualSet.has(key(l))),
+                    remove: curQual.filter(
+                      (l) => EXPERIENCE_ROLE_LINE_RE.test(l) && !tplRoleSet.has(key(l)),
+                    ),
+                  },
+                  {
+                    label: "Education / experience notes",
+                    add: tplNoteLines.filter((l) => !curQualSet.has(key(l))),
+                    remove: curQual.filter((l) => noteLine(l) && !tplNoteSet.has(key(l))),
+                  },
+                ].filter((r) => r.add.length > 0 || r.remove.length > 0);
+
+                /* Replacing swaps the accepted level chips for the template's. */
+                const levelChanges: { label: string; from: string; to: string }[] = [];
+                const levelRow = (
+                  label: string,
+                  current: string[],
+                  incoming: readonly string[],
+                ): string => {
+                  if (incoming.length === 0) return "";
+                  const added = incoming.filter((l) => !current.some((c) => key(c) === key(l)));
+                  const removed = current.filter((c) => !incoming.some((l) => key(c) === key(l)));
+                  if (added.length === 0 && removed.length === 0) return "";
+                  return [
+                    added.length ? `+ ${added.join(", ")}` : "",
+                    removed.length ? `− ${removed.join(", ")}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                };
+                const educationRow = levelRow(
+                  "Education levels",
+                  draft.educationLevels,
+                  parts.educationLevels,
+                );
+                const experienceRow = levelRow(
+                  "Experience levels",
+                  draft.experienceLevels,
+                  parts.experienceLevels,
+                );
+                [
+                  { label: "Education levels", text: educationRow },
+                  { label: "Experience levels", text: experienceRow },
+                ].forEach((r) => {
+                  if (r.text) levelChanges.push({ label: r.label, from: "", to: r.text });
+                });
+                const levelsKept: string[] = [];
+                if (parts.educationLevels.length === 0) levelsKept.push("education");
+                if (parts.experienceLevels.length === 0) levelsKept.push("experience");
+
                 return (
                   <>
-                    <p>
-                      <span className="font-medium">+ will add:</span>{" "}
-                      {add.length ? add.join(", ") : "nothing"}
-                    </p>
-                    <p className="mt-1">
-                      <span className="font-medium">− will remove:</span>{" "}
-                      {rem.length ? rem.join(", ") : "nothing"}
-                    </p>
+                    {rows.map((r) => (
+                      <p key={r.label} className="mt-1 first:mt-0">
+                        <span className="font-medium">{r.label}:</span>{" "}
+                        {r.add.length > 0 && (
+                          <span className="text-success">+ {r.add.join(", ")}</span>
+                        )}
+                        {r.add.length > 0 && r.remove.length > 0 && " · "}
+                        {r.remove.length > 0 && (
+                          <span className="text-destructive">− {r.remove.join(", ")}</span>
+                        )}
+                      </p>
+                    ))}
+                    {levelChanges.map((c) => (
+                      <p key={c.label} className="mt-1">
+                        <span className="font-medium">{c.label}:</span> {c.to}
+                      </p>
+                    ))}
+                    {levelsKept.length > 0 && (
+                      <p className="mt-1 italic text-muted-foreground">
+                        {levelsKept.join(" / ")} level{levelsKept.length === 1 ? "" : "s"} stay
+                        unchanged — this template defines none.
+                      </p>
+                    )}
+                    {rows.length === 0 && levelChanges.length === 0 && levelsKept.length === 0 && (
+                      <p>Nothing on this draft changes — it already matches the template.</p>
+                    )}
                   </>
                 );
               })()}
             </div>
           )}
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setPendingTemplate(null)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                /* Kept requirements are now carried over from the previous
+                   role, not handed down by the new position's template — the
+                   only case that keeps matching provenance is the same
+                   template being re-confirmed. */
+                if (appliedTemplate?.template_id !== pendingTemplate?.template.template_id) {
+                  setAppliedTemplate(null);
+                }
+                setPendingTemplate(null);
+              }}
+            >
               Keep what I have
             </Button>
             <Button
               onClick={() => {
-                if (pendingTemplate) applyRequirementTemplateToDraft(pendingTemplate.template);
+                if (pendingTemplate) {
+                  /* True replace: skills, certifications, role lines and the
+                     education / experience levels become the template's (the
+                     dialog's "+ / −" preview), instead of merging into what is
+                     there. */
+                  applyRequirementTemplateToDraft(pendingTemplate.template, {
+                    replaceRequirements: true,
+                  });
+                }
                 setPendingTemplate(null);
               }}
             >
@@ -8965,9 +9883,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           <DialogHeader>
             <DialogTitle>Generate with AI</DialogTitle>
             <DialogDescription>
-              Tick only what you want written. The six values below are always sent as
-              context — the AI never writes them, it only writes the prose, grounded on
-              them.
+              Tick only what you want written. The values below are always sent as context — the AI
+              never writes them, it only writes the prose, grounded on them.
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border border-border/60 bg-secondary/30 p-3">
@@ -8979,27 +9896,67 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               <span className="font-medium">{draft.title || "—"}</span>
               <span className="text-muted-foreground">Department</span>
               <span className="font-medium">{draft.department || "—"}</span>
+              {sourceReq && (
+                <>
+                  <span className="text-muted-foreground">Requested note</span>
+                  <span className="leading-relaxed">
+                    {sourceReq.justification ? (
+                      <span className="italic">“{sourceReq.justification}”</span>
+                    ) : (
+                      <span className="italic text-muted-foreground">none on {sourceReq.id}</span>
+                    )}
+                  </span>
+                </>
+              )}
               <span className="text-muted-foreground">Skills</span>
               <span>
-                {lines(draft.skills).length ? (
-                  <span className="flex flex-wrap gap-1">
-                    {lines(draft.skills).map((s) => (
-                      <Badge key={s} variant="secondary" className="text-[0.65rem]">
-                        {s}
-                      </Badge>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="italic text-muted-foreground">none</span>
-                )}
+                {(() => {
+                  const skillLines = lines(draft.skills);
+                  if (skillLines.length) {
+                    return (
+                      <span className="flex flex-wrap gap-1">
+                        {skillLines.map((s) => (
+                          <Badge key={s} variant="secondary" className="text-[0.65rem]">
+                            {s}
+                          </Badge>
+                        ))}
+                      </span>
+                    );
+                  }
+                  /* No screening requirements on the post: the AI grounds on the
+                     Reference Data vocabulary instead — show what it will use. */
+                  if (referenceSkillTerms.length) {
+                    return (
+                      <span className="block space-y-1">
+                        <span className="flex flex-wrap gap-1">
+                          {referenceSkillTerms.slice(0, 12).map((s) => (
+                            <Badge key={s} variant="outline" className="text-[0.65rem]">
+                              {s}
+                            </Badge>
+                          ))}
+                          {referenceSkillTerms.length > 12 && (
+                            <span className="self-center text-[0.65rem] text-muted-foreground">
+                              +{referenceSkillTerms.length - 12} more
+                            </span>
+                          )}
+                        </span>
+                        <span className="block text-[0.65rem] italic text-muted-foreground">
+                          No screening requirements yet — grounded on {referenceSkillTerms.length}{" "}
+                          Reference Data term{referenceSkillTerms.length === 1 ? "" : "s"}. The ones
+                          the copy uses are added here when you generate, along with any certificate
+                          it names and the education / experience levels it asks for.
+                        </span>
+                      </span>
+                    );
+                  }
+                  return <span className="italic text-muted-foreground">none</span>;
+                })()}
               </span>
               <span className="text-muted-foreground">Certificate</span>
               <span>
                 {(() => {
                   const certs = lines(draft.qualifications).filter((l) =>
-                    /nc\s*(i{1,3}|iv|1-4)|tesda|certificate|certification|license|licence|food handler/i.test(
-                      l,
-                    ),
+                    CERTIFICATION_LINE_RE.test(l),
                   );
                   return certs.length ? (
                     <span className="flex flex-wrap gap-1">
@@ -9015,9 +9972,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 })()}
               </span>
               <span className="text-muted-foreground">Education</span>
-              <span className="font-medium">{draft.educationLevel || "—"}</span>
+              <span className="font-medium">
+                {draft.educationLevels.length ? draft.educationLevels.join(" or ") : "—"}
+              </span>
               <span className="text-muted-foreground">Experience</span>
-              <span className="font-medium">{draft.experienceLevel || "—"}</span>
+              <span className="font-medium">
+                {draft.experienceLevels.length ? draft.experienceLevels.join(" or ") : "—"}
+              </span>
             </div>
           </div>
           <p className="mt-3 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -9027,10 +9988,26 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             {(
               [
                 ["description", "Job Description", "e.g. warm and service-led, not corporate"],
-                ["responsibilities", "Key Responsibilities", "e.g. keep duties to guest-facing work, 6 lines"],
-                ["qualifications", "Qualifications", "e.g. repeat the required certificates verbatim"],
-                ["additional", "Additional Info", "e.g. list perks and shift details, skip anything we cannot promise"],
-                ["instructions", "Application Instruction", "e.g. mention walk-in at the HR Office"],
+                [
+                  "responsibilities",
+                  "Key Responsibilities",
+                  "e.g. keep duties to guest-facing work, 6 lines",
+                ],
+                [
+                  "qualifications",
+                  "Qualifications",
+                  "e.g. repeat the required certificates verbatim",
+                ],
+                [
+                  "additional",
+                  "Additional Info",
+                  "e.g. list perks and shift details, skip anything we cannot promise",
+                ],
+                [
+                  "instructions",
+                  "Application Instruction",
+                  "e.g. mention walk-in at the HR Office",
+                ],
                 ["about", "About Company", "e.g. two sentences, no history lecture"],
               ] as const
             ).map(([key, label, ph]) => (
@@ -9065,7 +10042,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       <ul className="mt-0.5 list-disc pl-4 text-[0.7rem] text-muted-foreground">
                         {r.reused.map((t) => (
                           <li key={t}>
-                            ✓ reused a term from your skills →{" "}
+                            {r.reusedPrefix ?? "✓ reused a term from your skills"} →{" "}
                             <span className="font-medium text-foreground">{t}</span>
                           </li>
                         ))}
@@ -9086,16 +10063,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           )}
           <DialogFooter className="gap-2">
             <span className="mr-auto text-[0.65rem] text-muted-foreground">
-              Grounded in your vocabulary
+              {lines(draft.skills).length
+                ? "Grounded in your screening requirements and vocabulary"
+                : referenceSkillTerms.length
+                  ? "Grounded in the Reference Data vocabulary — screening requirements get filled from it"
+                  : "Grounded in your vocabulary"}
               {aiUsage ? ` · ${aiUsage.used_today} draft(s) today` : ""}
             </span>
             <Button variant="outline" onClick={() => setAiModalOpen(false)}>
               Close
             </Button>
             <Button
-              disabled={
-                generatingDraft || !AI_CONTENT_BLOCKS.some((b) => aiChecked[b])
-              }
+              disabled={generatingDraft || !AI_CONTENT_BLOCKS.some((b) => aiChecked[b])}
               onClick={() => void runGenerateDraft()}
             >
               {generatingDraft ? (
@@ -9158,31 +10137,15 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               className="min-w-0 max-w-full break-words"
               style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
             >
-              The form already has details
-              {addResumeFile ? (
-                <>
-                  {" "}
-                  from "
-                  <span
-                    className="break-words"
-                    style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
-                  >
-                    {addFileName}
-                  </span>
-                  "
-                </>
-              ) : (
-                " you"
-              )}{" "}
-              entered. Uploading "
+              The form already has details entered. Using "
               <span
                 className="break-words"
                 style={{ overflowWrap: "anywhere", wordBreak: "break-word" }}
               >
                 {pendingResume?.name ?? "this resume"}
               </span>
-              " will overwrite Full name, Email, Contact number and Address with the values
-              extracted from it.
+              " — recognized as a resume — will overwrite Full name, Email, Contact number and
+              Address with the values extracted from it.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
@@ -9238,78 +10201,65 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
       {/* SCREENING SETUP DIALOG — moved from Applicant Management header */}
       <Dialog open={screeningOpen} onOpenChange={setScreeningOpen}>
-        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden p-0 sm:max-w-4xl">
+        <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden p-0 sm:max-w-4xl">
           <Tabs
             value={screeningTab}
             onValueChange={setScreeningTab}
             className="flex min-h-0 w-full flex-1 flex-col"
           >
             {/* Header + live NLP service status */}
-            <div className="space-y-3 border-b border-border px-6 pb-4 pt-6">
-              <DialogHeader className="space-y-2 text-left">
-                <DialogTitle className="flex items-center gap-2 font-display text-2xl">
-                  <ScanLine className="h-5 w-5 text-primary" /> Screening Setup
-                </DialogTitle>
-                <DialogDescription>
-                  Requirement Templates — the requirement entities a resume must satisfy per
-                  position, ready to apply in a job post. Scoring — how resumes are scored.
-                  Reference Data — the vocabulary the model recognizes in resumes, one section per
-                  entity type with bulk upload. Reported Entities — unrecognized entities flagged
-                  from screening results, ready to add. Saved settings apply to every new screening
-                  run.
-                </DialogDescription>
+            <div className="border-b border-border px-5 pb-3 pt-5 sm:px-6">
+              <DialogHeader className="space-y-0 pr-8 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <DialogTitle className="font-display text-xl">Screening Setup</DialogTitle>
+                  <DialogDescription className="sr-only">
+                    Templates, scoring and vocabulary used by every screening run.
+                  </DialogDescription>
+                  <span
+                    title={
+                      nlpStatus === null
+                        ? "Checking the NLP service…"
+                        : nlpStatus.online
+                          ? `NLP service: ${nlpStatus.base_model ?? "spaCy"}${nlpStatus.custom_ner_loaded ? " · custom NER loaded" : " · custom NER not loaded"}`
+                          : "Resume screening fails until the NLP service is running on port 8001."
+                    }
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.68rem] font-medium",
+                      nlpStatus && !nlpStatus.online
+                        ? "border-destructive/40 bg-destructive/10 text-destructive"
+                        : "border-border bg-muted/40 text-muted-foreground",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        nlpStatus === null
+                          ? "bg-muted-foreground"
+                          : nlpStatus.online
+                            ? "bg-success"
+                            : "bg-destructive animate-pulse",
+                      )}
+                    />
+                    {nlpStatus === null
+                      ? "Checking NLP…"
+                      : nlpStatus.online
+                        ? "NLP online"
+                        : "NLP offline"}
+                  </span>
+                </div>
               </DialogHeader>
 
-              <div
-                className={cn(
-                  "flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs",
-                  nlpStatus?.online
-                    ? "border-success/40 bg-success/10 text-success"
-                    : "border-destructive/40 bg-destructive/10 text-destructive",
-                )}
-              >
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full",
-                    nlpStatus?.online ? "bg-success" : "bg-destructive animate-pulse",
-                  )}
-                />
-                {nlpStatus === null ? (
-                  <span className="text-muted-foreground">Checking NLP service…</span>
-                ) : nlpStatus.online ? (
-                  <>
-                    <span className="font-medium">NLP service online</span>
-                    <Badge variant="secondary">{nlpStatus.base_model ?? "spaCy"}</Badge>
-                    {nlpStatus.custom_ner_loaded ? (
-                      <Badge variant="secondary">Custom NER model loaded</Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="border-warning/40 text-warning-foreground"
-                      >
-                        Custom NER not loaded
-                      </Badge>
-                    )}
-                  </>
-                ) : (
-                  <span className="font-medium">
-                    NLP service offline — resume screening will fail until it is running on port
-                    8001.
-                  </span>
-                )}
-              </div>
-
-              <TabsList className="h-auto w-full justify-start rounded-lg border border-border/70 bg-muted/70 p-1">
+              <TabsList className="mt-3">
                 {[
-                  { value: "templates", label: "Requirement Templates", icon: ClipboardList },
+                  { value: "templates", label: "Templates", icon: ClipboardList },
                   { value: "scoring", label: "Scoring", icon: Sliders },
                   { value: "reference", label: "Reference Data", icon: Database },
-                  { value: "reported", label: "Reported Entities", icon: Flag },
+                  { value: "reported", label: "Reported", icon: Flag },
                 ].map((t) => (
                   <TabsTrigger
                     key={t.value}
                     value={t.value}
-                    className="flex flex-1 items-center gap-1.5 rounded-md px-3 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+                    className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-medium"
                   >
                     <t.icon className="h-3.5 w-3.5" /> {t.label}
                   </TabsTrigger>
@@ -9318,16 +10268,65 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             </div>
 
             {/* Scrollable tab content */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
               <TabsContent value="scoring" className="mt-0">
-                <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+                {/* Position scope selector — lets HR customise weights per role */}
+                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
+                  <div className="mr-auto space-y-0.5">
+                    <p className="text-xs font-semibold text-foreground">Configuration scope</p>
+                    <p className="text-[0.7rem] leading-snug text-muted-foreground">
+                      {scoringPositionId === "general"
+                        ? "Applies to every position without a specific override."
+                        : "Override for this position only — others use the general config."}
+                    </p>
+                  </div>
+                  <Select value={scoringPositionId} onValueChange={handleScoringPositionChange}>
+                    <SelectTrigger className="h-8 w-56 text-xs">
+                      <SelectValue placeholder="Select scope" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="general" className="text-xs">
+                        General (all positions)
+                      </SelectItem>
+                      {knownPositions
+                        .filter((p) => p.dbId != null)
+                        .map((p) => (
+                          <SelectItem key={p.dbId} value={String(p.dbId)} className="text-xs">
+                            <span className="flex items-center gap-1.5">
+                              {p.title}
+                              {String(p.dbId) in positionOverrides && (
+                                <Badge
+                                  variant="secondary"
+                                  className="ml-1 px-1 py-0 text-[0.6rem] leading-tight"
+                                >
+                                  Custom
+                                </Badge>
+                              )}
+                            </span>
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  {hasPositionOverride && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 cursor-pointer gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+                      disabled={savingConfig}
+                      onClick={resetPositionOverride}
+                    >
+                      <Undo2 className="h-3.5 w-3.5" /> Reset to general
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid gap-5 lg:grid-cols-2">
                   {/* Criteria weights */}
                   <div className="space-y-3">
                     <div>
                       <h3 className="text-sm font-semibold">Criteria weights</h3>
-                      <p className="text-xs text-muted-foreground">
-                        How much each criterion contributes to the match score. Enabled weights must
-                        total 100%.
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        How much each part of the resume counts. Enabled weights should total 100%.
                       </p>
                     </div>
                     {criteria.map((c, idx) => (
@@ -9395,16 +10394,16 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     </div>
                   </div>
 
-                  {/* Thresholds + preview */}
-                  <div className="space-y-4">
+                  {/* Thresholds */}
+                  <div className="space-y-3">
                     <div>
-                      <h3 className="text-sm font-semibold">Passing thresholds</h3>
-                      <p className="text-xs text-muted-foreground">
-                        Cut-offs that decide how a screened resume is classified.
+                      <h3 className="text-sm font-semibold">Thresholds</h3>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        When a resume counts as a pass.
                       </p>
                     </div>
 
-                    <div className="space-y-2 rounded-md border border-border p-3">
+                    <div className="space-y-2 rounded-lg border border-border px-3 py-2.5">
                       <div className="flex items-baseline justify-between">
                         <Label className="text-xs">Passing score</Label>
                         <span className="font-display text-sm font-semibold text-primary tabular-nums">
@@ -9418,12 +10417,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         onValueChange={(v) => setPassing(v[0] ?? passing)}
                       />
                       <p className="text-[0.7rem] text-muted-foreground">
-                        Resumes scoring at or above this are classified “Perfect for the Job” —
-                        provided mandatory requirements are also met.
+                        Resumes scoring below this are flagged for review.
                       </p>
                     </div>
 
-                    <div className="space-y-2 rounded-md border border-border p-3">
+                    <div className="space-y-2 rounded-lg border border-border px-3 py-2.5">
                       <div className="flex items-baseline justify-between">
                         <Label className="text-xs">Required-skills coverage</Label>
                         <span className="font-display text-sm font-semibold text-primary tabular-nums">
@@ -9437,36 +10435,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         onValueChange={(v) => setCoverageMin(v[0] ?? coverageMin)}
                       />
                       <p className="text-[0.7rem] text-muted-foreground">
-                        A resume must match at least this fraction of the job post&apos;s required
-                        skills before it can pass — even when the weighted score is high.
+                        Share of required skills a resume must match.
                       </p>
-                    </div>
-
-                    {/* How scoring works — quick reference */}
-                    <div className="space-y-2 rounded-md border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground">
-                      <p className="font-medium text-foreground">How a resume is scored</p>
-                      <ol className="list-decimal space-y-1 pl-4">
-                        <li>
-                          Text is extracted (PDF/DOCX/OCR) and entities are tagged by the NER model.
-                        </li>
-                        <li>
-                          Skills, experience, education and certifications are matched against the
-                          job post&apos;s requirements.
-                        </li>
-                        <li>
-                          Each criterion earns a share of its weight; the sum is the match score.
-                        </li>
-                        <li>
-                          Classification:{" "}
-                          <span className="font-medium text-foreground">Perfect for the Job</span>{" "}
-                          (passes thresholds),{" "}
-                          <span className="font-medium text-foreground">Fit for other Job</span>{" "}
-                          (better match among open posts),{" "}
-                          <span className="font-medium text-foreground">Invalid credential</span>{" "}
-                          (credential issue found), otherwise{" "}
-                          <span className="font-medium text-foreground">Not fitted to Job</span>.
-                        </li>
-                      </ol>
                     </div>
                   </div>
                 </div>
@@ -9483,18 +10453,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   busyId={templateBusyId}
                   onReload={loadRequirementTemplates}
                   onToggleActive={toggleRequirementTemplate}
-                  onUseTemplate={applyRequirementTemplateToDraft}
+                  onUseTemplate={handleUseTemplateFromManager}
                   onAddToVocabulary={addTermToVocabulary}
                 />
               </TabsContent>
 
               <TabsContent value="reference" className="mt-0">
-                <p className="mb-3 rounded-md border border-border/70 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">Vocabulary, not requirements.</span>{" "}
-                  These are the terms the NLP model matches in resumes — with aliases for spelling
-                  variants. Managing them here affects every screening; it does not change what a
-                  job post requires (that lives in each post&apos;s skills list).
-                </p>
                 <ScreeningReferenceManager />
               </TabsContent>
 
@@ -9503,37 +10467,41 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               </TabsContent>
             </div>
 
-            {/* Footer — sticky save bar for the scoring tab */}
-            <div className="border-t border-border bg-muted/30 px-6 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[0.7rem] text-muted-foreground">
-                  {screeningTab === "scoring"
-                    ? "Weights and thresholds apply to every new resume screening after saving."
-                    : screeningTab === "templates"
-                      ? "Templates seed a job post's requirements; the + buttons add terms to the screening vocabulary."
-                      : "Reference Data changes apply to the next screening immediately."}
-                </p>
-                <Button
-                  className="cursor-pointer"
-                  disabled={savingConfig || totalWeight !== 100}
-                  onClick={saveScreeningConfiguration}
-                >
-                  {savingConfig ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…
-                    </>
-                  ) : (
-                    <>
-                      <Sliders className="mr-2 h-4 w-4" /> Save configuration
-                    </>
+            {/* Footer — sticky save bar, only where there is something to save */}
+            {screeningTab === "scoring" && (
+              <div className="border-t border-border bg-muted/30 px-5 py-3 sm:px-6">
+                <div className="flex flex-wrap items-center gap-2">
+                  {scoringPositionId !== "general" && (
+                    <span className="mr-auto text-xs text-muted-foreground">
+                      Editing:{" "}
+                      <span className="font-medium text-foreground">
+                        {knownPositions.find((p) => p.dbId === Number(scoringPositionId))?.title ??
+                          `Position #${scoringPositionId}`}
+                      </span>
+                    </span>
                   )}
-                </Button>
+                  {scoringPositionId === "general" && <span className="mr-auto" />}
+                  <Button
+                    className="cursor-pointer"
+                    disabled={savingConfig || totalWeight !== 100}
+                    onClick={saveScreeningConfiguration}
+                  >
+                    {savingConfig ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving…
+                      </>
+                    ) : (
+                      <>
+                        <Sliders className="mr-2 h-4 w-4" /> Save configuration
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </Tabs>
         </DialogContent>
       </Dialog>
-
     </div>
   );
 }

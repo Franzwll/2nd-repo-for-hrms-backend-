@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Lock, Mail, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 import oxfordMarkWhite from "@/assets/oxford-mark-white.png";
@@ -12,16 +12,15 @@ import suite1b from "@/assets/o-suite(1)b.png";
 import suite2b from "@/assets/o-suite(2)b.png";
 
 import { Logo } from "@/components/brand/Logo";
-import { LoginFooter } from "@/components/brand/LoginFooter";
 import { Button } from "@/components/ui/button";
+import { Preloader } from "@/components/ui/preloader";
 import { FloatingInput } from "@/components/ui/floating-input";
-import { Label } from "@/components/ui/label";
 import { Turnstile, TURNSTILE_SITE_KEY } from "@/components/ui/turnstile";
 import { cn } from "@/lib/utils";
 
 import { authApi } from "@/lib/api";
-import { setToken, setUser } from "@/lib/auth";
 import { useLightOnly } from "@/lib/theme";
+import { setToken, setUser } from "@/lib/auth";
 
 const LOGIN_CONTEXT_KEY = "oxford_hrms_login";
 
@@ -30,7 +29,6 @@ export function persistLoginContext(ctx: {
   email: string;
   expires_in: number;
   mfa_method?: "email_otp" | "totp";
-  debug_otp?: string;
 }) {
   try {
     sessionStorage.setItem(LOGIN_CONTEXT_KEY, JSON.stringify({ ...ctx, issued_at: Date.now() }));
@@ -44,7 +42,6 @@ export function getLoginContext(): {
   email: string;
   expires_in: number;
   mfa_method?: "email_otp" | "totp";
-  debug_otp?: string;
 } | null {
   try {
     const raw = sessionStorage.getItem(LOGIN_CONTEXT_KEY);
@@ -54,7 +51,6 @@ export function getLoginContext(): {
       email: string;
       expires_in: number;
       mfa_method?: "email_otp" | "totp";
-      debug_otp?: string;
       issued_at: number;
     };
     if (Date.now() - ctx.issued_at > ctx.expires_in * 1000) {
@@ -91,42 +87,40 @@ export const Route = createFileRoute("/_login/login")({
   component: LoginPage,
 });
 
-const brigades = [
-  "Front Office",
-  "Housekeeping",
-  "Food & Beverage Service",
-  "Kitchen Brigade",
-  "Banquets & Events",
-];
-
 const montageImages = [
   {
     src: interior1,
+    title: "Grand Lobby",
     alt: "Oxford Suites Makati grand interior hall with elegant ambient lighting",
     animation: "animate-[kenburns-1_20s_infinite_alternate_ease-in-out]",
   },
   {
     src: suiteb,
+    title: "Executive Suite",
     alt: "Oxford Suites Makati executive suite room",
     animation: "animate-[kenburns-2_20s_infinite_alternate_ease-in-out]",
   },
   {
     src: loginDining,
+    title: "Fine Dining",
     alt: "Oxford Suites Makati fine dining restaurant",
     animation: "animate-[kenburns-3_20s_infinite_alternate_ease-in-out]",
   },
   {
     src: interior3b,
+    title: "Suite Lounge",
     alt: "Oxford Suites Makati suite lounge area",
     animation: "animate-[kenburns-1_20s_infinite_alternate_ease-in-out]",
   },
   {
     src: suite1b,
+    title: "Premier Suite",
     alt: "Oxford Suites Makati premier suite living area",
     animation: "animate-[kenburns-2_20s_infinite_alternate_ease-in-out]",
   },
   {
     src: suite2b,
+    title: "Deluxe King",
     alt: "Oxford Suites Makati deluxe king bedroom view",
     animation: "animate-[kenburns-3_20s_infinite_alternate_ease-in-out]",
   },
@@ -139,13 +133,19 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [signingInTarget, setSigningInTarget] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [currentSlide, setCurrentSlide] = useState(0);
   const [ready, setReady] = useState(false);
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaReset, setCaptchaReset] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
+    if (!window.matchMedia("(min-width: 1024px)").matches) {
+      setReady(true);
+      return;
+    }
     let cancelled = false;
     const first = new Image();
     first.src = montageImages[0]!.src;
@@ -163,13 +163,25 @@ function LoginPage() {
     };
   }, []);
 
-  // Montage slideshow transition
   useEffect(() => {
-    const slideTimer = setInterval(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    const slideTimer = window.setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % montageImages.length);
     }, 6000);
-    return () => clearInterval(slideTimer);
+    return () => window.clearInterval(slideTimer);
   }, []);
+
+  const enter = (delay: string) =>
+    ready && !reducedMotion
+      ? cn("animate-in fade-in slide-in-from-bottom-8 duration-700", delay)
+      : "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,7 +196,6 @@ function LoginPage() {
     try {
       const res = await authApi.login(email.trim(), password, captchaToken || undefined);
 
-      // OTP disabled for this role — the server signed us straight in.
       if (res.otp_required === false && res.token && res.user) {
         setToken(res.token);
         setUser(res.user);
@@ -196,30 +207,7 @@ function LoginPage() {
             : res.user.role === "Admin"
               ? "/admin"
               : "/employee";
-        navigate({ to: target });
-        return;
-      }
-
-      // Development bypass: if OTP is required but debug_otp is provided,
-      // authenticate directly without navigating to the OTP page.
-      if (
-        import.meta.env.DEV &&
-        res.otp_required === true &&
-        res.token &&
-        res.user &&
-        res.debug_otp
-      ) {
-        setToken(res.token);
-        setUser(res.user);
-        clearLoginContext();
-        toast.success("Welcome back! OTP bypassed (development mode).");
-        const target =
-          res.user.role === "Super Admin"
-            ? "/superadmin"
-            : res.user.role === "Admin"
-              ? "/admin"
-              : "/employee";
-        navigate({ to: target });
+        setSigningInTarget(target);
         return;
       }
 
@@ -228,7 +216,6 @@ function LoginPage() {
         email: email.trim(),
         expires_in: res.expires_in,
         mfa_method: res.mfa_method ?? "email_otp",
-        debug_otp: res.debug_otp,
       });
       toast.success(
         res.mfa_method === "totp"
@@ -251,19 +238,17 @@ function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      {/* Preloader screen until first image frame decodes */}
+    <div className="flex min-h-screen flex-col lg:grid lg:grid-cols-[1.1fr_1fr] lg:grid-rows-none">
+      {signingInTarget && <Preloader onComplete={() => navigate({ to: signingInTarget })} />}
       {!ready && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#520c19] text-white">
           <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-8 px-6">
-            {/* Logo Mark on Left */}
             <img
               src={oxfordMarkWhite}
               alt="Oxford Suites Makati"
               className="h-24 sm:h-28 md:h-32 w-auto object-contain shrink-0"
             />
 
-            {/* Text and Progress on Right */}
             <div className="flex flex-col items-center sm:items-start text-center sm:text-left space-y-2">
               <div className="flex flex-col leading-tight font-display font-semibold uppercase tracking-[0.15em] text-2xl sm:text-3xl text-white">
                 <span>Oxford Suites</span>
@@ -276,7 +261,6 @@ function LoginPage() {
                 Preparing your workspace
               </p>
 
-              {/* Clean Gold Progress Bar */}
               <div className="mt-1 h-1.5 w-52 sm:w-60 overflow-hidden rounded-full bg-white/20">
                 <span className="hero-progress block h-full w-1/3 bg-gold" />
               </div>
@@ -285,15 +269,15 @@ function LoginPage() {
         </div>
       )}
 
-      {/* Property panel with omni-directional slow-motion montage edit */}
-      <div className="relative hidden flex-col justify-between overflow-hidden px-12 py-10 text-primary-foreground lg:flex">
-        {/* Montage Slideshow Container */}
-        <div className="absolute inset-0 z-0 overflow-hidden">
+      {/* Left Property Panel */}
+      <div className="login-hero relative mt-auto flex flex-col justify-between gap-4 overflow-hidden bg-background px-5 py-3 text-primary lg:mt-0 lg:gap-0 lg:bg-primary lg:px-12 lg:py-10 lg:text-primary-foreground">
+        <div className="absolute inset-0 z-0 hidden overflow-hidden lg:block">
           {montageImages.map((img, index) => (
             <img
               key={img.src}
               src={img.src}
               alt={img.alt}
+              aria-hidden={index !== currentSlide}
               className={cn(
                 "absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ease-in-out scale-110",
                 index === currentSlide ? "opacity-100" : "opacity-0",
@@ -303,67 +287,60 @@ function LoginPage() {
           ))}
         </div>
 
-        {/* Lightened Maroon Foreshadow Background Overlay */}
-        <div className="absolute inset-0 z-10 bg-primary/45 mix-blend-multiply transition-colors duration-700" />
-        <div className="absolute inset-0 z-10 bg-gradient-to-t from-foreground/80 via-foreground/25 to-foreground/45" />
+        <div className="absolute inset-0 z-10 hidden bg-primary/45 mix-blend-multiply transition-colors duration-700 lg:block" />
+        <div className="absolute inset-0 z-10 hidden bg-gradient-to-t from-foreground/80 via-foreground/25 to-foreground/45 lg:block" />
+        <div className="absolute inset-0 z-10 hidden bg-[radial-gradient(78%_62%_at_18%_58%,rgb(0_0_0/0.55),transparent_72%)] lg:block" />
 
-        <div className="relative z-20 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="scale-170 origin-left">
+        <div
+          className={cn(
+            "relative z-20 flex items-center justify-center gap-4 lg:justify-between",
+            enter("delay-100"),
+          )}
+        >
+          <Link to="/" className="flex min-w-0 items-center gap-3">
+            <div className="origin-left scale-100 lg:hidden">
+              <Logo tone="primary" />
+            </div>
+            <div className="origin-left scale-100 lg:scale-170 hidden lg:block">
               <Logo mark="white" tone="invert" />
             </div>
           </Link>
-          <span className="rounded-full border border-primary-foreground/30 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-primary-foreground/90 backdrop-blur-sm bg-black/20">
+          <span className="hidden shrink-0 rounded-full border border-primary-foreground/30 px-3 py-1 text-[11px] uppercase tracking-[0.18em] text-primary-foreground/90 backdrop-blur-sm bg-black/20 lg:block">
             Est. 1995
           </span>
         </div>
 
-        <div className="relative z-20 max-w-lg">
-          <p className="eyebrow text-gold drop-shadow-md">
-            Hotel &amp; Restaurant Human Resource System
-          </p>
-          <div className="mt-4 h-px w-16 bg-gold/70" />
-          <h1 className="mt-6 font-display text-5xl font-semibold leading-[1.08] drop-shadow-lg">
-            The house is ready.
-            <br />
-            Welcome back to duty.
+        {/* Updated Hero Copy */}
+        <div className="relative z-20 hidden max-w-xl flex-1 lg:flex lg:flex-col lg:justify-center">
+          <h1
+            className={cn(
+              "font-display text-5xl font-semibold leading-[1.08] tracking-tight drop-shadow-lg xl:text-6xl",
+              enter("delay-200"),
+            )}
+          >
+            Hospitality, managed with care.
           </h1>
-          <p className="mt-5 text-sm leading-relaxed text-primary-foreground/90 drop-shadow">
-            One portal for the entire property — from the front desk and housekeeping floors to the
-            kitchen brigade and banquet service. Hiring, 201 files, schedules and employee
-            self-service, kept in a single register.
+          <p
+            className={cn(
+              "mt-4 max-w-md text-base leading-relaxed text-primary-foreground/85 drop-shadow",
+              enter("delay-300"),
+            )}
+          >
+            Human Resource &amp; Recruitment Portal · Makati City
           </p>
-
-          <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-2 text-xs text-primary-foreground/90">
-            {brigades.map((b) => (
-              <span key={b} className="flex items-center gap-2 drop-shadow-sm">
-                <span className="h-1.5 w-1.5 rounded-full bg-gold shadow-[0_0_6px_rgba(212,175,55,0.8)]" />
-                {b}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        <div className="relative z-20 flex items-center justify-between border-t border-primary-foreground/20 pt-5 text-xs text-primary-foreground/80">
-          <span className="flex items-center gap-2">
-            <ShieldCheck className="h-3.5 w-3.5 text-gold" />
-            Role-based access · Audited sessions
-          </span>
-          <span>24-hour front desk · +63 2 8888 8888</span>
         </div>
       </div>
 
-      {/* Credential panel */}
-      <div className="flex items-center justify-center bg-background px-5 py-12 sm:px-10">
-        <div className="w-full max-w-md">
-          <Link to="/" className="mb-10 flex items-center gap-3 lg:hidden">
-            <Logo mark="white" />
-          </Link>
-
-          <p className="eyebrow">Staff Portal Access</p>
-          <h2 className="mt-2 font-display text-4xl font-semibold">Sign in</h2>
-          <p className="mt-2 text-sm text-muted-foreground">Sign in with your work credentials.</p>
-          <div className="gold-rule my-7" />
+      {/* Right Credential Panel (Unchanged) */}
+      <div className="mb-auto flex items-start justify-center bg-background px-5 pt-3 pb-9 sm:px-10 lg:mb-0 lg:items-center lg:px-12 lg:py-12">
+        <div className="w-full max-w-md sm:max-w-lg lg:max-w-md">
+          <h2 className="mt-1.5 text-center font-display text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            Sign in
+          </h2>
+          <p className="mt-2 text-center text-sm leading-relaxed text-muted-foreground">
+            Sign in with your work credentials.
+          </p>
+          <div className="my-7" />
 
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div className="space-y-1.5">
@@ -406,7 +383,11 @@ function LoginPage() {
               </p>
             )}
 
-            <div className="flex items-center justify-end gap-3">
+            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
+              {submitting ? "Signing in…" : "Sign in"}
+            </Button>
+
+            <div className="flex items-center justify-center gap-3">
               <button
                 type="button"
                 className="text-sm text-muted-foreground transition-colors hover:text-primary hover:underline"
@@ -415,10 +396,6 @@ function LoginPage() {
                 Forgot password?
               </button>
             </div>
-
-            <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-              {submitting ? "Signing in…" : "Sign in"}
-            </Button>
 
             <div className="flex justify-center">
               <Turnstile
@@ -429,14 +406,12 @@ function LoginPage() {
             </div>
           </form>
 
-          <p className="mt-7 text-center text-sm text-muted-foreground">
+          <p className="mt-4 text-center text-sm text-muted-foreground">
             Looking for work?{" "}
             <Link to="/jobs" className="font-medium text-primary hover:underline">
               Browse job openings
             </Link>
           </p>
-
-          <LoginFooter />
         </div>
       </div>
     </div>

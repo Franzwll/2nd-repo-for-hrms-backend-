@@ -4,7 +4,6 @@ import {
   Award,
   ArrowRight,
   ArrowUpDown,
-  BookOpen,
   Building,
   CheckCircle2,
   ChevronDown,
@@ -19,8 +18,8 @@ import {
   ListChecks,
   Lock,
   LockOpen,
+  Paperclip,
   Plus,
-  RotateCcw,
   Search,
   Send,
   Settings2,
@@ -31,12 +30,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/portal/PageHeader";
+import { StatCardsSkeleton, TableRowsSkeleton } from "@/components/ui/loading-skeletons";
 import { ReportMenu } from "@/components/ui/report-menu";
 import { TablePagination } from "@/components/ui/table-pagination";
-import { StatCardsSkeleton, TableRowsSkeleton } from "@/components/ui/loading-skeletons";
 import { usePagination } from "@/hooks/usePagination";
-import { StatCard } from "@/components/portal/StatCard";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -72,20 +70,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  essRequests as seed,
   requestCategories,
-  essActivityLog,
-  essRequests,
-  myAttendance,
-  myBenefits,
-  myLeaveBalances,
-  myPayroll,
-  myProfile,
-  mySchedule,
-  myPerformance,
-  myLearningCourses,
-  myEmployeeDocuments,
-  wireframeActivity,
   useEssCategories,
   addCategoryEntry,
   updateCategoryEntry,
@@ -93,28 +78,62 @@ import {
   setCategoryOpen,
   type ESSRequest,
 } from "@/data/ess";
-import { departments, employees } from "@/data/hr";
 import { useSort, SortHead } from "@/components/portal/sortable";
 import { ListBody } from "@/components/portal/ListBody";
 import { ListEmptyState } from "@/components/portal/ListEmptyState";
 import { EmployeeEss } from "./EmployeeEss";
-import { essApi, type ApiEssRequestItem } from "@/lib/api";
+import { ModuleQueuesPanel } from "./ModuleQueuesPanel";
+import {
+  essApi,
+  hcmApi,
+  type ApiEmployee,
+  type ApiEssRequestAttachment,
+  type ApiEssRequestItem,
+} from "@/lib/api";
 
 type Status = ESSRequest["status"] | "Returned for Clarification";
 type Row = Omit<ESSRequest, "status" | "note"> & {
   status: Status;
   note?: string | undefined;
   returnedCount?: number | undefined;
+  dbId?: number | undefined;
+  categoryCode?: string | undefined;
+  attachments?: ApiEssRequestAttachment[] | undefined;
+  hasFulfillment?: boolean | undefined;
+  module?: string | null | undefined;
+  moduleLabel?: string | null | undefined;
+  moduleNote?: string | null | undefined;
+  releasedAt?: string | null | undefined;
 };
 
 const statusClass: Record<Status, string> = {
   Pending: "bg-amber-500/10 text-amber-600 border-amber-500/30",
   "Under Review": "bg-blue-500/10 text-blue-600 border-blue-500/30",
+  "For Dispatch": "bg-sky-500/10 text-sky-600 border-sky-500/30",
+  "With Module": "bg-indigo-500/10 text-indigo-600 border-indigo-500/30",
+  "For Release": "bg-teal-500/10 text-teal-600 border-teal-500/30",
   Approved: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
+  "For Fulfillment": "bg-indigo-500/10 text-indigo-600 border-indigo-500/30",
   Rejected: "bg-rose-500/10 text-rose-600 border-rose-500/30",
   Completed: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
+  Cancelled: "bg-slate-500/10 text-slate-600 border-slate-500/30",
   "Returned for Clarification": "bg-orange-500/10 text-orange-600 border-orange-500/30",
 };
+
+/** Mirrors EssRequestWorkflow::requiresFulfillment for row-level UI choices. */
+function requiresDocument(row: Row): boolean {
+  const code = (row.categoryCode ?? "").toLowerCase();
+  const category = (row.category ?? "").toLowerCase();
+  const type = (row.type ?? "").toLowerCase();
+
+  if (code === "ess-hrdoc" || code === "hr_document" || category.includes("document")) {
+    return true;
+  }
+
+  return ["document", "certificate", "coe", "service record", "employment"].some((needle) =>
+    type.includes(needle),
+  );
+}
 
 const reportOptions = [
   "ESS Requests Summary",
@@ -132,26 +151,36 @@ export function EssManagement({ role }: { role: "employee" | "admin" | "superadm
 }
 
 export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
-  const [rows, setRows] = useState<Row[]>(seed);
+  const [rows, setRows] = useState<Row[]>([]);
   const [countsData, setCountsData] = useState<{
     total: number;
     pending: number;
     under_review: number;
+    for_dispatch: number;
+    with_module: number;
+    for_release: number;
     approved: number;
+    for_fulfillment: number;
     completed: number;
     rejected: number;
     returned: number;
+    cancelled: number;
   }>({
-    total: seed.length,
-    pending: seed.filter((r) => r.status === "Pending").length,
-    under_review: seed.filter((r) => r.status === "Under Review").length,
-    approved: seed.filter((r) => r.status === "Approved").length,
-    completed: seed.filter((r) => r.status === "Completed").length,
-    rejected: seed.filter((r) => r.status === "Rejected").length,
-    returned: seed.filter((r) => (r.returnedCount ?? 0) > 0).length,
+    total: 0,
+    pending: 0,
+    under_review: 0,
+    for_dispatch: 0,
+    with_module: 0,
+    for_release: 0,
+    approved: 0,
+    for_fulfillment: 0,
+    completed: 0,
+    rejected: 0,
+    returned: 0,
+    cancelled: 0,
   });
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const categories = useEssCategories();
   const [newCategory, setNewCategory] = useState<{
     name: string;
@@ -182,7 +211,17 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
     "Approved" | "Rejected" | "Returned for Clarification"
   >("Approved");
   const [reviewNote, setReviewNote] = useState("");
+  const [reviewFile, setReviewFile] = useState<File | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewStarting, setReviewStarting] = useState(false);
   const [confirmReject, setConfirmReject] = useState(false);
+  const [fulfillRow, setFulfillRow] = useState<Row | null>(null);
+  const [fulfillFile, setFulfillFile] = useState<File | null>(null);
+  const [fulfillNote, setFulfillNote] = useState("");
+  const [fulfilling, setFulfilling] = useState(false);
+  const [bulkRejectOpen, setBulkRejectOpen] = useState(false);
+  const [bulkRejectNote, setBulkRejectNote] = useState("");
+  const [bulkRejecting, setBulkRejecting] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [behalfDept, setBehalfDept] = useState("all");
@@ -193,35 +232,45 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
   /** Collapsible new-category panel at the top of Category Management. */
   const [newCategoryOpen, setNewCategoryOpen] = useState(false);
 
-  const [auditLogsList, setAuditLogsList] = useState<any[]>(essActivityLog);
+  const [auditLogsList, setAuditLogsList] = useState<any[]>([]);
+  const [behalfEmployeeList, setBehalfEmployeeList] = useState<
+    { id: string; name: string; department: string; position: string }[]
+  >([]);
+  const [departmentOptions, setDepartmentOptions] = useState<{ code: string; name: string }[]>([]);
 
   const loadRequests = async () => {
     try {
       setLoading(true);
       const res = await essApi.adminRequests();
-      if (res?.requests && res.requests.length > 0) {
-        setRows(
-          res.requests.map((r: ApiEssRequestItem) => ({
-            id: r.id,
-            employee: r.employee || "Unknown Employee",
-            employeeId: r.employeeId || "EMP-0000",
-            department: r.department || "General",
-            category: r.category,
-            type: r.type,
-            filed: r.filed,
-            status: r.status as Status,
-            assignedTo: r.assignedTo || r.assigned_to || "HR Admin",
-            details: r.details,
-            note: r.note,
-            returnedCount: r.returnedCount,
-          })),
-        );
-      }
+      setRows(
+        (res?.requests ?? []).map((r: ApiEssRequestItem) => ({
+          id: r.id,
+          employee: r.employee || "",
+          employeeId: r.employeeId || "",
+          department: r.department || "",
+          category: r.category,
+          type: r.type,
+          filed: r.filed,
+          status: r.status as Status,
+          assignedTo: r.assignedTo || r.assigned_to || "",
+          details: r.details,
+          note: r.note ?? r.review_note ?? undefined,
+          returnedCount: r.returnedCount ?? r.returned_count,
+          dbId: r.db_id,
+          categoryCode: r.category_code,
+          attachments: r.attachments,
+          hasFulfillment: r.has_fulfillment,
+          module: r.module,
+          moduleLabel: r.module_label,
+          moduleNote: r.module_note,
+          releasedAt: r.released_at,
+        })),
+      );
       if (res?.counts) {
         setCountsData(res.counts);
       }
     } catch {
-      // Keep local state on error
+      // Keep the last successfully loaded queue.
     } finally {
       setLoading(false);
     }
@@ -230,17 +279,44 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
   const loadAuditLogs = async () => {
     try {
       const res = await essApi.auditLogs();
-      if (res?.logs?.length) {
-        setAuditLogsList(res.logs);
-      }
+      setAuditLogsList(res?.logs ?? []);
     } catch {
-      // fallback to seed
+      // Keep the last successfully loaded audit trail.
+    }
+  };
+
+  const loadBehalfEmployees = async () => {
+    try {
+      const res = await hcmApi.employees.list({ per_page: 500, status: "Active" });
+      setBehalfEmployeeList(
+        (res?.data ?? []).map((e: ApiEmployee) => ({
+          id: String(e.employee_id),
+          name: e.full_name,
+          department: e.department_name,
+          position: e.position_title,
+        })),
+      );
+    } catch {
+      setBehalfEmployeeList([]);
+    }
+  };
+
+  const loadDepartments = async () => {
+    try {
+      const res = await hcmApi.departments.list({ per_page: 500 });
+      setDepartmentOptions(
+        (res?.data ?? []).map((d) => ({ code: d.code || String(d.department_id), name: d.name })),
+      );
+    } catch {
+      setDepartmentOptions([]);
     }
   };
 
   useEffect(() => {
     loadRequests();
     loadAuditLogs();
+    loadBehalfEmployees();
+    loadDepartments();
   }, []);
 
   const filtered = rows.filter((r) => {
@@ -253,13 +329,15 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
     }
     if (
       search &&
-      !`${r.employee} ${r.type} ${r.id} ${r.details || ""}`.toLowerCase().includes(search.toLowerCase())
+      !`${r.employee} ${r.type} ${r.id} ${r.details || ""}`
+        .toLowerCase()
+        .includes(search.toLowerCase())
     )
       return false;
     return true;
   });
 
-  const behalfEmployees = employees.filter(
+  const behalfEmployees = behalfEmployeeList.filter(
     (e) => behalfDept === "all" || e.department === behalfDept,
   );
 
@@ -321,39 +399,41 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
   const requestPage = usePagination(sortedFiltered);
   const logPage = usePagination(sortedLogs);
 
-  const setReqStatus = async (id: string, s: Status, note?: string | undefined) => {
+  const bulk = async () => {
+    if (selected.length === 0) return;
     try {
-      await essApi.updateRequestStatus(id, { status: s, note });
+      await Promise.all(selected.map((id) => essApi.reviewRequest(id, "approve")));
+      toast.success(`${selected.length} request(s) processed.`);
+      setSelected([]);
       loadRequests();
       loadAuditLogs();
-    } catch {
-      setRows((prev) =>
-        prev.map((r) =>
-          r.id === id
-            ? {
-              ...r,
-              status: s,
-              note,
-              returnedCount:
-                s === "Returned for Clarification" ? (r.returnedCount ?? 0) + 1 : r.returnedCount,
-            }
-            : r,
-        ),
-      );
+    } catch (err: any) {
+      toast.error(err.message || "Some requests could not be approved.");
     }
   };
 
-  const bulk = async (s: Status) => {
+  const bulkReject = async () => {
+    if (selected.length === 0) return;
+    if (!bulkRejectNote.trim()) {
+      toast.error("A reason for rejection is required.");
+      return;
+    }
+
+    setBulkRejecting(true);
     try {
-      await Promise.all(selected.map((id) => essApi.updateRequestStatus(id, { status: s })));
-      toast.success(`${selected.length} request(s) ${s.toLowerCase()}`);
+      await Promise.all(
+        selected.map((id) => essApi.reviewRequest(id, "reject", bulkRejectNote.trim())),
+      );
+      toast.success(`${selected.length} request(s) rejected.`);
       setSelected([]);
+      setBulkRejectOpen(false);
+      setBulkRejectNote("");
       loadRequests();
       loadAuditLogs();
-    } catch {
-      setRows((prev) => prev.map((r) => (selected.includes(r.id) ? { ...r, status: s } : r)));
-      toast.success(`${selected.length} request(s) ${s.toLowerCase()}`);
-      setSelected([]);
+    } catch (err: any) {
+      toast.error(err.message || "Some requests could not be rejected.");
+    } finally {
+      setBulkRejecting(false);
     }
   };
 
@@ -367,7 +447,11 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
       return;
     }
     try {
-      const empNum = parseInt(behalfEmployeeId.replace(/\D/g, ""), 10) || 1;
+      const empNum = Number(behalfEmployeeId);
+      if (!Number.isFinite(empNum) || empNum <= 0) {
+        toast.error("Please select a valid employee.");
+        return;
+      }
       await essApi.fileOnBehalf({
         employee_id: empNum,
         category_name: behalfCategory,
@@ -464,9 +548,14 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
   const count = (s: Status) => {
     if (s === "Pending") return countsData.pending;
     if (s === "Under Review") return countsData.under_review;
+    if (s === "For Dispatch") return countsData.for_dispatch;
+    if (s === "With Module") return countsData.with_module;
+    if (s === "For Release") return countsData.for_release;
     if (s === "Approved") return countsData.approved;
+    if (s === "For Fulfillment") return countsData.for_fulfillment;
     if (s === "Completed") return countsData.completed;
     if (s === "Returned for Clarification") return countsData.returned;
+    if (s === "Cancelled") return countsData.cancelled;
     return rows.filter((r) => r.status === s).length;
   };
 
@@ -499,7 +588,8 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
         { label: "Total Requests", value: countsData.total },
         { label: "Pending", value: countsData.pending },
         { label: "Under Review", value: countsData.under_review },
-        { label: "Approved", value: countsData.approved },
+        { label: "With Module", value: countsData.with_module },
+        { label: "For Release", value: countsData.for_release },
         { label: "Completed", value: countsData.completed },
         { label: "Rows in Report", value: baseRows.length },
       ],
@@ -522,29 +612,114 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
 
   const reviewRow = rows.find((r) => r.id === reviewId) ?? null;
 
-  // Opening a review takes ownership: Pending auto-promotes to Under Review.
-  const openReview = (id: string) => {
-    setRows((prev) =>
-      prev.map((r) =>
-        r.id === id && r.status === "Pending" ? { ...r, status: "Under Review" } : r,
-      ),
-    );
+  // Opening a review takes ownership: Pending is persisted as Under Review so
+  // the employee's timeline reflects what actually happened.
+  const openReview = async (id: string) => {
+    const row = rows.find((r) => r.id === id);
     setReviewId(id);
     setReviewDecision("Approved");
     setReviewNote("");
+    setReviewFile(null);
+    setReviewSubmitting(false);
+    setReviewStarting(false);
     setConfirmReject(false);
+
+    if (row?.status === "Pending") {
+      setReviewStarting(true);
+      try {
+        await essApi.reviewRequest(id, "start");
+        setRows((prev) => prev.map((r) => (r.id === id ? { ...r, status: "Under Review" } : r)));
+        loadAuditLogs();
+      } catch (err: any) {
+        toast.error(err.message || "Could not open this request for review.");
+      } finally {
+        setReviewStarting(false);
+      }
+    }
   };
 
-  // Employee answered a returned request → back into the reviewer's queue.
-  const employeeReplied = (id: string) => {
-    setRows((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? { ...r, status: "Under Review", note: "Employee submitted clarification" }
-          : r,
-      ),
+  const openFulfill = (row: Row) => {
+    setFulfillRow(row);
+    setFulfillFile(null);
+    setFulfillNote("");
+  };
+
+  const submitFulfill = async () => {
+    if (!fulfillRow) return;
+    if (!fulfillFile) {
+      toast.error("Upload the document before completing this request.");
+      return;
+    }
+
+    setFulfilling(true);
+    try {
+      const payload: { file: File; note?: string } = { file: fulfillFile };
+      if (fulfillNote.trim()) payload.note = fulfillNote.trim();
+
+      const res = await essApi.fulfillRequest(fulfillRow.id, payload);
+      toast.success(
+        res.message || `${fulfillRow.id} released — the employee can now download the document.`,
+      );
+      setFulfillRow(null);
+      setFulfillFile(null);
+      setFulfillNote("");
+      loadRequests();
+      loadAuditLogs();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to attach the document.");
+    } finally {
+      setFulfilling(false);
+    }
+  };
+
+  const quickApprove = async (row: Row) => {
+    try {
+      const res = await essApi.reviewRequest(row.id, "approve");
+      toast.success(res.message || `${row.id} approved.`);
+      loadRequests();
+      loadAuditLogs();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to approve request.");
+    }
+  };
+
+  /** Manual release: the only action that makes module output visible. */
+  const releaseRow = async (row: Row) => {
+    if (!window.confirm(`Release ${row.id} to ${row.employee}?`)) return;
+
+    try {
+      const res = await essApi.releaseRequest(row.id);
+      toast.success(res.message || `${row.id} released to the employee.`);
+      loadRequests();
+      loadAuditLogs();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to release request.");
+    }
+  };
+
+  /** Send the request to another module; applied results are reversed. */
+  const rerouteRow = async (row: Row) => {
+    const module = window.prompt(
+      "Send to module (erm, attendance, payroll, performance):",
+      row.module || "erm",
     );
-    toast.success(`${id} returned to review queue`);
+
+    if (!module) return;
+
+    const normalized = module.trim().toLowerCase();
+    if (!["erm", "attendance", "payroll", "performance"].includes(normalized)) {
+      toast.error("Unknown module. Use erm, attendance, payroll or performance.");
+      return;
+    }
+
+    try {
+      const res = await essApi.rerouteRequest(row.id, normalized);
+      toast.success(res.message || `${row.id} rerouted.`);
+      loadRequests();
+      loadAuditLogs();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reroute request.");
+    }
   };
 
   const submitReview = async () => {
@@ -562,87 +737,120 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
       return;
     }
 
+    setReviewSubmitting(true);
+    const decision =
+      reviewDecision === "Rejected"
+        ? "reject"
+        : reviewDecision === "Returned for Clarification"
+          ? "return"
+          : "approve";
+
     try {
-      await essApi.updateRequestStatus(reviewRow.id, {
-        status: reviewDecision,
-        note: reviewNote.trim() || undefined,
-      });
-      toast.success(
-        reviewDecision === "Returned for Clarification"
-          ? `${reviewRow.id} returned to the employee`
-          : `${reviewRow.id} marked as ${reviewDecision.toLowerCase()}`,
+      const res = await essApi.reviewRequest(
+        reviewRow.id,
+        decision,
+        reviewNote.trim() || undefined,
+        decision === "approve" ? reviewFile : null,
       );
+      toast.success(res.message || `${reviewRow.id} updated.`);
       setReviewId(null);
+      setReviewFile(null);
       setConfirmReject(false);
       loadRequests();
       loadAuditLogs();
     } catch (err: any) {
       toast.error(err.message || "Failed to update request status.");
+    } finally {
+      setReviewSubmitting(false);
     }
   };
 
   return (
     <div>
-      <PageHeader
-        title="ESS Management"
-        description="Monitor, process and configure employee self-service requests."
-        actions={<ReportMenu size="sm" reports={essReportOptions} />}
-      />
+      <div className="-mx-1 mb-4 space-y-3 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-11 w-11 fill-current">
+                <circle cx="9.75" cy="7.25" r="4.25" />
+                <path d="M9.75 13C5.3 13 2 15.75 2 19.25v.75c0 .55.45 1 1 1h8.83a6.5 6.5 0 0 1-.83-3.2c0-1.93.84-3.66 2.18-4.86A9.4 9.4 0 0 0 9.75 13Z" />
+                <path fillRule="evenodd" clipRule="evenodd" d="M16.7 12.2a.7.7 0 0 1 .7-.7h1.2a.7.7 0 0 1 .7.7v.66c.35.1.68.24.99.41l.47-.47a.7.7 0 0 1 .99 0l.85.85a.7.7 0 0 1 0 .99l-.47.47c.17.31.31.64.41.99h.66a.7.7 0 0 1 .7.7v1.2a.7.7 0 0 1-.7.7h-.66c-.1.35-.24.68-.41.99l.47.47a.7.7 0 0 1 0 .99l-.85.85a.7.7 0 0 1-.99 0l-.47-.47c-.31.17-.64.31-.99.41v.66a.7.7 0 0 1-.7.7h-1.2a.7.7 0 0 1-.7-.7v-.66a4.7 4.7 0 0 1-.99-.41l-.47.47a.7.7 0 0 1-.99 0l-.85-.85a.7.7 0 0 1 0-.99l.47-.47a4.7 4.7 0 0 1-.41-.99h-.66a.7.7 0 0 1-.7-.7v-1.2a.7.7 0 0 1 .7-.7h.66c.1-.35.24-.68.41-.99l-.47-.47a.7.7 0 0 1 0-.99l.85-.85a.7.7 0 0 1 .99 0l.47.47c.31-.17.64-.31.99-.41v-.66Zm1.3 3.4a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z" />
+              </svg>
+            </span>
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                ESS Management
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Monitor, process and configure employee self-service requests.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 self-start">
+            <ReportMenu size="sm" reports={essReportOptions} />
+          </div>
+        </div>
+      </div>
 
       {loading ? (
-        <StatCardsSkeleton count={6} />
+        <StatCardsSkeleton count={4} />
       ) : (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
-        <StatCard
-          label="Total Requests"
-          value={rows.length}
-          icon={ClipboardList}
-          tone="primary"
-          onClick={() => setStatus("all")}
-        />
-        <StatCard
-          label="Pending"
-          value={count("Pending")}
-          icon={ClipboardList}
-          tone="caution"
-          onClick={() => setStatus("Pending")}
-        />
-        <StatCard
-          label="Under Review"
-          value={count("Under Review")}
-          icon={Eye}
-          tone="gold"
-          onClick={() => setStatus("Under Review")}
-        />
-        <StatCard
-          label="Returned"
-          value={count("Returned for Clarification")}
-          icon={RotateCcw}
-          onClick={() => setStatus("Returned for Clarification")}
-        />
-        <StatCard
-          label="Approved"
-          value={count("Approved")}
-          icon={CheckCircle2}
-          tone="success"
-          onClick={() => setStatus("Approved")}
-        />
-        <StatCard
-          label="Completed"
-          value={count("Completed")}
-          icon={CircleCheckBig}
-          onClick={() => setStatus("Completed")}
-        />
-      </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: "Total Requests",
+              value: rows.length,
+              icon: ClipboardList,
+              onClick: () => setStatus("all"),
+            },
+            {
+              label: "Pending",
+              value: count("Pending"),
+              icon: ClipboardList,
+              onClick: () => setStatus("Pending"),
+            },
+            {
+              label: "Under Review",
+              value: count("Under Review"),
+              icon: Eye,
+              onClick: () => setStatus("Under Review"),
+            },
+            {
+              label: "Completed",
+              value: count("Completed"),
+              icon: CircleCheckBig,
+              onClick: () => setStatus("Completed"),
+            },
+          ].map((m) => (
+            <button
+              key={m.label}
+              type="button"
+              onClick={m.onClick}
+              className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+            >
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <m.icon className="h-6 w-6" />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-medium text-muted-foreground">
+                  {m.label}
+                </span>
+                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                  {m.value.toLocaleString()}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
       )}
 
       <Tabs defaultValue="requests" className="mt-6">
-        <TabsList className="flex h-auto flex-wrap justify-start">
+        <TabsList>
           <TabsTrigger className="flex items-center gap-1.5" value="requests">
             <ListChecks className="h-3.5 w-3.5" /> Request Queue
           </TabsTrigger>
-          <TabsTrigger className="flex items-center gap-1.5" value="learning">
-            <BookOpen className="h-3.5 w-3.5" /> Learning
+          <TabsTrigger className="flex items-center gap-1.5" value="modules">
+            <ClipboardList className="h-3.5 w-3.5" /> Module Queues
           </TabsTrigger>
           {role === "superadmin" && (
             <TabsTrigger className="flex items-center gap-1.5" value="config">
@@ -657,17 +865,17 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
         </TabsList>
 
         <TabsContent value="requests" className="mt-4">
-          <Card className="border-border/70">
-            <CardContent className="p-6">
+          <Card className="rounded-xl border-border/60 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                  <Send className="h-5 w-5 text-primary" /> Employee Requests
+                <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                  <Send className="h-4 w-4 text-primary" /> Employee Requests
                 </h2>
-                <div className="flex flex-wrap gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:w-auto md:flex-wrap md:justify-end [&_input]:w-full [&_button[role=combobox]]:w-full md:[&_button[role=combobox]]:w-44">
+                  <div className="relative col-span-2 w-full min-w-0 md:col-span-1 md:w-64">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="w-56 pl-9"
+                      className="pl-8"
                       placeholder="Search employee or request…"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
@@ -679,7 +887,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All departments</SelectItem>
-                      {departments.map((d) => (
+                      {departmentOptions.map((d) => (
                         <SelectItem key={d.code} value={d.name}>
                           {d.name}
                         </SelectItem>
@@ -696,9 +904,12 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         "Pending",
                         "Under Review",
                         "Returned for Clarification",
-                        "Approved",
+                        "For Dispatch",
+                        "With Module",
+                        "For Release",
                         "Rejected",
                         "Completed",
+                        "Cancelled",
                       ].map((s) => (
                         <SelectItem key={s} value={s}>
                           {s === "Returned for Clarification" ? "Returned" : s}
@@ -727,7 +938,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         variant="outline"
                         className="border-success/40 bg-success/10 text-success hover:bg-success/20 hover:text-success"
                         disabled={selected.length === 0}
-                        onClick={() => bulk("Approved")}
+                        onClick={() => void bulk()}
                       >
                         <CheckCircle2 className="mr-2 h-4 w-4" /> Bulk approve
                       </Button>
@@ -736,7 +947,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         variant="outline"
                         className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
                         disabled={selected.length === 0}
-                        onClick={() => bulk("Rejected")}
+                        onClick={() => setBulkRejectOpen(true)}
                       >
                         <XCircle className="mr-2 h-4 w-4" /> Bulk reject
                       </Button>
@@ -764,7 +975,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="all">All departments</SelectItem>
-                              {departments.map((d) => (
+                              {departmentOptions.map((d) => (
                                 <SelectItem key={d.code} value={d.name}>
                                   {d.name}
                                 </SelectItem>
@@ -816,16 +1027,14 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         </div>
                       </div>
                       <DialogFooter>
-                        <Button onClick={handleFileOnBehalf}>
-                          File request
-                        </Button>
+                        <Button onClick={handleFileOnBehalf}>File request</Button>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
                 </div>
               </div>
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-3 overflow-x-auto">
                 <ListBody>
                   <Table>
                     <TableHeader>
@@ -856,91 +1065,165 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                       {loading && <TableRowsSkeleton cols={8} rows={6} />}
                       {!loading &&
                         requestPage.pageItems.map((r) => (
-                        <TableRow key={r.id}>
-                          {role === "superadmin" && (
-                            <TableCell>
-                              <Checkbox
-                                checked={selected.includes(r.id)}
-                                onCheckedChange={() =>
-                                  setSelected((p) =>
-                                    p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id],
-                                  )
-                                }
-                              />
-                            </TableCell>
-                          )}
-                          <TableCell className="text-xs font-medium">{r.id}</TableCell>
-                          <TableCell className="text-sm">
-                            <p>{r.employee}</p>
-                            <p className="text-xs text-muted-foreground">{r.department}</p>
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            <p>{r.type}</p>
-                            <p className="text-xs text-muted-foreground">{r.category}</p>
-                          </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{r.filed}</TableCell>
-                          <TableCell className="text-xs">{r.assignedTo}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className={statusClass[r.status]}>
-                              {r.status === "Returned for Clarification" ? "Returned" : r.status}
-                            </Badge>
-                            {(r.returnedCount ?? 0) > 1 && (
-                              <p className="mt-1 text-[11px] text-caution">
-                                Returned {r.returnedCount}×
-                              </p>
+                          <TableRow key={r.id}>
+                            {role === "superadmin" && (
+                              <TableCell>
+                                <Checkbox
+                                  checked={selected.includes(r.id)}
+                                  disabled={!["Pending", "Under Review"].includes(r.status)}
+                                  title={
+                                    ["Pending", "Under Review"].includes(r.status)
+                                      ? "Select for bulk action"
+                                      : "Only pending/review requests can be bulk processed"
+                                  }
+                                  onCheckedChange={() =>
+                                    setSelected((p) =>
+                                      p.includes(r.id) ? p.filter((x) => x !== r.id) : [...p, r.id],
+                                    )
+                                  }
+                                />
+                              </TableCell>
                             )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex justify-end gap-1">
-                              {r.status === "Returned for Clarification" ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => employeeReplied(r.id)}
-                                >
-                                  <RotateCcw className="mr-2 h-4 w-4" /> Employee replied
-                                </Button>
-                              ) : r.status === "Pending" || r.status === "Under Review" ? (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="border-success/40 bg-success/10 text-success hover:bg-success/20 hover:text-success"
-                                    title="Approve"
-                                    onClick={() => {
-                                      setReqStatus(r.id, "Approved");
-                                      toast.success(`${r.id} approved`);
-                                    }}
-                                  >
-                                    <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
-                                    title="Reject (opens review — a reason is required)"
-                                    onClick={() => {
-                                      openReview(r.id);
-                                      setReviewDecision("Rejected");
-                                    }}
-                                  >
-                                    <XCircle className="mr-2 h-4 w-4" /> Reject
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => openReview(r.id)}
-                                  >
-                                    <Eye className="mr-2 h-4 w-4" /> Review
-                                  </Button>
-                                </>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">Closed</span>
+                            <TableCell className="text-xs font-medium">{r.id}</TableCell>
+                            <TableCell className="text-sm">
+                              <p>{r.employee}</p>
+                              <p className="text-xs text-muted-foreground">{r.department}</p>
+                            </TableCell>
+                            <TableCell className="text-sm">
+                              <p>{r.type}</p>
+                              <p className="text-xs text-muted-foreground">{r.category}</p>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {r.filed}
+                            </TableCell>
+                            <TableCell className="text-xs">{r.assignedTo}</TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className={statusClass[r.status]}>
+                                {r.status === "Returned for Clarification" ? "Returned" : r.status}
+                              </Badge>
+                              {r.moduleLabel && (
+                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                  {r.moduleLabel}
+                                </p>
                               )}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                              {r.status === "Under Review" && r.moduleNote && (
+                                <p
+                                  className="mt-1 max-w-[180px] truncate text-[11px] text-amber-600"
+                                  title={r.moduleNote}
+                                >
+                                  Declined: {r.moduleNote}
+                                </p>
+                              )}
+                              {(r.returnedCount ?? 0) > 1 && (
+                                <p className="mt-1 text-[11px] text-caution">
+                                  Returned {r.returnedCount}×
+                                </p>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex justify-end gap-1">
+                                {r.status === "Returned for Clarification" ? (
+                                  <span className="text-xs text-muted-foreground">
+                                    Awaiting employee response
+                                  </span>
+                                ) : r.status === "Pending" || r.status === "Under Review" ? (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="border-success/40 bg-success/10 text-success hover:bg-success/20 hover:text-success"
+                                      title="Approve"
+                                      onClick={() => void quickApprove(r)}
+                                    >
+                                      <CheckCircle2 className="mr-2 h-4 w-4" /> Approve
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/20 hover:text-destructive"
+                                      title="Reject (opens review — a reason is required)"
+                                      onClick={() => {
+                                        void openReview(r.id);
+                                        setReviewDecision("Rejected");
+                                      }}
+                                    >
+                                      <XCircle className="mr-2 h-4 w-4" /> Reject
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => void openReview(r.id)}
+                                    >
+                                      <Eye className="mr-2 h-4 w-4" /> Review
+                                    </Button>
+                                    {r.status === "Under Review" && (
+                                      <Button
+                                        size="sm"
+                                        variant="outline"
+                                        title="Send to a different module"
+                                        onClick={() => void rerouteRow(r)}
+                                      >
+                                        Reroute
+                                      </Button>
+                                    )}
+                                  </>
+                                ) : r.status === "For Release" ? (
+                                  <>
+                                    {requiresDocument(r) && !r.hasFulfillment ? (
+                                      <Button
+                                        size="sm"
+                                        className="bg-primary text-primary-foreground"
+                                        onClick={() => openFulfill(r)}
+                                      >
+                                        <Upload className="mr-2 h-4 w-4" /> Attach &amp; release
+                                      </Button>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        className="bg-primary text-primary-foreground"
+                                        onClick={() => void releaseRow(r)}
+                                      >
+                                        <Send className="mr-2 h-4 w-4" /> Release
+                                      </Button>
+                                    )}
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => void rerouteRow(r)}
+                                    >
+                                      Reroute
+                                    </Button>
+                                  </>
+                                ) : r.status === "For Dispatch" || r.status === "With Module" ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs text-muted-foreground">
+                                      {r.status === "For Dispatch"
+                                        ? `Dispatching to ${r.moduleLabel ?? "module"}`
+                                        : `${r.moduleLabel ?? "Module"} is processing`}
+                                    </span>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => void rerouteRow(r)}
+                                    >
+                                      Reroute
+                                    </Button>
+                                  </div>
+                                ) : r.status === "For Fulfillment" ? (
+                                  <Button
+                                    size="sm"
+                                    className="bg-primary text-primary-foreground"
+                                    onClick={() => openFulfill(r)}
+                                  >
+                                    <Upload className="mr-2 h-4 w-4" /> Fulfill / Upload
+                                  </Button>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">Closed</span>
+                                )}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
                       {!loading && requestPage.pageItems.length === 0 && (
                         <TableRow>
                           <TableCell colSpan={role === "superadmin" ? 8 : 7} className="py-8">
@@ -965,22 +1248,21 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
             </CardContent>
           </Card>
         </TabsContent>
-        <TabsContent value="learning" className="mt-4">
-          <Card className="border-border/70">
-            <CardContent className="p-6">
-              <p className="text-sm text-muted-foreground">
-                Learning management is not available in this build.
-              </p>
-            </CardContent>
-          </Card>
+        <TabsContent value="modules" className="mt-4">
+          <ModuleQueuesPanel
+            onChanged={() => {
+              loadRequests();
+              loadAuditLogs();
+            }}
+          />
         </TabsContent>
         {role === "superadmin" && (
           <TabsContent value="config" className="mt-4">
             <div className="grid gap-6 lg:grid-cols-2">
               <Card className="border-border/70">
-                <CardContent className="p-6">
+                <CardContent className="p-4 sm:p-5">
                   <div>
-                    <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                    <h2 className="flex items-center gap-2 font-display text-base font-bold">
                       <Cog className="h-5 w-5 text-primary" /> Category Management
                     </h2>
                   </div>
@@ -995,8 +1277,9 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         <ListChecks className="h-3.5 w-3.5" /> New category
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 text-muted-foreground transition-transform ${newCategoryOpen ? "rotate-180" : ""
-                          }`}
+                        className={`h-4 w-4 text-muted-foreground transition-transform ${
+                          newCategoryOpen ? "rotate-180" : ""
+                        }`}
                       />
                     </button>
                     {newCategoryOpen && (
@@ -1137,8 +1420,9 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                       ) : (
                         <div
                           key={c.name}
-                          className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-2.5 ${c.open === false ? "border-border bg-muted/40" : "border-border"
-                            }`}
+                          className={`flex flex-wrap items-center justify-between gap-2 rounded-md border p-2.5 ${
+                            c.open === false ? "border-border bg-muted/40" : "border-border"
+                          }`}
                         >
                           <div className="min-w-0">
                             <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -1233,9 +1517,9 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
               </Card>
 
               <Card className="border-border/70">
-                <CardContent className="space-y-5 p-6">
+                <CardContent className="space-y-5 p-4 sm:p-5">
                   <div>
-                    <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                    <h2 className="flex items-center gap-2 font-display text-base font-bold">
                       <Settings2 className="h-5 w-5 text-primary" />
                       Request Management Settings
                     </h2>
@@ -1254,7 +1538,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-2">
                       <Label>SLA — first response (hrs)</Label>
                       <Input type="number" defaultValue={8} />
@@ -1289,16 +1573,16 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
         {role === "superadmin" && (
           <TabsContent value="audit" className="mt-4">
             <Card className="border-border/70">
-              <CardContent className="p-6">
+              <CardContent className="p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
+                  <h2 className="flex items-center gap-2 font-display text-base font-bold">
                     <Clock className="h-5 w-5 text-primary" /> ESS Activity Log
                   </h2>
-                  <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    <div className="relative">
+                  <div className="grid w-full grid-cols-2 items-center gap-2 md:flex md:w-auto md:flex-wrap md:justify-end [&_input]:w-full [&_button[role=combobox]]:w-full md:[&_button[role=combobox]]:w-44">
+                    <div className="relative col-span-2 w-full min-w-0 md:col-span-1 md:w-64">
                       <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
-                        className="w-56 pl-9"
+                        className="pl-9"
                         placeholder="Search user, action, request…"
                         value={logSearch}
                         onChange={(e) => setLogSearch(e.target.value)}
@@ -1323,7 +1607,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All departments</SelectItem>
-                        {departments.map((d) => (
+                        {departmentOptions.map((d) => (
                           <SelectItem key={d.code} value={d.name}>
                             {d.name}
                           </SelectItem>
@@ -1374,18 +1658,20 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {logPage.pageItems.map((a) => (
-                          <TableRow key={a.id}>
-                            <TableCell className="text-xs">{a.timestamp}</TableCell>
-                            <TableCell className="text-xs">{a.user}</TableCell>
-                            <TableCell className="text-sm">{a.action}</TableCell>
-                            <TableCell className="text-xs">{a.module}</TableCell>
-                            <TableCell className="text-xs">{a.category}</TableCell>
-                            <TableCell className="text-xs">{a.department}</TableCell>
-                            <TableCell className="text-xs font-medium">{a.requestId}</TableCell>
-                          </TableRow>
-                        ))}
-                        {logPage.pageItems.length === 0 && (
+                        {loading && <TableRowsSkeleton cols={7} rows={5} />}
+                        {!loading &&
+                          logPage.pageItems.map((a) => (
+                            <TableRow key={a.id}>
+                              <TableCell className="text-xs">{a.timestamp}</TableCell>
+                              <TableCell className="text-xs">{a.user}</TableCell>
+                              <TableCell className="text-sm">{a.action}</TableCell>
+                              <TableCell className="text-xs">{a.module}</TableCell>
+                              <TableCell className="text-xs">{a.category}</TableCell>
+                              <TableCell className="text-xs">{a.department}</TableCell>
+                              <TableCell className="text-xs font-medium">{a.requestId}</TableCell>
+                            </TableRow>
+                          ))}
+                        {!loading && logPage.pageItems.length === 0 && (
                           <TableRow>
                             <TableCell colSpan={7} className="py-8">
                               <ListEmptyState placeholder="Search user, action, request…" />
@@ -1438,6 +1724,48 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                 )}
               </div>
 
+              {(reviewRow.attachments?.length ?? 0) > 0 && (
+                <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3 text-xs">
+                  <p className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-muted-foreground">
+                    <Paperclip className="h-3.5 w-3.5 text-primary" /> Files on this request
+                  </p>
+                  {(reviewRow.attachments ?? []).map((a) => {
+                    const href = reviewRow.dbId
+                      ? essApi.adminRequestAttachmentUrl(reviewRow.dbId, a.id)
+                      : undefined;
+                    return (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-background px-2.5 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-foreground">
+                            {a.original_name || "Attachment"}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {a.direction === "hr" ? "Provided by HR" : "Attached by employee"}
+                          </p>
+                        </div>
+                        {a.has_file && href ? (
+                          <a
+                            href={href}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="shrink-0 text-xs text-primary hover:underline"
+                          >
+                            View
+                          </a>
+                        ) : (
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            Unavailable
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="space-y-2">
                 <Label>Decision</Label>
                 <RadioGroup
@@ -1473,8 +1801,9 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                     <label
                       key={o.value}
                       htmlFor={o.id}
-                      className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors ${reviewDecision === o.value ? o.active : "border-border hover:bg-muted/50"
-                        }`}
+                      className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 transition-colors ${
+                        reviewDecision === o.value ? o.active : "border-border hover:bg-muted/50"
+                      }`}
                     >
                       <RadioGroupItem value={o.value} id={o.id} className="mt-0.5" />
                       <span>
@@ -1512,6 +1841,25 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                   </div>
                 )}
               </div>
+
+              {reviewDecision === "Approved" && requiresDocument(reviewRow) && (
+                <div className="space-y-2 rounded-md border border-dashed border-primary/40 bg-primary/5 p-3">
+                  <Label htmlFor="review-document">
+                    Attach the requested document now (optional)
+                  </Label>
+                  <Input
+                    id="review-document"
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    onChange={(e) => setReviewFile(e.target.files?.[0] ?? null)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    If you skip this, the request is dispatched to the owning module (Employee
+                    Records for documents). It comes back here as <strong>For Release</strong> and
+                    only then can you release it to the employee.
+                  </p>
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>
@@ -1521,6 +1869,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
             <Button
               variant={reviewDecision === "Rejected" ? "destructive" : "default"}
               onClick={submitReview}
+              disabled={reviewSubmitting || reviewStarting}
             >
               {reviewDecision === "Rejected"
                 ? confirmReject
@@ -1528,12 +1877,128 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                   : "Reject request"
                 : reviewDecision === "Returned for Clarification"
                   ? "Return to employee"
-                  : "Approve request"}
+                  : reviewFile
+                    ? "Approve & release"
+                    : reviewRow && requiresDocument(reviewRow)
+                      ? "Approve → Dispatch"
+                      : "Approve request"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
+      <Dialog open={bulkRejectOpen} onOpenChange={setBulkRejectOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">
+              Reject {selected.length} request{selected.length === 1 ? "" : "s"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="bulk-reject-reason">
+              Reason for rejection <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id="bulk-reject-reason"
+              rows={4}
+              value={bulkRejectNote}
+              onChange={(e) => setBulkRejectNote(e.target.value)}
+              placeholder="Explain why these requests are being rejected. Every employee will see this note."
+            />
+            <p className="text-xs text-muted-foreground">
+              This reason is written to each request's timeline and shown to the employee.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setBulkRejectOpen(false)}
+              disabled={bulkRejecting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void bulkReject()}
+              disabled={bulkRejecting || !bulkRejectNote.trim()}
+            >
+              {bulkRejecting ? "Rejecting…" : "Confirm rejection"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!fulfillRow} onOpenChange={(open) => !open && setFulfillRow(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Fulfill {fulfillRow?.id}</DialogTitle>
+          </DialogHeader>
+          {fulfillRow && (
+            <div className="space-y-4">
+              <div className="rounded-md border border-border bg-muted/30 p-3 text-sm">
+                <p className="font-medium">{fulfillRow.employee}</p>
+                <p className="text-xs text-muted-foreground">
+                  {fulfillRow.type} · {fulfillRow.category}
+                </p>
+                {fulfillRow.details && (
+                  <p className="mt-1 text-xs text-muted-foreground">{fulfillRow.details}</p>
+                )}
+              </div>
+
+              {(fulfillRow.attachments?.length ?? 0) > 0 && (
+                <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3 text-xs">
+                  <p className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-muted-foreground">
+                    <Paperclip className="h-3.5 w-3.5 text-primary" /> Files already on this request
+                  </p>
+                  {(fulfillRow.attachments ?? []).map((a) => (
+                    <div key={a.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate">{a.original_name || "Attachment"}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
+                        {a.direction === "hr" ? "HR" : "Employee"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="fulfill-document">
+                  Document to release <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="fulfill-document"
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  onChange={(e) => setFulfillFile(e.target.files?.[0] ?? null)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  The employee is notified and can download this file from their Request Center.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="fulfill-note">Note to employee (optional)</Label>
+                <Textarea
+                  id="fulfill-note"
+                  rows={3}
+                  value={fulfillNote}
+                  onChange={(e) => setFulfillNote(e.target.value)}
+                  placeholder="Attached your Certificate of Employment as requested."
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFulfillRow(null)} disabled={fulfilling}>
+              Cancel
+            </Button>
+            <Button onClick={() => void submitFulfill()} disabled={fulfilling || !fulfillFile}>
+              <Upload className="mr-2 h-4 w-4" />
+              {fulfilling ? "Uploading…" : "Complete & notify"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

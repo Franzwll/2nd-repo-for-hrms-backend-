@@ -12,13 +12,16 @@ use App\Services\NotificationService;
 use App\Services\ZoomMeetingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Modules\ApplicantManagement\Http\Requests\StoreInterviewRequest;
 use Modules\ApplicantManagement\Http\Requests\UpdateInterviewRequest;
 use Modules\ApplicantManagement\Http\Resources\InterviewResource;
 use Modules\ApplicantManagement\Models\Applicant;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Models\Interview;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 
 class InterviewController extends Controller
 {
@@ -28,7 +31,7 @@ class InterviewController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Interview::with(['applicant.jobPost.department', 'facility'])
+        $query = Interview::with(['applicant.jobPost.department'])
             ->orderByDesc('scheduled_date');
 
         if ($applicantId = $request->query('applicant_id')) {
@@ -64,19 +67,84 @@ class InterviewController extends Controller
     {
         $data = $request->validated();
 
-        // An applicant can only be booked/scheduled once
+        $round = $data['round'] ?? 'Initial';
+
+        // Duplicate guard: one active booking per applicant per round
         $alreadyBooked = Interview::where('applicant_id', $data['applicant_id'])
+            ->where('round', $round)
             ->whereIn('status', ['Scheduled', 'Completed'])
             ->exists();
 
         if ($alreadyBooked) {
             return response()->json([
-                'message' => 'This applicant already has a booked interview and can only be scheduled once.',
+                'message' => 'This applicant already has a booked interview for this round.',
             ], 422);
+        }
+
+        // Final-round preconditions
+        if ($round === 'Final') {
+            $applicantForCheck = Applicant::with('jobPost.position')->findOrFail($data['applicant_id']);
+
+            // Only positions flagged for a final round may be booked for one.
+            if (! FinalInterviewRequirement::required(
+                $applicantForCheck->jobPost,
+                null,
+                $applicantForCheck->jobPost?->position,
+            )) {
+                return response()->json([
+                    'message' => 'This position does not require a Final Interview.',
+                ], 422);
+            }
+
+            // Never pull an applicant back from a terminal stage.
+            if (! in_array($applicantForCheck->stage, ['Assessed', 'Assessment Test', 'Practical Test', 'Final Interview'], true)) {
+                return response()->json([
+                    'message' => 'The Final Interview can only be booked after the initial interview and required tests.',
+                ], 422);
+            }
+
+            // Must have a passed Initial interview assessment (round = 'Initial' or legacy null)
+            $initialAssessment = ApplicantAssessment::where('applicant_id', $data['applicant_id'])
+                ->where(function ($query) {
+                    $query->where('round', 'Initial')->orWhereNull('round');
+                })
+                ->latest('evaluation_id')
+                ->first();
+            if (! $initialAssessment || $initialAssessment->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'Complete the initial interview assessment (Passed) before booking the Final Interview.',
+                ], 422);
+            }
+
+            // Assessment test must be passed when required — latest attempt wins.
+            if (\Modules\ApplicantManagement\Services\AssessmentRequirement::required(
+                $applicantForCheck->jobPost, null, $applicantForCheck->jobPost?->position
+            )) {
+                $assessmentTest = $applicantForCheck->latestAssessmentTest()->first();
+                if (! $assessmentTest || $assessmentTest->result !== 'Passed') {
+                    return response()->json(['message' => 'Assessment test must be passed before booking the Final Interview.'], 422);
+                }
+            }
+
+            // Practical test must be passed when required — latest attempt wins.
+            if (\Modules\ApplicantManagement\Services\PracticalRequirement::required(
+                $applicantForCheck->jobPost, null, $applicantForCheck->jobPost?->position
+            )) {
+                $practicalTest = $applicantForCheck->latestPracticalTest()->first();
+                if (! $practicalTest || $practicalTest->result !== 'Passed') {
+                    return response()->json(['message' => 'Practical test must be passed before booking the Final Interview.'], 422);
+                }
+            }
         }
 
         $data['status'] = $data['status'] ?? 'Scheduled';
         $data['interview_code'] = Interview::generateCode();
+
+        // Virtual interviews are held over Zoom and never reserve a room, so
+        // any facility supplied by the client is ignored for them.
+        if (($data['mode'] ?? null) === 'Virtual') {
+            $data['facility_id'] = null;
+        }
 
         // Facility request: when a facility is reserved for the interview the
         // schedule starts in "Waiting for Facility Approval". Confirmation of
@@ -88,7 +156,32 @@ class InterviewController extends Controller
             $data['facility_status'] = 'Not Required';
         }
 
-        $interview = Interview::create($data);
+        try {
+            $interview = DB::transaction(function () use ($data, $round) {
+                // Serialise bookings per applicant so two simultaneous requests
+                // cannot both pass the duplicate guard.
+                Applicant::whereKey($data['applicant_id'])->lockForUpdate()->first();
+
+                $duplicate = Interview::where('applicant_id', $data['applicant_id'])
+                    ->where('round', $round)
+                    ->whereIn('status', ['Scheduled', 'Completed'])
+                    ->exists();
+
+                if ($duplicate) {
+                    throw new \RuntimeException('duplicate_interview_round');
+                }
+
+                return Interview::create($data);
+            });
+        } catch (\RuntimeException $e) {
+            if ($e->getMessage() === 'duplicate_interview_round') {
+                return response()->json([
+                    'message' => 'This applicant already has a booked interview for this round.',
+                ], 422);
+            }
+
+            throw $e;
+        }
 
         // Virtual interviews auto-generate Zoom links (1st join + 2nd continue
         // + password) so the applicant email contains everything to join.
@@ -107,9 +200,12 @@ class InterviewController extends Controller
             $interview->refresh();
         }
 
-        // Advance applicant to "Interview Scheduled" stage
+        // Advance applicant stage
         $applicant = Applicant::findOrFail($data['applicant_id']);
-        if (in_array($applicant->stage, ['Screened', 'Accepted'])) {
+        if ($round === 'Final') {
+            // Final booking always sets the stage to Final Interview
+            $applicant->update(['stage' => 'Final Interview']);
+        } elseif (in_array($applicant->stage, ['Screened', 'Accepted'])) {
             $applicant->update(['stage' => 'Interview Scheduled']);
         }
 
@@ -140,6 +236,7 @@ class InterviewController extends Controller
                     position: $applicant->jobPost?->title ?? 'Position',
                     interviewDate: $interview->scheduled_date,
                     interviewTime: $interview->scheduled_time,
+                    interviewEndTime: $interview->scheduled_end_time,
                     interviewMode: $interview->mode,
                     interviewerName: $interview->interviewer_name,
                     zoomJoinUrl: $interview->zoom_join_url,
@@ -151,7 +248,7 @@ class InterviewController extends Controller
             }
         }
 
-        return response()->json(new InterviewResource($interview->load(['applicant.jobPost.department', 'facility'])), 201);
+        return response()->json(new InterviewResource($interview->load(['applicant.jobPost.department'])), 201);
     }
 
     /* ------------------------------------------------------------------ */
@@ -162,7 +259,7 @@ class InterviewController extends Controller
 
     public function facilityApprove(int $interview): JsonResponse
     {
-        $model = Interview::with(['applicant.jobPost.department', 'facility'])->findOrFail($interview);
+        $model = Interview::with(['applicant.jobPost.department'])->findOrFail($interview);
         $applicant = $model->applicant;
 
         if (! $model->facility_id || ! $model->facility) {
@@ -204,6 +301,7 @@ class InterviewController extends Controller
                     facilityName: $model->facility->name,
                     interviewDate: (string) $model->scheduled_date,
                     interviewTime: (string) $model->scheduled_time,
+                    interviewEndTime: $model->scheduled_end_time,
                     facilityLocation: $model->facility->location,
                     interviewerName: $model->interviewer_name,
                     interviewMode: $model->mode,
@@ -239,20 +337,28 @@ class InterviewController extends Controller
 
     public function zoomSignature(Request $request, int $interview): JsonResponse
     {
-        $model = Interview::findOrFail($interview);
-
-        if ($model->mode !== 'Virtual' || empty($model->zoom_meeting_id)) {
-            return response()->json([
-                'message' => 'This interview has no Zoom meeting to embed yet.',
-                'sdk_configured' => ZoomMeetingService::sdkConfigured(),
-            ], 428);
-        }
+        $model = Interview::with('applicant.jobPost')->findOrFail($interview);
 
         if (! ZoomMeetingService::sdkConfigured()) {
             return response()->json([
                 'message' => 'Zoom Meeting SDK is not configured (ZOOM_SDK_KEY/SECRET missing).',
                 'sdk_configured' => false,
             ], 501);
+        }
+
+        // Self-heal the stored meeting before minting a signature: a meeting
+        // that was deleted/retired on Zoom, or one still carrying a waiting
+        // room, cannot be joined from the embedded host view. Recreating it
+        // here means HR never gets a signature Zoom is guaranteed to refuse.
+        if (ZoomMeetingService::ensureJoinable($model, $model->applicant?->jobPost?->title)) {
+            $model->save();
+        }
+
+        if ($model->mode !== 'Virtual' || empty($model->zoom_meeting_id)) {
+            return response()->json([
+                'message' => 'This interview has no Zoom meeting to embed yet.',
+                'sdk_configured' => true,
+            ], 428);
         }
 
         $role = (int) $request->input('role', 0);
@@ -315,31 +421,63 @@ class InterviewController extends Controller
     {
         $model = Interview::with('applicant')->findOrFail($interview);
 
-        $previousDate = $model->scheduled_date;
-        $previousTime = $model->scheduled_time;
+        // Snapshot the schedule as plain values — Carbon instances never
+        // compare identical with !==, so a value comparison is required.
+        $previousDate = $model->scheduled_date?->toDateString();
+        $previousTime = $model->scheduled_time === null ? null : (string) $model->scheduled_time;
+        $previousEndTime = $model->scheduled_end_time === null ? null : (string) $model->scheduled_end_time;
         $previousMode = $model->mode;
         $previousStatus = $model->status;
 
-        $model->update($request->validated());
+        $data = $request->validated();
 
-        // Switching to Virtual (or missing links) auto-generates Zoom links so
-        // the reschedule email always has fresh Join + Continue + password.
-        $model->refresh();
-        if ($model->mode === 'Virtual' && empty($model->zoom_join_url)) {
-            ZoomMeetingService::ensureForModel($model, $applicant?->jobPost?->title);
-            $model->save();
-            $model->refresh();
+        // A completed interview is final: the assessment test comes next, so
+        // the slot can no longer be moved or reopened by a reschedule.
+        $requestedScheduleChanged = (array_key_exists('scheduled_date', $data)
+                && (string) $data['scheduled_date'] !== (string) $previousDate)
+            || (array_key_exists('scheduled_time', $data)
+                && (string) $data['scheduled_time'] !== (string) $previousTime)
+            || (array_key_exists('scheduled_end_time', $data)
+                && (string) ($data['scheduled_end_time'] ?? '') !== (string) ($previousEndTime ?? ''))
+            || (array_key_exists('mode', $data) && $data['mode'] !== $previousMode);
+
+        if ($previousStatus === 'Completed'
+            && ($requestedScheduleChanged || ($data['status'] ?? null) === 'Scheduled')) {
+            return response()->json([
+                'message' => 'This interview is already completed and can no longer be rescheduled. Send the applicant an assessment test instead.',
+            ], 422);
         }
 
+        // Virtual interviews are hosted on Zoom — moving an interview to
+        // Virtual drops any room reservation and its approval state.
+        if (array_key_exists('mode', $data) && $data['mode'] === 'Virtual') {
+            $data['facility_id'] = null;
+            $data['facility_status'] = 'Not Required';
+        }
+
+        $model->update($data);
+        $model->refresh();
+
         $applicant = $model->applicant;
+
+        $currentTime = $model->scheduled_time === null ? null : (string) $model->scheduled_time;
+        $currentEndTime = $model->scheduled_end_time === null ? null : (string) $model->scheduled_end_time;
+
+        $scheduleChanged = $model->scheduled_date?->toDateString() !== $previousDate
+            || $currentTime !== $previousTime
+            || $currentEndTime !== $previousEndTime
+            || $model->mode !== $previousMode;
 
         /* --- Cancellation via status update ------------------------------- */
         /* The interview record is KEPT and labelled "Cancelled"; the          */
         /* applicant is returned to the "Screened" stage so they can be        */
         /* re-booked, and a cancellation email is dispatched.                  */
         if ($model->status === 'Cancelled' && $previousStatus !== 'Cancelled') {
+            // Initial round: return to Screened so they can be re-booked.
+            // Final round: keep at Final Interview (the initial round is still done).
             if (
                 $applicant
+                && $model->round !== 'Final'
                 && in_array($applicant->stage, ['Interview Scheduled', 'Accepted'])
             ) {
                 $applicant->update(['stage' => 'Screened']);
@@ -384,14 +522,42 @@ class InterviewController extends Controller
 
         /* Reactivated (re-booked) from a cancelled interview */
         if ($previousStatus === 'Cancelled' && $model->status !== 'Cancelled') {
-            if ($applicant && in_array($applicant->stage, ['Screened', 'Accepted'])) {
+            if ($applicant && $model->round !== 'Final' && in_array($applicant->stage, ['Screened', 'Accepted'])) {
                 $applicant->update(['stage' => 'Interview Scheduled']);
             }
         }
 
-        $scheduleChanged = $model->scheduled_date !== $previousDate
-            || $model->scheduled_time !== $previousTime
-            || $model->mode !== $previousMode;
+        /* An active interview always means the applicant is at least at the
+           interview stage. Correct a stale Screened/Accepted row so the
+           pipeline and the Move to Stage dialog show the true current stage.
+           Only applies to Initial round — Final round manages its own stage. */
+        if ($scheduleChanged && $model->status !== 'Cancelled' && $model->round !== 'Final' && $applicant
+            && in_array($applicant->stage, ['Screened', 'Accepted'], true)) {
+            $applicant->update(['stage' => 'Interview Scheduled']);
+        }
+
+        /* When an interview is marked Completed the applicant has at minimum
+           gone through their interview — advance any stale Screened/Accepted
+           row so the pipeline reflects that the interview happened. */
+        if ($model->status === 'Completed'
+            && $previousStatus !== 'Completed'
+            && $applicant
+            && in_array($applicant->stage, ['Screened', 'Accepted'], true)) {
+            $applicant->update(['stage' => 'Interview Scheduled']);
+        }
+
+        /* Fresh Zoom link on reschedule                                   */
+        /* Virtual interviews auto-generate Zoom links; a RESCHEDULED one  */
+        /* (date/time/mode changed) gets a BRAND-NEW meeting — the previous */
+        /* link is retired — so the email below always carries fresh Join   */
+        /* + Continue + password. Switching to Virtual without links still  */
+        /* generates them on the spot.                                      */
+        if ($model->mode === 'Virtual' && ($scheduleChanged || empty($model->zoom_join_url))) {
+            if (ZoomMeetingService::ensureForModel($model, $applicant?->jobPost?->title, force: $scheduleChanged)) {
+                $model->save();
+                $model->refresh();
+            }
+        }
 
         if ($scheduleChanged && $applicant?->email) {
             try {
@@ -399,8 +565,9 @@ class InterviewController extends Controller
                     recipientEmail: $applicant->email,
                     applicantName: $applicant->name,
                     position: $applicant->jobPost?->title ?? 'Position',
-                    interviewDate: $model->scheduled_date,
+                    interviewDate: $model->scheduled_date?->toDateString(),
                     interviewTime: $model->scheduled_time,
+                    interviewEndTime: $model->scheduled_end_time,
                     interviewMode: $model->mode,
                     previousDate: $previousDate,
                     previousTime: $previousTime,
@@ -436,10 +603,9 @@ class InterviewController extends Controller
         $applicant = $model->applicant;
         $applicantName = $applicant?->name ?? "Applicant #{$model->applicant_id}";
 
-        // Return the applicant to the "Screened" stage so they can be
-        // re-booked (otherwise a cancelled/deleted interview leaves them
-        // stranded at "Interview Scheduled" — e.g. still queued for assessment).
-        if ($applicant && in_array($applicant->stage, ['Interview Scheduled', 'Accepted'])) {
+        // Return Initial-round applicant to "Screened" so they can be re-booked.
+        // Final-round: keep the stage — the initial round already completed.
+        if ($applicant && $model->round !== 'Final' && in_array($applicant->stage, ['Interview Scheduled', 'Accepted'])) {
             $applicant->update(['stage' => 'Screened']);
         }
 

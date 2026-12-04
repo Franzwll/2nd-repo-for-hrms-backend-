@@ -18,14 +18,17 @@ class JobPostPlatform extends Model
     ];
 
     protected $fillable = [
+        'job_post_platform_id',
         'job_post_id',
         'platform',
         'published_at',
         'status',
+        'created_at',
     ];
 
     public function jobPost(): BelongsTo
     {
-        return $this->belongsTo(JobPost::class, 'job_post_id', 'job_post_id');
+        return $this->belongsTo(JobPost::class, 'job_post_id', 'job_post_id')
+            ->withTrashed();
     }
 }

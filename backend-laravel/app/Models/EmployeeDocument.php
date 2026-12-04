@@ -4,9 +4,12 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class EmployeeDocument extends Model
 {
+    use SoftDeletes;
+
     protected $table = 'employee_documents';
     protected $primaryKey = 'document_id';
 
@@ -15,6 +18,10 @@ class EmployeeDocument extends Model
         'document_code',
         'title',
         'category',
+        'source_type',
+        'source_id',
+        'original_name',
+        'source_hash',
         'file_path',
         'mime_type',
         'file_size_bytes',

@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail, MapPin, Menu, Phone, X } from "lucide-react";
 
 import { Logo } from "@/components/brand/Logo";
@@ -26,12 +26,38 @@ const legalLinks = [
 
 export function PublicShell({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
   const { company } = useCompany();
-  // Public pages are always light. (Previously this called applyInitialTheme()
-  // in a passive effect, which ran AFTER each page's useLightOnly layout
-  // effect and re-applied the stored/OS dark theme — black nav/sections and
-  // a washed-out hero whenever the OS or stored preference was dark.)
+  // Public pages are always light.
   useLightOnly();
-  const [menuOpen, setMenuOpen] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [isScrolled, setIsScrolled] = useState<boolean>(false);
+
+  // Check if the user is on the Home page ("/")
+  const pathname: string = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const isHome: boolean = pathname === "/";
+
+  // Watch the scrollbar when on the Home page
+  useEffect(() => {
+    setMenuOpen(false);
+
+    if (!isHome) {
+      setIsScrolled(false);
+      return;
+    }
+
+    const handleScroll = (): void => {
+      setIsScrolled(window.scrollY > 60);
+    };
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isHome, pathname]);
+
+  // Only make the topbar transparent on Home AND at the very top
+  const isTransparent: boolean = isHome && !isScrolled;
 
   // Bare mode: logo + content only (e.g. assessment test link).
   // Hides nav links, Login, footer, and chatbot.
@@ -52,63 +78,113 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-8">
-          <Link to="/" className="shrink-0" onClick={() => setMenuOpen(false)}>
-            <Logo mark="maroon" />
+    <div className="flex min-h-screen w-full min-w-0 flex-col overflow-x-clip bg-background">
+      <header
+        className={`top-0 inset-x-0 z-40 transition-all duration-300 ease-in-out ${
+          isHome ? "fixed" : "sticky"
+        } ${
+          isTransparent
+            ? "border-none bg-transparent text-white shadow-none"
+            : "border-b bg-background/85 text-foreground backdrop-blur-md"
+        }`}
+      >
+        <div className="mx-auto flex h-22 max-w-7xl items-center justify-between px-4 md:px-8">
+          <Link
+            to="/"
+            className={`shrink-0 transition-opacity hover:opacity-85 ${
+              isTransparent
+                ? "text-white [&_*]:!text-white [&_img]:brightness-0 [&_img]:invert"
+                : ""
+            }`}
+            onClick={() => setMenuOpen(false)}
+          >
+            <Logo mark={isTransparent ? "white" : "maroon"} />
           </Link>
 
-          {/* Desktop nav */}
-          <nav className="hidden items-center gap-1 lg:flex">
+          {/* Clean Typographic Nav */}
+          <nav aria-label="Main navigation" className="hidden items-center gap-8 lg:flex">
             {links.map((l) => (
               <Link
                 key={l.to}
                 to={l.to}
                 activeOptions={{ exact: l.to === "/" }}
-                className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-primary"
-                activeProps={{ className: "text-primary font-medium" }}
+                className={`text-sm transition-colors ${
+                  isTransparent
+                    ? "text-white/85 hover:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                activeProps={{
+                  className: isTransparent
+                    ? "font-medium text-white"
+                    : "font-medium text-foreground",
+                }}
               >
                 {l.label}
               </Link>
             ))}
           </nav>
 
-          {/* Desktop CTA */}
-          <div className="hidden items-center gap-2 lg:flex">
-            <Button asChild size="sm">
+          {/* Single Action */}
+          <div className="hidden lg:block">
+            <Button asChild size="sm" className="rounded-full px-5">
               <Link to="/login">Login</Link>
             </Button>
           </div>
 
-          {/* Mobile: Login + Burger */}
+          {/* Mobile Controls */}
           <div className="flex items-center gap-2 lg:hidden">
-            <Button asChild size="sm" variant="outline" className="text-xs">
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className={`rounded-full text-xs ${
+                isTransparent ? "text-white hover:bg-white/10 hover:text-white" : ""
+              }`}
+            >
               <Link to="/login">Login</Link>
             </Button>
             <button
               type="button"
               aria-label={menuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className={`grid h-9 w-9 place-items-center rounded-full transition-colors ${
+                isTransparent
+                  ? "text-white hover:bg-white/10"
+                  : "text-foreground hover:bg-muted/60"
+              }`}
             >
-              {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile burger dropdown */}
+        {/* Minimal Mobile Menu */}
         {menuOpen && (
-          <div className="border-t border-border bg-background px-4 pb-4 pt-2 lg:hidden">
-            <nav className="flex flex-col gap-1">
+          <div
+            className={`border-t px-4 py-4 backdrop-blur-md lg:hidden ${
+              isTransparent
+                ? "border-white/15 bg-black/85"
+                : "border-border/40 bg-background/95"
+            }`}
+          >
+            <nav aria-label="Mobile navigation" className="flex flex-col space-y-1">
               {links.map((l) => (
                 <Link
                   key={l.to}
                   to={l.to}
                   activeOptions={{ exact: l.to === "/" }}
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-md px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  activeProps={{ className: "bg-primary/10 text-primary font-semibold" }}
+                  className={`rounded-lg px-3 py-2 text-sm transition-colors ${
+                    isTransparent
+                      ? "text-white/85 hover:text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  activeProps={{
+                    className: isTransparent
+                      ? "font-medium text-white"
+                      : "font-medium text-foreground",
+                  }}
                 >
                   {l.label}
                 </Link>
@@ -120,19 +196,40 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
       <main className="flex-1">{children}</main>
 
-      <footer className="mt-16 border-t border-border bg-secondary/60">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-5 md:px-8">
-          <div className="md:col-span-2">
+      <footer className="border-t border-border/70 bg-secondary/35">
+        <div className="mx-auto grid max-w-7xl gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+          {/* Brand Column */}
+          <div className="space-y-4 md:col-span-5">
             <Logo mark="maroon" />
-            <p className="mt-4 max-w-md text-sm text-muted-foreground">{company.overview}</p>
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              {company.overview}
+            </p>
+            {company.socials.length > 0 && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 text-xs font-medium text-muted-foreground">
+                {company.socials.map((s) => (
+                  <span
+                    key={s}
+                    className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+                  >
+                    {s}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div>
-            <p className="eyebrow mb-3">Explore</p>
-            <ul className="space-y-2 text-sm">
+          {/* Navigation Columns */}
+          <div className="md:col-span-2">
+            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+              Careers
+            </p>
+            <ul className="mt-4 space-y-2.5 text-sm">
               {links.map((l) => (
                 <li key={l.to}>
-                  <Link to={l.to} className="text-muted-foreground hover:text-primary">
+                  <Link
+                    to={l.to}
+                    className="text-muted-foreground transition-colors hover:text-foreground"
+                  >
                     {l.label}
                   </Link>
                 </li>
@@ -140,12 +237,17 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
             </ul>
           </div>
 
-          <div>
-            <p className="eyebrow mb-3">Legal</p>
-            <ul className="space-y-2 text-sm">
+          <div className="md:col-span-2">
+            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+              Policies
+            </p>
+            <ul className="mt-4 space-y-2.5 text-sm">
               {legalLinks.map((l) => (
                 <li key={l.to}>
-                  <Link to={l.to} className="text-muted-foreground hover:text-primary">
+                  <Link
+                    to={l.to}
+                    className="text-muted-foreground transition-colors hover:text-foreground"
+                  >
                     {l.label}
                   </Link>
                 </li>
@@ -153,40 +255,48 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
             </ul>
           </div>
 
-          <div>
-            <p className="eyebrow mb-3">Contact</p>
-            <ul className="space-y-3 text-sm text-muted-foreground">
-              <li className="flex gap-2">
+          {/* Property Contact Column */}
+          <div className="md:col-span-3">
+            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+              Property &amp; HR Desk
+            </p>
+            <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
+              <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-                {company.address}
+                <span className="leading-relaxed">{company.address}</span>
               </li>
-              <li className="flex gap-2">
+              <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0 text-gold" />
-                {company.phone}
+                <a
+                  href={`tel:${company.phone.replace(/[^\d+]/g, "")}`}
+                  className="transition-colors hover:text-foreground"
+                >
+                  {company.phone}
+                </a>
               </li>
-              <li className="flex gap-2">
+              <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-gold" />
-                {company.email}
+                <a
+                  href={`mailto:${company.email}`}
+                  className="break-all transition-colors hover:text-foreground"
+                >
+                  {company.email}
+                </a>
               </li>
             </ul>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {company.socials.map((s) => (
-                <span
-                  key={s}
-                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-muted-foreground"
-                >
-                  {s}
-                </span>
-              ))}
-            </div>
           </div>
         </div>
 
-        <div className="border-t border-border">
-          <p className="mx-auto max-w-7xl px-4 py-5 text-xs text-muted-foreground md:px-8">
-            © {new Date().getFullYear()} {company.name}. Recruitment Management prototype with
-            spaCy-based NLP and Named Entity Recognition applicant screening.
-          </p>
+        {/* Clean Split Bottom Bar */}
+        <div className="border-t border-border/60">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center md:px-8">
+            <p>
+              © {new Date().getFullYear()} {company.name}. All rights reserved.
+            </p>
+            <p className="text-[0.7rem] text-muted-foreground/75">
+              HRMS Recruitment Portal · spaCy NLP &amp; NER Screening Prototype
+            </p>
+          </div>
         </div>
       </footer>
 

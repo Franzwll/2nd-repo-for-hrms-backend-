@@ -1,13 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Archive,
   ArchiveRestore,
   BadgeCheck,
+  CheckCircle2,
   Clock,
   Download,
   FileText,
   FolderOpen,
   History,
+  Inbox,
+  Lock,
   Pencil,
   Minus,
   Plus,
@@ -19,11 +22,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/portal/PageHeader";
 import { ListBody } from "@/components/portal/ListBody";
 import { ListEmptyState } from "@/components/portal/ListEmptyState";
 import { SortHead, useSort } from "@/components/portal/sortable";
-import { StatCard } from "@/components/portal/StatCard";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,17 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Employee } from "@/data/hr";
 import { TablePagination } from "@/components/ui/table-pagination";
-import { TableRowsSkeleton } from "@/components/ui/loading-skeletons";
+import { Skeleton, TableRowsSkeleton } from "@/components/ui/loading-skeletons";
 
-import { auditLogApi, hcmApi, type ApiAuditLog, type ApiEmployee } from "@/lib/api";
+import {
+  auditLogApi,
+  ermApi,
+  hcmApi,
+  type ApiAuditLog,
+  type ApiDocument,
+  type ApiEmployee,
+} from "@/lib/api";
+import { DocumentRequestInbox } from "./employee-records/DocumentRequestInbox";
 import {
   getEmployeeByCode,
   getRecordDetail,
@@ -75,13 +84,8 @@ import {
   useRecordDetail,
   useRoster,
 } from "@/lib/employeerecords";
-import {
-  build201FileReport,
-  exportReport,
-  printReport,
-  type ReportFormat,
-} from "@/lib/report-export";
-import { usePasswordGate, ReportMenu } from "@/components/ui/report-menu";
+import { build201FileReport, exportReport, type ReportFormat } from "@/lib/report-export";
+import { usePasswordGate, useSecuredPrint } from "@/components/ui/report-menu";
 import { usePagination } from "@/hooks/usePagination";
 import { useHighlightId, highlightRowClass } from "@/hooks/useHighlight";
 
@@ -103,6 +107,14 @@ const reportTypes = [
   "Record Completion & Compliance Report",
 ];
 
+/** Export formats offered in the Generate Reports dialog, in menu order. */
+const REPORT_FORMAT_OPTIONS: { id: ReportFormat; label: string }[] = [
+  { id: "pdf", label: "PDF" },
+  { id: "docx", label: "DOCX" },
+  { id: "excel", label: "Excel" },
+  { id: "csv", label: "CSV" },
+];
+
 const initials = (name: string) =>
   name
     .split(" ")
@@ -112,7 +124,9 @@ const initials = (name: string) =>
 
 type GeneratedDoc = {
   id: string;
+  employeeCode: string;
   employeeName: string;
+  department: string;
   docType: string;
   generatedAt: string;
 };
@@ -179,17 +193,43 @@ type Profile = {
 };
 
 /** One row in the 201 file Documents tab. */
-type ProfileDoc = { name: string; status: "Submitted" | "Missing"; file?: string | undefined };
+type ProfileDoc = {
+  id?: number;
+  name: string;
+  status: "Verified" | "Submitted" | "Pending" | "Missing";
+  file?: string | undefined;
+  hasFile: boolean;
+};
 
-/** True when a record's last-updated date is older than the configured threshold. */
-function olderThanYears(dateStr: string, years: number, now: Date = new Date()) {
-  const t = new Date(dateStr).getTime();
-  if (Number.isNaN(t)) return false;
-  return now.getTime() - t >= years * 365.25 * 24 * 60 * 60 * 1000;
+/** Map an ERM document row to the compact 201-file row the UI renders. */
+function toProfileDoc(d: ApiDocument): ProfileDoc {
+  const status: ProfileDoc["status"] =
+    d.document_status === "Verified"
+      ? "Verified"
+      : d.document_status === "Submitted"
+        ? "Submitted"
+        : d.document_status === "Rejected"
+          ? "Missing"
+          : "Pending";
+  return {
+    id: d.document_id,
+    name: d.title,
+    status,
+    file: d.original_name ?? d.file_path?.split("/").pop() ?? undefined,
+    hasFile: d.has_file === true || Boolean(d.file_url),
+  };
 }
 
-function lastUpdatedForEmployee(code: string): string {
-  return getEmployeeByCode(code)?.employee_record_last_updated_at ?? "";
+/** Derive a sensible 201-file category from a document's name. */
+function deriveCategory(name: string): string {
+  const n = name.toLowerCase();
+  if (/clearance|nbi|police|permit/.test(n)) return "Clearance";
+  if (/medical|health|exam|fit to work/.test(n)) return "Medical";
+  if (/\bsss\b|philhealth|pag-?ibig|\btin\b/.test(n)) return "Government";
+  if (/certificate|coe/.test(n)) return "Certificate";
+  if (/resume|curriculum|\bcv\b/.test(n)) return "Resume";
+  if (/contract|agreement/.test(n)) return "Contract";
+  return "Others";
 }
 
 function classifyDocuments(api: ApiEmployee | undefined) {
@@ -199,7 +239,7 @@ function classifyDocuments(api: ApiEmployee | undefined) {
   const missing: string[] = [];
   for (const d of api?.documents ?? []) {
     const cat = d.category.toLowerCase();
-    if (d.document_status !== "Submitted") {
+    if (!["Verified", "Submitted"].includes(d.document_status)) {
       missing.push(d.title);
     } else if (cat.includes("medical") || cat.includes("onboard") || cat.includes("exam")) {
       medical.push(d.title);
@@ -274,17 +314,6 @@ function buildHistory(e: Employee): HistoryEntry[] {
   ];
 }
 
-const emptyEmployee = {
-  name: "",
-  position: "",
-  department: "Front Office",
-  employmentType: "Probationary" as Employee["employmentType"],
-  dateHired: new Date().toISOString().slice(0, 10),
-  email: "",
-  phone: "",
-  supervisor: "",
-};
-
 export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
   const isSuper = role === "superadmin";
   const { id: highlightId } = useHighlightId();
@@ -303,6 +332,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [profileId, setProfileId] = useState<string | null>(null);
   const recordDetail = useRecordDetail(profileId);
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [docType, setDocType] = useState(documentTypes[0]!);
   const [generatedDocs, setGeneratedDocs] = useState<GeneratedDoc[]>([]);
@@ -329,18 +359,28 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
     };
   }, []);
 
-  const [archivedIds, setArchivedIds] = useState<string[]>([]);
-
-  /** Auto-archive records untouched for 10+ years once the roster loads. */
-  useEffect(() => {
-    if (!roster.loaded) return;
-    const auto = roster.employees
-      .filter((e) => olderThanYears(e.employee_record_last_updated_at ?? "", 10))
-      .map((e) => e.employee_code);
-    setArchivedIds((prev) => Array.from(new Set([...prev, ...auto])));
-  }, [roster.loaded, roster.employees]);
+  const [archivedList, setArchivedList] = useState<Employee[]>([]);
+  const [archivedApi, setArchivedApi] = useState<ApiEmployee[]>([]);
   const [listView, setListView] = useState<"active" | "archived">("active");
-  const [form, setForm] = useState(emptyEmployee);
+  const [mainTab, setMainTab] = useState("list");
+
+  /** ESS document-request metrics surfaced at the top of the ERM page. */
+  const [requestCounts, setRequestCounts] = useState({ total: 0, pending: 0, fulfilled: 0 });
+  const [requestCountsLoading, setRequestCountsLoading] = useState(true);
+
+  const loadRequestCounts = useCallback(() => {
+    setRequestCountsLoading(true);
+    ermApi
+      .documentRequests()
+      .then((res) => setRequestCounts(res.counts ?? { total: 0, pending: 0, fulfilled: 0 }))
+      .catch(() => {})
+      .finally(() => setRequestCountsLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadRequestCounts();
+  }, [loadRequestCounts]);
+
   const [history, setHistory] = useState<Record<string, HistoryEntry[]>>({});
   const [newHistory, setNewHistory] = useState({
     type: "Promotion" as HistoryEntry["type"],
@@ -358,25 +398,47 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
   const [logAction, setLogAction] = useState("all");
   const [bulkPickOpen, setBulkPickOpen] = useState(false);
   const [bulkTypes, setBulkTypes] = useState<string[]>([documentTypes[0]!]);
+  /** True once the bulk batch has been password-unlocked at generation time. */
+  const [bulkUnlocked, setBulkUnlocked] = useState(false);
+  const [requestStatusFilter, setRequestStatusFilter] = useState("all");
   /** Auto-archive threshold in years — configurable by the HR admin. */
   const [archiveYears, setArchiveYears] = useState("10");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveDraft, setArchiveDraft] = useState("10");
-  const [manualArchived, setManualArchived] = useState<string[]>([]);
   const [docsById, setDocsById] = useState<Record<string, ProfileDoc[]>>({});
+  const [docSaving, setDocSaving] = useState(false);
   const [docDialog, setDocDialog] = useState<{
     mode: "add" | "edit";
     index: number;
+    id?: number;
     name: string;
     file: string;
+    fileObj?: File;
   } | null>(null);
 
   const profile = list.find((e) => e.id === profileId) ?? null;
   useRecordDetail(profileId);
 
-  const filtered = list.filter((e) => {
-    const archived = archivedIds.includes(e.id);
-    if (listView === "archived" ? !archived : archived) return false;
+  /** Archived records are soft-deleted server-side; load them on demand. */
+  const loadArchived = useCallback(() => {
+    ermApi.employees
+      .archived()
+      .then((res) => {
+        const rows = res.data ?? [];
+        setArchivedApi(rows);
+        setArchivedList(rows.map(toUiEmployee));
+      })
+      .catch(() => {
+        setArchivedApi([]);
+        setArchivedList([]);
+      });
+  }, []);
+
+  useEffect(() => {
+    if (listView === "archived") loadArchived();
+  }, [listView, loadArchived]);
+
+  const filtered = (listView === "archived" ? archivedList : list).filter((e) => {
     if (dept !== "all" && e.department !== dept) return false;
     if (typeFilter !== "all" && e.employmentType !== typeFilter) return false;
     if (statusFilter !== "all" && e.status !== statusFilter) return false;
@@ -394,7 +456,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
     department: (e) => e.department,
     type: (e) => e.employmentType,
     dateHired: (e) => e.dateHired,
-    status: (e) => (archivedIds.includes(e.id) ? "Archived" : e.status),
+    status: (e) => e.status,
   });
 
   const logSort = useSort<
@@ -471,144 +533,151 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
     toast.success("History record updated");
   };
 
-  const createEmployee = async () => {
-    if (!form.name.trim() || !form.position.trim()) {
-      toast.error("Name and position are required");
-      return;
-    }
-    const nameParts = form.name.trim().split(" ");
-    const dept = roster.departments.find((d) => d.name === form.department);
-    const pos = roster.positions.find(
-      (p) => p.title.toLowerCase() === form.position.trim().toLowerCase(),
-    );
-    if (!dept) {
-      toast.error("Department not found");
-      return;
-    }
-    if (!pos) {
-      toast.error("Position not found — create it under Core HCM first");
-      return;
-    }
-    const supervisor =
-      form.supervisor && form.supervisor !== "—"
-        ? (roster.employees.find((e) => e.full_name === form.supervisor)?.employee_id ?? null)
-        : null;
-    try {
-      const res = await hcmApi.employees.create({
-        first_name: nameParts[0] ?? "",
-        last_name: (nameParts.slice(1).join(" ") || nameParts[0]) ?? "",
-        email: form.email,
-        phone: form.phone,
-        department_id: dept.department_id,
-        position_id: pos.position_id,
-        supervisor_employee_id: supervisor,
-        employment_type: form.employmentType,
-        status: "Active",
-        date_hired: form.dateHired,
-      });
-      setList((prev) => [toUiEmployee(res.data), ...prev]);
-      setForm(emptyEmployee);
-      setAddOpen(false);
-      refreshRoster();
-      toast.success(`${res.data.full_name} added to employee records`);
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not create employee record");
-    }
-  };
+  const employeeIdFor = (code: string) =>
+    getEmployeeByCode(code)?.employee_id ??
+    archivedApi.find((e) => e.employee_code === code)?.employee_id;
 
-  const removeEmployee = async (id: string) => {
-    const api = getEmployeeByCode(id);
-    if (api && (api.status === "Active" || api.status === "On Leave")) {
-      toast.error("Use the exit process to off-board an active employee");
+  const archiveEmployee = async (id: string) => {
+    const employeeId = employeeIdFor(id);
+    if (!employeeId) {
+      toast.error("Employee record not found");
       return;
     }
     try {
-      if (api) await hcmApi.employees.remove(api.employee_id);
-      setList((prev) => prev.filter((e) => e.id !== id));
+      await ermApi.employees.archive(employeeId);
+      toast.success("Record moved to Archived");
       setProfileId(null);
       refreshRoster();
-      toast.success("Employee record deleted");
+      loadArchived();
     } catch (e: any) {
-      toast.error(e?.message ?? "Could not delete employee record");
+      toast.error(e?.message ?? "Could not archive record");
     }
   };
 
-  const archiveEmployee = (id: string) => {
-    setManualArchived((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    setArchivedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    toast.success("Record moved to Archived");
+  const restoreEmployee = async (id: string) => {
+    const employeeId = employeeIdFor(id);
+    if (!employeeId) {
+      toast.error("Employee record not found");
+      return;
+    }
+    try {
+      await ermApi.employees.restore(employeeId);
+      toast.success("Record restored to active list");
+      refreshRoster();
+      loadArchived();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not restore record");
+    }
   };
 
-  const restoreEmployee = (id: string) => {
-    setManualArchived((prev) => prev.filter((x) => x !== id));
-    setArchivedIds((prev) => prev.filter((x) => x !== id));
-    toast.success("Record restored to active list");
-  };
-
-  /** Re-runs auto-archiving with a new retention threshold. */
+  /** Retention threshold is informational — archiving itself is manual/backend. */
   const applyArchiveYears = (years: string) => {
     setArchiveYears(years);
-    const auto = roster.employees
-      .filter((e) => olderThanYears(e.employee_record_last_updated_at ?? "", Number(years)))
-      .map((e) => e.employee_code);
-    setArchivedIds(Array.from(new Set([...manualArchived, ...auto])));
-    toast.success(`Auto-archiving records inactive for ${years}+ years`);
+    toast.success(`Retention threshold set to ${years}+ years`);
   };
 
-  /** Documents currently on a 201 file (from the DB, then edited in place). */
+  /** Documents currently on a 201 file (server data first, then local fallback). */
   const docsFor = (emp: Employee): ProfileDoc[] => {
     const existing = docsById[emp.id];
     if (existing) return existing;
     const detail = getRecordDetail(emp.id);
     if (detail?.documents?.length) {
-      return detail.documents.map((d) => ({
-        name: d.title,
-        status: d.document_status === "Submitted" ? ("Submitted" as const) : ("Missing" as const),
-        file: d.file_path ?? undefined,
-      }));
+      return detail.documents.map(toProfileDoc);
     }
     const p = buildProfile(emp);
     return [
-      ...p.certificates.map((d) => ({ name: d, status: "Submitted" as const })),
-      ...p.licenses.map((d) => ({ name: d, status: "Submitted" as const })),
-      ...p.medical.map((d) => ({ name: d, status: "Submitted" as const })),
-      ...p.missing.map((d) => ({ name: d, status: "Missing" as const })),
+      ...p.certificates.map((d) => ({ name: d, status: "Submitted" as const, hasFile: false })),
+      ...p.licenses.map((d) => ({ name: d, status: "Submitted" as const, hasFile: false })),
+      ...p.medical.map((d) => ({ name: d, status: "Submitted" as const, hasFile: false })),
+      ...p.missing.map((d) => ({ name: d, status: "Missing" as const, hasFile: false })),
     ];
   };
 
   const setDocs = (empId: string, next: ProfileDoc[]) =>
     setDocsById((prev) => ({ ...prev, [empId]: next }));
 
-  const saveDoc = () => {
+  /** Re-read the 201 file's documents from the server after a mutation. */
+  const reloadDocs = async (emp: Employee) => {
+    const employeeId = employeeIdFor(emp.id);
+    if (!employeeId) return;
+    try {
+      const res = await ermApi.employees.documents(employeeId);
+      setDocs(emp.id, (res.documents ?? []).map(toProfileDoc));
+    } catch {
+      /* best-effort refresh */
+    }
+  };
+
+  const saveDoc = async () => {
     if (!profile || !docDialog) return;
     const name = docDialog.name.trim();
     if (!name) {
       toast.error("Document name is required");
       return;
     }
-    const current = docsFor(profile);
-    if (docDialog.mode === "add") {
-      setDocs(profile.id, [
-        ...current,
-        { name, status: "Submitted", file: docDialog.file || undefined },
-      ]);
-      toast.success("Document added to 201 file");
-    } else {
-      setDocs(
-        profile.id,
-        current.map((d, i) =>
-          i === docDialog.index
-            ? { ...d, name, status: "Submitted", file: docDialog.file || d.file }
-            : d,
-        ),
-      );
-      toast.success("Document updated");
+    const employeeId = employeeIdFor(profile.id);
+    if (!employeeId) {
+      toast.error("Employee record not found");
+      return;
     }
-    setDocDialog(null);
+    setDocSaving(true);
+    try {
+      if (docDialog.mode === "add") {
+        await ermApi.employees.uploadDocument(employeeId, {
+          title: name,
+          category: deriveCategory(name),
+          ...(docDialog.fileObj ? { file: docDialog.fileObj } : {}),
+        });
+        toast.success("Document added to 201 file");
+      } else if (docDialog.id) {
+        if (docDialog.fileObj) {
+          // Replace: drop the old row, add the new file.
+          await ermApi.employees.removeDocument(employeeId, docDialog.id);
+          await ermApi.employees.uploadDocument(employeeId, {
+            title: name,
+            category: deriveCategory(name),
+            file: docDialog.fileObj,
+          });
+        } else {
+          await ermApi.employees.updateDocument(employeeId, docDialog.id, { title: name });
+        }
+        toast.success("Document updated");
+      } else {
+        // Legacy local-only row (no server id) — edit in place.
+        const current = docsFor(profile);
+        setDocs(
+          profile.id,
+          current.map((d, i) =>
+            i === docDialog.index
+              ? { ...d, name, status: "Submitted", file: docDialog.file || d.file }
+              : d,
+          ),
+        );
+        toast.success("Document updated");
+      }
+      await reloadDocs(profile);
+      setDocDialog(null);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not save document");
+    } finally {
+      setDocSaving(false);
+    }
   };
 
-  const removeDoc = (index: number) => {
+  const removeDoc = async (index: number) => {
     if (!profile) return;
+    const doc = docsFor(profile)[index];
+    const employeeId = employeeIdFor(profile.id);
+    if (employeeId && doc?.id) {
+      try {
+        await ermApi.employees.removeDocument(employeeId, doc.id);
+        toast.success("Document removed from 201 file");
+        await reloadDocs(profile);
+      } catch (e: any) {
+        toast.error(e?.message ?? "Could not remove document");
+      }
+      return;
+    }
     setDocs(
       profile.id,
       docsFor(profile).filter((_, i) => i !== index),
@@ -616,9 +685,38 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
     toast.success("Document removed");
   };
 
+  /** Toggle a document between Verified and Pending Verification. */
+  const verifyDoc = async (index: number) => {
+    if (!profile) return;
+    const doc = docsFor(profile)[index];
+    const employeeId = employeeIdFor(profile.id);
+    const next = doc?.status === "Verified" ? "Pending Verification" : "Verified";
+    if (employeeId && doc?.id) {
+      try {
+        await ermApi.employees.verifyDocument(employeeId, doc.id, next);
+        toast.success(
+          `${doc?.name ?? "Document"} marked ${next === "Verified" ? "verified" : "pending"}.`,
+        );
+        await reloadDocs(profile);
+      } catch (e: any) {
+        toast.error(e?.message ?? "Could not update document");
+      }
+      return;
+    }
+    setDocs(
+      profile.id,
+      docsFor(profile).map((d, i) =>
+        i === index
+          ? { ...d, status: next === "Verified" ? ("Verified" as const) : ("Pending" as const) }
+          : d,
+      ),
+    );
+  };
+
   // Security gate: 201 files are confidential — password is required before
   // opening, printing, or exporting any employee's full record.
   const { gateSensitive, gateDialog } = usePasswordGate();
+  const { requestPrint, printDialog } = useSecuredPrint();
 
   /** Single source of truth for this employee's 201-file report payload. */
   const build201Report = (emp: Employee) =>
@@ -641,13 +739,10 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
       history: historyFor(emp).map((h) => ({ type: h.type, date: h.date, detail: h.detail })),
     });
 
-  /** PRINT path only — opens the isolated 201-file print view, never downloads. */
+  /** PRINT path only — generates an encrypted PDF for the 201 file. */
   const printRecord = () => {
     if (!profile) return;
-    gateSensitive({ sensitive: true }, () => {
-      printReport(build201Report(profile));
-      toast.success(`${profile.name}'s 201 file sent to printer.`);
-    });
+    gateSensitive({ sensitive: true }, () => requestPrint(build201Report(profile)));
   };
 
   /** EXPORT path only — downloads the 201 file, never opens the print dialog. */
@@ -713,115 +808,226 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
     };
   };
 
-  /** Company-wide reports for the shared ReportMenu picker — one option per
-   *  predefined report, all exporting through the SAME locked-ZIP flow. */
-  const companyReportOptions = reportTypes.map((reportName) => ({
-    id: reportName,
-    title: reportName,
-    build: () => buildCompanyReport(reportName),
-    recordCount: list.length,
-  }));
+  /** EXPORT path only — downloads the company report, never prints. */
+  const exportCompanyReport = (reportName: string, format: ReportFormat) => {
+    gateSensitive({ sensitive: true }, () => {
+      exportReport(buildCompanyReport(reportName), format);
+      toast.success(`${reportName} exported as ${format.toUpperCase()}.`);
+    });
+  };
+
+  /** Export one generated document. The batch is unlocked once at generate time. */
+  const downloadGenerated = (g: GeneratedDoc) => {
+    const run = () => {
+      const emp =
+        list.find((e) => e.id === g.employeeCode) ?? list.find((e) => e.name === g.employeeName);
+      exportReport(
+        {
+          title: `${g.docType} - ${g.employeeName}`,
+          ...(emp
+            ? {
+                subtitle: `${emp.id} · ${emp.position} · ${emp.department}`,
+              }
+            : {}),
+          columns: [
+            { header: "Field", key: "field" },
+            { header: "Detail", key: "detail" },
+          ],
+          rows: emp
+            ? [
+                { field: "Employee", detail: emp.name },
+                { field: "Employee No.", detail: emp.id },
+                { field: "Position", detail: emp.position },
+                { field: "Department", detail: emp.department },
+                { field: "Document", detail: g.docType },
+                { field: "Generated", detail: g.generatedAt },
+              ]
+            : [{ field: "Document", detail: g.docType }],
+          sensitive: true,
+        },
+        "pdf",
+      );
+      toast.success(`${g.docType} for ${g.employeeName} downloaded`);
+    };
+
+    if (bulkUnlocked) {
+      run();
+    } else {
+      gateSensitive({ sensitive: true }, run);
+    }
+  };
+
+  /** Selected employees shown in the picker, clearly separated. */
+  const bulkRecipients = list.filter((e) => selected.includes(e.id));
+
+  /** Generated documents grouped per employee for segregated display. */
+  const generatedGroups = generatedDocs
+    .reduce<
+      {
+        employeeCode: string;
+        employeeName: string;
+        department: string;
+        items: GeneratedDoc[];
+      }[]
+    >((groups, doc) => {
+      const existing = groups.find((g) => g.employeeCode === doc.employeeCode);
+      if (existing) {
+        existing.items.push(doc);
+      } else {
+        groups.push({
+          employeeCode: doc.employeeCode,
+          employeeName: doc.employeeName,
+          department: doc.department,
+          items: [doc],
+        });
+      }
+      return groups;
+    }, [])
+    .sort((a, b) => a.employeeName.localeCompare(b.employeeName));
 
   return (
     <div>
       {gateDialog}
-      <PageHeader
-        title="Employee Records"
-        description="201 files, employment details, certificate and report generation."
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span className="flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1.5 text-[0.7rem] text-muted-foreground">
-              <ShieldCheck className="h-3.5 w-3.5" /> Password-protected records
+      {printDialog}
+      <div className="-mx-1 mb-4 space-y-3 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-11 w-11 fill-current">
+                {/* Clean Open Folder Back & Tab */}
+                <path d="M4 4a2 2 0 0 0-2 2v11.2l1.65-5.35A2.5 2.5 0 0 1 6.04 10H20V7.5a2 2 0 0 0-2-2h-6.76a2 2 0 0 1-1.42-.59l-.4-.4A2 2 0 0 0 8 4H4Z" />
+                {/* Bold Angled Front Flap */}
+                <path d="M6.04 11.5a1 1 0 0 0-.96.71l-1.92 6.23A1.5 1.5 0 0 0 4.6 20.5h14.62a1.5 1.5 0 0 0 1.45-1.14l1.68-6.72A1 1 0 0 0 21.38 11.5H6.04Z" />
+              </svg>
             </span>
-            <ReportMenu size="sm" reports={companyReportOptions} />
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                Employee Records
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                201 files, employment details, records analytics and document generation.
+              </p>
+            </div>
           </div>
-        }
-      />
+          <div className="flex items-center gap-2 self-start">
+            <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+              <FileText className="mr-2 h-4 w-4" /> Generate reports
+            </Button>
+          </div>
+        </div>
 
-      <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Employees"
-          value={list.length}
-          icon={Users}
-          tone="primary"
-          onClick={() => {
-            setTypeFilter("all");
-            setStatusFilter("all");
-          }}
-        />
-        <StatCard
-          label="Regular"
-          value={list.filter((e) => e.employmentType === "Regular").length}
-          icon={BadgeCheck}
-          tone="success"
-          onClick={() => {
-            setTypeFilter("Regular");
-            setStatusFilter("all");
-          }}
-        />
-        <StatCard
-          label="Probationary"
-          value={list.filter((e) => e.employmentType === "Probationary").length}
-          icon={Clock}
-          tone="gold"
-          onClick={() => {
-            setTypeFilter("Probationary");
-            setStatusFilter("all");
-          }}
-        />
-        <StatCard
-          label="Inactive"
-          value={list.filter((e) => e.status === "Inactive").length}
-          icon={Users}
-          tone="caution"
-          onClick={() => {
-            setStatusFilter("Inactive");
-            setTypeFilter("all");
-          }}
-        />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: "Total Employees",
+              value: list.length,
+              icon: Users,
+              loading: !roster.loaded,
+              onClick: () => {
+                setTypeFilter("all");
+                setStatusFilter("all");
+              },
+            },
+            {
+              label: "Total requests",
+              value: requestCounts.total,
+              icon: Inbox,
+              loading: requestCountsLoading,
+              onClick: () => {
+                setRequestStatusFilter("all");
+                setMainTab("requests");
+              },
+            },
+            {
+              label: "Awaiting fulfilment",
+              value: requestCounts.pending,
+              icon: Clock,
+              loading: requestCountsLoading,
+              onClick: () => {
+                setRequestStatusFilter("pending");
+                setMainTab("requests");
+              },
+            },
+            {
+              label: "Fulfilled",
+              value: requestCounts.fulfilled,
+              icon: CheckCircle2,
+              loading: requestCountsLoading,
+              onClick: () => {
+                setRequestStatusFilter("Completed");
+                setMainTab("requests");
+              },
+            },
+          ].map((m) =>
+            m.loading ? (
+              <div
+                key={`skeleton-${m.label}`}
+                className="flex items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5"
+                aria-busy="true"
+              >
+                <Skeleton className="h-12 w-12 rounded-xl" />
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-5 w-16" />
+                </div>
+              </div>
+            ) : (
+              <button
+                key={m.label}
+                type="button"
+                onClick={m.onClick}
+                className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+              >
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <m.icon className="h-6 w-6" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-medium text-muted-foreground">
+                    {m.label}
+                  </span>
+                  <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                    {m.value.toLocaleString()}
+                  </span>
+                </span>
+              </button>
+            ),
+          )}
+        </div>
       </div>
 
-      <Tabs defaultValue="list" className="mt-6">
-        <TabsList className="flex h-auto flex-wrap justify-start">
+      <Tabs value={mainTab} onValueChange={setMainTab} className="mt-6">
+        <TabsList>
           <TabsTrigger className="flex items-center gap-1.5" value="list">
             <Users className="h-3.5 w-3.5" /> Employee List
           </TabsTrigger>
           <TabsTrigger className="flex items-center gap-1.5" value="history">
             <History className="h-3.5 w-3.5" /> Record History
           </TabsTrigger>
+          <TabsTrigger className="flex items-center gap-1.5" value="requests">
+            <Inbox className="h-3.5 w-3.5" /> Document Requests
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="mt-4">
-          <Card className="border-border/70">
-            <CardContent className="p-6">
+          <Card className="rounded-xl border-border/60 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                    <Users className="h-5 w-5 text-primary" /> Employee List
-                  </h2>
-                  {listView === "archived" ? (
-                    <p className="text-xs text-muted-foreground">
-                      Records inactive/unmodified for 10+ years (DOLE/BIR retention). Hidden
-                      from the default list.
-                    </p>
-                  ) : selected.length > 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      {selected.length} selected for bulk generation.
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                  <Users className="h-4.5 w-4.5 text-primary" />
+                  Employee List
+                </h2>
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+                  <div className="relative w-full min-w-0 sm:w-64">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="w-56 pl-9"
-                      placeholder="Search employee…"
+                      className="w-full pl-8"
+                      placeholder="Search employees…"
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                     />
                   </div>
                   <Select value={dept} onValueChange={setDept}>
-                    <SelectTrigger className="w-52">
+                    <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-44">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -837,53 +1043,74 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                     value={listView}
                     onValueChange={(v) => setListView(v as "active" | "archived")}
                   >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="active">Active records</SelectItem>
-                      <SelectItem value="archived">
-                        Archived ({archiveYears}+ years) · {archivedIds.length}
-                      </SelectItem>
+                      <SelectItem value="archived">Archived · {archivedList.length}</SelectItem>
                     </SelectContent>
                   </Select>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    title={`Auto-archive settings (${archiveYears}+ years)`}
-                    aria-label="Auto-archive settings"
-                    onClick={() => {
-                      setArchiveDraft(archiveYears);
-                      setArchiveOpen(true);
-                    }}
-                  >
-                    <Archive className="h-4 w-4" />
-                  </Button>
-
-                  {listView === "active" && (
-                    <>
+                  {(search || dept !== "all" || listView !== "active") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 px-2 text-xs text-muted-foreground"
+                      onClick={() => {
+                        setSearch("");
+                        setDept("all");
+                        setListView("active");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                  <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+                    {listView === "active" && selected.length > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        {selected.length} selected
+                      </span>
+                    )}
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      title={`Auto-archive settings (${archiveYears}+ years)`}
+                      aria-label="Auto-archive settings"
+                      onClick={() => {
+                        setArchiveDraft(archiveYears);
+                        setArchiveOpen(true);
+                      }}
+                    >
+                      <Archive className="h-4 w-4" />
+                    </Button>
+                    {listView === "active" && (
                       <Button
                         size="sm"
                         disabled={selected.length === 0}
                         onClick={() => {
                           setBulkTypes([documentTypes[0]!]);
+                          setBulkUnlocked(false);
                           setBulkPickOpen(true);
                         }}
                       >
                         <Download className="mr-2 h-4 w-4" /> Bulk generate
                       </Button>
-                      <Button size="sm" onClick={() => setAddOpen(true)}>
-                        <Plus className="mr-2 h-4 w-4" /> Add employee
-                      </Button>
-                    </>
-                  )}
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="mt-4 overflow-x-auto">
+              {listView === "archived" && (
+                <p className="mt-3 rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
+                  Soft-archived 201 files (retained for statutory retention). Restore to return a
+                  record to the active list.
+                </p>
+              )}
+
+              <div className="mt-3 overflow-x-auto">
                 <ListBody>
-                  <Table>
+                  <Table className="text-xs">
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-10" />
@@ -936,90 +1163,92 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                       {!roster.loaded && <TableRowsSkeleton cols={8} rows={6} />}
                       {roster.loaded &&
                         employeePage.pageItems.map((e) => (
-                        <TableRow
-                          key={e.id}
-                          data-highlight-id={e.id}
-                          className={highlightRowClass(!!highlightId && e.id === highlightId)}
-                        >
-                          <TableCell>
-                            <Checkbox
-                              checked={selected.includes(e.id)}
-                              onCheckedChange={() => toggle(e.id)}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Avatar className="h-8 w-8">
-                                <AvatarFallback className="bg-secondary text-[0.7rem]">
-                                  {initials(e.name)}
-                                </AvatarFallback>
-                              </Avatar>
-                              <div>
-                                <p className="text-sm font-medium">{e.name}</p>
-                                <p className="text-xs text-muted-foreground">{e.id}</p>
+                          <TableRow
+                            key={e.id}
+                            data-highlight-id={e.id}
+                            className={highlightRowClass(!!highlightId && e.id === highlightId)}
+                          >
+                            <TableCell>
+                              <Checkbox
+                                checked={selected.includes(e.id)}
+                                onCheckedChange={() => toggle(e.id)}
+                                disabled={listView === "archived"}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex items-center gap-2">
+                                <Avatar className="h-8 w-8">
+                                  <AvatarFallback className="bg-secondary text-[0.7rem]">
+                                    {initials(e.name)}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                  <p className="text-sm font-medium">{e.name}</p>
+                                  <p className="text-xs text-muted-foreground">{e.id}</p>
+                                </div>
                               </div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-sm">{e.position}</TableCell>
-                          <TableCell className="text-sm">{e.department}</TableCell>
-                          <TableCell className="text-xs">{e.employmentType}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {e.dateHired}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Badge
-                                variant="outline"
-                                className={
-                                  e.status === "Active"
-                                    ? "border-success/30 bg-success/15 text-success"
-                                    : "border-muted-foreground/30 bg-muted text-muted-foreground"
-                                }
-                              >
-                                {e.status}
-                              </Badge>
-                              {archivedIds.includes(e.id) && (
+                            </TableCell>
+                            <TableCell className="text-sm">{e.position}</TableCell>
+                            <TableCell className="text-sm">{e.department}</TableCell>
+                            <TableCell className="text-xs">{e.employmentType}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {e.dateHired}
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 <Badge
                                   variant="outline"
-                                  className="border-gold/40 bg-gold-soft text-foreground"
-                                  title={`Last updated ${lastUpdatedForEmployee(e.id)}`}
+                                  className={
+                                    e.status === "Active"
+                                      ? "border-success/30 bg-success/15 text-success"
+                                      : "border-muted-foreground/30 bg-muted text-muted-foreground"
+                                  }
                                 >
-                                  Archived · since {lastUpdatedForEmployee(e.id)}
+                                  {e.status}
                                 </Badge>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex flex-wrap items-center justify-end gap-2">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => open201File(e)}
-                              >
-                                <FolderOpen className="mr-2 h-3.5 w-3.5" /> View Records
-                              </Button>
-                              {isSuper &&
-                                (archivedIds.includes(e.id) ? (
+                                {listView === "archived" && (
+                                  <Badge
+                                    variant="outline"
+                                    className="border-gold/40 bg-gold-soft text-foreground"
+                                  >
+                                    Archived
+                                  </Badge>
+                                )}
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {listView === "active" && (
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={() => restoreEmployee(e.id)}
+                                    onClick={() => open201File(e)}
                                   >
-                                    <ArchiveRestore className="mr-2 h-3.5 w-3.5" /> Restore
+                                    <FolderOpen className="mr-2 h-3.5 w-3.5" /> View Records
                                   </Button>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => archiveEmployee(e.id)}
-                                  >
-                                    <Archive className="mr-2 h-3.5 w-3.5" /> Archive
-                                  </Button>
-                                ))}
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                                )}
+                                {isSuper &&
+                                  (listView === "archived" ? (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => restoreEmployee(e.id)}
+                                    >
+                                      <ArchiveRestore className="mr-2 h-3.5 w-3.5" /> Restore
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => archiveEmployee(e.id)}
+                                    >
+                                      <Archive className="mr-2 h-3.5 w-3.5" /> Archive
+                                    </Button>
+                                  ))}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        ))}
                     </TableBody>
                   </Table>
                 </ListBody>
@@ -1039,26 +1268,25 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
         </TabsContent>
 
         <TabsContent value="history" className="mt-4">
-          <Card className="border-border/70">
-            <CardContent className="p-6">
+          <Card className="rounded-xl border-border/60 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                    <History className="h-5 w-5 text-primary" /> Record History
-                  </h2>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                  <History className="h-4.5 w-4.5 text-primary" />
+                  Record History
+                </h2>
+                <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+                  <div className="relative w-full min-w-0 sm:w-64">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      className="w-64 pl-9"
+                      className="w-full pl-8"
                       placeholder="Search logs…"
                       value={logSearch}
                       onChange={(e) => setLogSearch(e.target.value)}
                     />
                   </div>
                   <Select value={logDept} onValueChange={setLogDept}>
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-44">
                       <SelectValue placeholder="All departments" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1071,7 +1299,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                     </SelectContent>
                   </Select>
                   <Select value={logAction} onValueChange={setLogAction}>
-                    <SelectTrigger className="w-44">
+                    <SelectTrigger className="w-[calc(50%-0.25rem)] sm:w-36">
                       <SelectValue placeholder="All actions" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1081,12 +1309,26 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                       <SelectItem value="Deleted">Deleted</SelectItem>
                     </SelectContent>
                   </Select>
+                  {(logSearch || logDept !== "all" || logAction !== "all") && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 px-2 text-xs text-muted-foreground"
+                      onClick={() => {
+                        setLogSearch("");
+                        setLogDept("all");
+                        setLogAction("all");
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  )}
                 </div>
               </div>
 
-              <div className="mt-4 overflow-x-auto">
+              <div className="mt-3 overflow-x-auto">
                 <ListBody>
-                  <Table>
+                  <Table className="text-xs">
                     <TableHeader>
                       <TableRow>
                         <SortHead sortKey="timestamp" sort={logSort.sort} onSort={logSort.toggle}>
@@ -1113,30 +1355,32 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                       {logsLoading && <TableRowsSkeleton cols={6} rows={5} />}
                       {!logsLoading &&
                         logPage.pageItems.map((l) => (
-                        <TableRow key={l.id}>
-                          <TableCell className="text-xs text-muted-foreground">
-                            {l.timestamp}
-                          </TableCell>
-                          <TableCell className="text-sm">{l.actor}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={
-                                l.action === "Added"
-                                  ? "border-success/30 bg-success/15 text-success"
-                                  : l.action === "Edited"
-                                    ? "border-gold/40 bg-gold-soft text-foreground"
-                                    : "border-destructive/30 bg-destructive/15 text-destructive"
-                              }
-                            >
-                              {l.action}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-sm">{l.department}</TableCell>
-                          <TableCell className="text-sm">{l.target}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{l.notes}</TableCell>
-                        </TableRow>
-                      ))}
+                          <TableRow key={l.id}>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {l.timestamp}
+                            </TableCell>
+                            <TableCell className="text-sm">{l.actor}</TableCell>
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={
+                                  l.action === "Added"
+                                    ? "border-success/30 bg-success/15 text-success"
+                                    : l.action === "Edited"
+                                      ? "border-gold/40 bg-gold-soft text-foreground"
+                                      : "border-destructive/30 bg-destructive/15 text-destructive"
+                                }
+                              >
+                                {l.action}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-sm">{l.department}</TableCell>
+                            <TableCell className="text-sm">{l.target}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {l.notes}
+                            </TableCell>
+                          </TableRow>
+                        ))}
                       {!logsLoading && logPage.pageItems.length === 0 && (
                         <TableRow>
                           <TableCell colSpan={6} className="py-8">
@@ -1160,6 +1404,14 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
               />
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="requests" className="mt-4">
+          <DocumentRequestInbox
+            statusFilter={requestStatusFilter}
+            onStatusFilterChange={setRequestStatusFilter}
+            onCountsChange={loadRequestCounts}
+          />
         </TabsContent>
       </Tabs>
 
@@ -1204,7 +1456,8 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
               <span className="text-sm text-muted-foreground">years</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Currently archiving {archivedIds.length} record(s) at {archiveYears}+ years.
+              Retention threshold: records older than {archiveYears}+ years should be archived
+              manually. Currently {archivedList.length} record(s) archived.
             </p>
           </div>
           <DialogFooter>
@@ -1245,7 +1498,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                     <p className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2.5 text-xs text-muted-foreground">
                       <ShieldCheck className="h-3.5 w-3.5" />
                       Admin access: records are read-only and statutory government IDs are hidden.
-                      You may create history entries.
+                      You may verify documents and create history entries.
                     </p>
                   )}
                   {isSuper && (
@@ -1261,36 +1514,40 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                     onValueChange={setProfileTab}
                     className="flex min-h-0 flex-1 flex-col"
                   >
-                    <TabsList className="flex h-auto flex-wrap justify-start">
-                      <TabsTrigger value="personal">Personal Information</TabsTrigger>
-                      <TabsTrigger value="documents">Documents</TabsTrigger>
-                      <TabsTrigger value="history">Employment History</TabsTrigger>
-                    </TabsList>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <TabsList className="w-auto">
+                        <TabsTrigger value="personal">Personal Information</TabsTrigger>
+                        <TabsTrigger value="documents">Documents</TabsTrigger>
+                        <TabsTrigger value="history">Employment History</TabsTrigger>
+                      </TabsList>
 
-                    {isSuper && (
-                      <div className="mt-3 flex h-12 flex-nowrap items-center gap-2 overflow-x-auto border-b border-border pb-3">
-                        {profileTab === "documents" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setDocDialog({ mode: "add", index: -1, name: "", file: "" })
-                            }
-                          >
-                            <Plus className="mr-2 h-3.5 w-3.5" /> Add document
-                          </Button>
-                        )}
-                        {profileTab === "history" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setHistoryFormOpen((v) => !v)}
-                          >
-                            <Plus className="mr-2 h-3.5 w-3.5" /> Create history entry
-                          </Button>
-                        )}
-                      </div>
-                    )}
+                      {isSuper && (
+                        <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
+                          {profileTab === "documents" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-[34px]"
+                              onClick={() =>
+                                setDocDialog({ mode: "add", index: -1, name: "", file: "" })
+                              }
+                            >
+                              <Plus className="mr-2 h-3.5 w-3.5" /> Add document
+                            </Button>
+                          )}
+                          {profileTab === "history" && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-[34px]"
+                              onClick={() => setHistoryFormOpen((v) => !v)}
+                            >
+                              <Plus className="mr-2 h-3.5 w-3.5" /> Create history entry
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
 
                     <TabsContent
                       value="personal"
@@ -1349,7 +1606,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
 
                     <TabsContent
                       value="documents"
-                      className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+                      className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
                     >
                       <div className="space-y-1.5">
                         {docsFor(profile).map((doc, i) => (
@@ -1367,13 +1624,59 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                               <Badge
                                 variant="outline"
                                 className={
-                                  doc.status === "Submitted"
+                                  doc.status === "Verified" || doc.status === "Submitted"
                                     ? "border-success/30 bg-success/15 text-success"
-                                    : "border-warning/40 bg-warning/20 text-warning-foreground"
+                                    : doc.status === "Pending"
+                                      ? "border-warning/40 bg-warning/20 text-warning-foreground"
+                                      : "border-destructive/30 bg-destructive/10 text-destructive"
                                 }
                               >
-                                {doc.status}
+                                {doc.status === "Verified"
+                                  ? "Verified"
+                                  : doc.status === "Submitted"
+                                    ? "Submitted"
+                                    : doc.status === "Pending"
+                                      ? "Pending verification"
+                                      : "Missing"}
                               </Badge>
+                              {doc.id && doc.hasFile && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  title="Open file"
+                                  onClick={() =>
+                                    window.open(
+                                      ermApi.employees.documentFileUrl(
+                                        employeeIdFor(profile.id) ?? "",
+                                        doc.id as number,
+                                      ),
+                                      "_blank",
+                                      "noopener",
+                                    )
+                                  }
+                                >
+                                  <FolderOpen className="h-3.5 w-3.5" />
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="gap-1 text-xs"
+                                title={
+                                  doc.status === "Verified"
+                                    ? "Mark as pending verification"
+                                    : "Mark as verified"
+                                }
+                                aria-label={
+                                  doc.status === "Verified"
+                                    ? `Mark ${doc.name} as pending verification`
+                                    : `Mark ${doc.name} as verified`
+                                }
+                                onClick={() => verifyDoc(i)}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                {doc.status === "Verified" ? "Unverify" : "Verify"}
+                              </Button>
                               {isSuper && (
                                 <>
                                   <Button
@@ -1383,6 +1686,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                                       setDocDialog({
                                         mode: "edit",
                                         index: i,
+                                        ...(doc.id !== undefined ? { id: doc.id } : {}),
                                         name: doc.name,
                                         file: doc.file ?? "",
                                       })
@@ -1408,7 +1712,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
 
                     <TabsContent
                       value="history"
-                      className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
+                      className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1"
                     >
                       {isSuper && historyFormOpen && (
                         <div className="rounded-md border border-border p-3">
@@ -1587,170 +1891,59 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
         </DialogContent>
       </Dialog>
 
-      {/* ADD EMPLOYEE */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Add employee</DialogTitle>
-            <DialogDescription>Create a new 201 file record.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Full name</Label>
-              <Input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Position</Label>
-              <Input
-                value={form.position}
-                onChange={(e) => setForm({ ...form, position: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Department</Label>
-              <Select
-                value={form.department}
-                onValueChange={(v) => setForm({ ...form, department: v })}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {roster.departments.map((d) => (
-                    <SelectItem key={d.code} value={d.name}>
-                      {d.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Employment type</Label>
-              <Select
-                value={form.employmentType}
-                onValueChange={(v) =>
-                  setForm({ ...form, employmentType: v as Employee["employmentType"] })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {["Regular", "Probationary", "Contractual"].map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Date hired</Label>
-              <Input
-                type="date"
-                value={form.dateHired}
-                onChange={(e) => setForm({ ...form, dateHired: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Immediate supervisor</Label>
-              <Input
-                value={form.supervisor}
-                onChange={(e) => setForm({ ...form, supervisor: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Email</Label>
-              <Input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Phone number</Label>
-              <Input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAddOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={createEmployee}>
-              <Plus className="mr-2 h-4 w-4" /> Create employee
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
       {/* BULK GENERATE RESULTS */}
-      <Dialog open={generatedOpen} onOpenChange={setGeneratedOpen}>
+      <Dialog
+        open={generatedOpen}
+        onOpenChange={(open) => {
+          setGeneratedOpen(open);
+          if (!open) setBulkUnlocked(false);
+        }}
+      >
         <DialogContent className="max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Generated Documents</DialogTitle>
             <DialogDescription>
-              Documents generated from the latest bulk generate action.
+              Documents generated from the latest bulk generate action, grouped per employee.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {generatedDocs.length === 0 ? (
               <p className="text-sm text-muted-foreground">No documents generated yet.</p>
             ) : (
-              generatedDocs.map((g) => (
-                <div
-                  key={g.id}
-                  className="flex items-center justify-between rounded-md border border-border p-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{g.employeeName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {g.docType} · generated {g.generatedAt}
-                    </p>
+              generatedGroups.map((group) => (
+                <div key={group.employeeCode} className="rounded-md border border-border p-3">
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{group.employeeName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {group.employeeCode} · {group.department}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0">
+                      {group.items.length} document{group.items.length === 1 ? "" : "s"}
+                    </Badge>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      gateSensitive({ sensitive: true }, () => {
-                        const emp = list.find((e) => e.name === g.employeeName);
-                        exportReport(
-                          {
-                            title: `${g.docType} - ${g.employeeName}`,
-                            ...(emp
-                              ? {
-                                  subtitle: `${emp.id} · ${emp.position} · ${emp.department}`,
-                                }
-                              : {}),
-                            columns: [
-                              { header: "Field", key: "field" },
-                              { header: "Detail", key: "detail" },
-                            ],
-                            rows: emp
-                              ? [
-                                  { field: "Employee", detail: emp.name },
-                                  { field: "Employee No.", detail: emp.id },
-                                  { field: "Position", detail: emp.position },
-                                  { field: "Department", detail: emp.department },
-                                  { field: "Document", detail: g.docType },
-                                  { field: "Generated", detail: g.generatedAt },
-                                ]
-                              : [{ field: "Document", detail: g.docType }],
-                            sensitive: true,
-                          },
-                          "pdf",
-                        );
-                        toast.success(`${g.docType} for ${g.employeeName} downloaded`);
-                      })
-                    }
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" /> Download
-                  </Button>
+                  <div className="space-y-1.5">
+                    {group.items.map((g) => (
+                      <div
+                        key={g.id}
+                        className="flex items-center justify-between gap-2 rounded-md bg-muted/40 px-2.5 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm">{g.docType}</p>
+                          <p className="text-xs text-muted-foreground">generated {g.generatedAt}</p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          onClick={() => downloadGenerated(g)}
+                        >
+                          <Download className="mr-1.5 h-3.5 w-3.5" /> Download
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))
             )}
@@ -1767,42 +1960,68 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
               Select which documents to generate for {selected.length} selected employee(s).
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            {documentTypes.map((d) => (
-              <label
-                key={d}
-                className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm"
-              >
-                <Checkbox
-                  checked={bulkTypes.includes(d)}
-                  onCheckedChange={(v) =>
-                    setBulkTypes((prev) => (v ? [...prev, d] : prev.filter((x) => x !== d)))
-                  }
-                />
-                {d}
-              </label>
-            ))}
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="eyebrow">Recipients ({bulkRecipients.length})</p>
+              <div className="max-h-32 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+                {bulkRecipients.map((e) => (
+                  <div key={e.id} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="truncate">{e.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {e.id} · {e.department}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="eyebrow">Documents</p>
+              {documentTypes.map((d) => (
+                <label
+                  key={d}
+                  className="flex cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2 text-sm"
+                >
+                  <Checkbox
+                    checked={bulkTypes.includes(d)}
+                    onCheckedChange={(v) =>
+                      setBulkTypes((prev) => (v ? [...prev, d] : prev.filter((x) => x !== d)))
+                    }
+                  />
+                  {d}
+                </label>
+              ))}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBulkPickOpen(false)}>
               Cancel
             </Button>
             <Button
-              disabled={bulkTypes.length === 0}
+              disabled={bulkTypes.length === 0 || bulkRecipients.length === 0}
               onClick={() => {
-                const targets = list.filter((e) => selected.includes(e.id));
-                const batch: GeneratedDoc[] = targets.flatMap((e) =>
-                  bulkTypes.map((t) => ({
-                    id: `GEN-${Date.now()}-${e.id}-${t}`,
-                    employeeName: e.name,
-                    docType: t,
-                    generatedAt: new Date().toLocaleString(),
-                  })),
-                );
-                setGeneratedDocs((prev) => [...batch, ...prev]);
-                setBulkPickOpen(false);
-                setGeneratedOpen(true);
-                toast.success(`${batch.length} document(s) generated`);
+                const targets = bulkRecipients;
+                if (targets.length === 0 || bulkTypes.length === 0) return;
+                gateSensitive({ sensitive: true }, () => {
+                  const generatedAt = new Date().toLocaleString();
+                  const batch: GeneratedDoc[] = targets.flatMap((e) =>
+                    bulkTypes.map((t) => ({
+                      id: `GEN-${Date.now()}-${e.id}-${t}`,
+                      employeeCode: e.id,
+                      employeeName: e.name,
+                      department: e.department,
+                      docType: t,
+                      generatedAt,
+                    })),
+                  );
+                  setGeneratedDocs((prev) => [...batch, ...prev]);
+                  setBulkUnlocked(true);
+                  setBulkPickOpen(false);
+                  setGeneratedOpen(true);
+                  setSelected([]);
+                  toast.success(
+                    `${batch.length} document(s) generated for ${targets.length} employee(s)`,
+                  );
+                });
               }}
             >
               <Download className="mr-2 h-4 w-4" /> Generate {bulkTypes.length || ""} document
@@ -1812,8 +2031,50 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
         </DialogContent>
       </Dialog>
 
-      {/* BULK REPORTS — now handled by the shared ReportMenu picker in the
-          PageHeader (same locked-ZIP flow as every module). */}
+      {/* BULK REPORTS */}
+
+      <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Generate Reports</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            {reportTypes.map((r) => (
+              <div
+                key={r}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3 sm:flex-nowrap"
+              >
+                <span className="text-sm">{r}</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline" className="shrink-0 cursor-pointer">
+                      <Download className="mr-2 h-4 w-4" /> Generate
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60">
+                    {REPORT_FORMAT_OPTIONS.map((format) => (
+                      <DropdownMenuItem
+                        key={format.id}
+                        onClick={() => exportCompanyReport(r, format.id)}
+                      >
+                        <FileText className="mr-2 h-4 w-4" />
+                        <span className="flex items-center gap-1.5">
+                          Export as {format.label}{" "}
+                          <Lock className="h-3.5 w-3.5 text-muted-foreground" />
+                        </span>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => requestPrint(buildCompanyReport(r))}>
+                      <Printer className="mr-2 h-4 w-4" /> Print…
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* EDIT PERSONAL DATA */}
       {/* ADD / EDIT DOCUMENT */}
@@ -1842,7 +2103,11 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                 type="file"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
-                  setDocDialog((prev) => (prev ? { ...prev, file: f?.name ?? prev.file } : prev));
+                  setDocDialog((prev) =>
+                    prev
+                      ? { ...prev, ...(f ? { fileObj: f } : {}), file: f?.name ?? prev.file }
+                      : prev,
+                  );
                 }}
               />
               {docDialog?.file && (
@@ -1851,11 +2116,11 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDocDialog(null)}>
+            <Button variant="outline" onClick={() => setDocDialog(null)} disabled={docSaving}>
               Cancel
             </Button>
-            <Button onClick={saveDoc}>
-              {docDialog?.mode === "edit" ? "Save changes" : "Add document"}
+            <Button onClick={saveDoc} disabled={docSaving}>
+              {docSaving ? "Saving…" : docDialog?.mode === "edit" ? "Save changes" : "Add document"}
             </Button>
           </DialogFooter>
         </DialogContent>

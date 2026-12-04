@@ -15,6 +15,9 @@ import {
   HeartHandshake,
   Shield,
   Share2,
+  CalendarDays,
+  CalendarClock,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -28,6 +31,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { EssStatusBadge } from "@/components/modules/ess/shared/EssStatusBadge";
 import {
   essApi,
   type ApiEssOverview,
@@ -67,7 +71,6 @@ function EmployeeDashboard() {
   const firstName = employeeName.split(" ")[0];
   const position = overview?.employee?.position || (user?.department_name ? `${user.department_name} Staff` : "Staff");
   const department = user?.department_name || overview?.employee?.department || "General";
-  const employmentType = overview?.employee?.employment_type || "Probationary";
 
   useEffect(() => {
     // 1. Fetch ESS Overview
@@ -136,23 +139,64 @@ function EmployeeDashboard() {
 
   const availableLeaves = overview?.monthly_attendance?.total_leave_available ?? (overview?.leave_balances?.reduce((acc, b) => acc + b.available, 0) || 15);
   const netPay = overview?.payroll_summary?.estimated_net ?? 28080;
-  const nextPayoutDate = overview?.payroll_summary?.next_payout ?? "August 30, 2026";
   const lmsDone = overview?.performance_summary?.lms_completed ?? 4;
   const lmsTotal = overview?.performance_summary?.lms_total ?? 4;
+
+  const vacationBalance =
+    overview?.leave_balances?.find((b) => /vacation|vl/i.test(b.type))?.available ?? availableLeaves;
+  const sickBalance =
+    overview?.leave_balances?.find((b) => /sick|sl/i.test(b.type))?.available ?? 0;
+  const nextPayout = overview?.payroll_summary?.next_payout ?? "—";
+  const coursesDue = Math.max(0, lmsTotal - lmsDone);
+  const presentDays = overview?.monthly_attendance?.present ?? 0;
+  const lateDays = overview?.monthly_attendance?.late ?? 0;
+  const todayShift = overview?.today_schedule;
+  const recentRequests = overview?.recent_requests ?? [];
+  const pendingRequests = overview?.pending_requests_count ?? 0;
+  const todayLabel = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const clockedIn = overview?.today_attendance?.status === "Clocked In";
 
   return (
     <div>
       <PageHeader
         title={`${greeting}, ${firstName}`}
-        description="Here's what's happening with your employment today."
+        description={`${position} · ${todayLabel}`}
+        actions={
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Attendance status label */}
+            <span className="text-sm text-muted-foreground">
+              {clockedIn
+                ? `Clock out · in at ${overview?.today_attendance?.time_in ?? ""}`
+                : overview?.today_attendance?.status === "Clocked Out" && overview?.today_attendance?.time_out
+                  ? `Clocked out at ${overview.today_attendance.time_out}`
+                  : "Not yet clocked in"}
+            </span>
+            <span className="text-border hidden sm:inline">·</span>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="cursor-pointer gap-1.5 shadow-xs"
+            >
+              <Link to="/employee/my-requests">
+                <ClipboardList className="h-4 w-4 text-primary" /> File request
+              </Link>
+            </Button>
+          </div>
+        }
       />
 
       {/* Onboarding Checklist Banner (Displays when employee has pending onboarding items) */}
       {!loadingOnboarding && pendingTasks.length > 0 && (
-        <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+        <div className="mb-6 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 dark:border-amber-400/20 dark:bg-amber-400/10">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-600">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-600 dark:bg-amber-400/10 dark:text-amber-400">
                 <AlertCircle className="h-5 w-5" />
               </span>
               <div>
@@ -160,7 +204,7 @@ function EmployeeDashboard() {
                   <h3 className="font-semibold text-sm text-foreground">
                     Onboarding Checklist Pending
                   </h3>
-                  <Badge variant="outline" className="bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/40 text-[10px]">
+                  <Badge variant="outline" className="bg-amber-500/20 text-amber-700 dark:text-amber-400 border-amber-500/40 dark:border-amber-400/20 dark:bg-amber-400/10 text-[10px]">
                     {pendingTasks.length} task{pendingTasks.length > 1 ? "s" : ""} left
                   </Badge>
                 </div>
@@ -173,7 +217,7 @@ function EmployeeDashboard() {
                       key={idx}
                       className="inline-flex items-center gap-1 text-[11px] rounded-md bg-background/80 px-2 py-0.5 border border-border text-foreground"
                     >
-                      <CheckCircle2 className="h-3 w-3 text-amber-600 shrink-0" />
+                      <CheckCircle2 className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
                       {task}
                     </span>
                   ))}
@@ -186,7 +230,7 @@ function EmployeeDashboard() {
               </div>
             </div>
 
-            <Button asChild size="sm" variant="outline" className="border-amber-500/40 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 shrink-0 text-xs h-8">
+            <Button asChild size="sm" variant="outline" className="border-amber-500/40 dark:border-amber-400/20 hover:bg-amber-500/20 dark:hover:bg-amber-400/10 text-amber-700 dark:text-amber-400 shrink-0 text-xs h-8">
               <Link to="/employee/onboarding">
                 Complete Onboarding <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Link>
@@ -200,30 +244,37 @@ function EmployeeDashboard() {
       ) : (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Leave Balance"
-          value={`${availableLeaves} days`}
-          hint="Available paid leave credits"
+          label="Vacation leave"
+          value={`${vacationBalance} days`}
+          hint={`Sick leave: ${sickBalance} days`}
           icon={Clock}
           tone="primary"
           to="/employee/ess?category=Attendance"
         />
         <StatCard
-          label="Take-Home Pay"
+          label="Net pay"
           value={`₱${netPay.toLocaleString()}`}
-          hint={`Next payout ${nextPayoutDate}`}
+          hint={`Next payout ${nextPayout}`}
           icon={FileText}
           tone="success"
           to="/employee/ess?category=Payroll"
         />
         <StatCard
-          label="LMS Training"
-          value={`${lmsDone}/${lmsTotal}`}
-          hint={`${overview?.performance_summary?.competency_level ?? "Proficient"} competency`}
+          label="Training"
+          value={`${lmsDone} of ${lmsTotal}`}
+          hint={coursesDue > 0 ? `${coursesDue} course${coursesDue > 1 ? "s" : ""} due` : "All courses complete"}
           icon={TrendingUp}
           tone="primary"
           to="/employee/ess?category=Performance"
         />
-        <StatCard label="Position" value={position} hint={employmentType} icon={ClipboardCheck} tone="gold" to="/employee/ess" />
+        <StatCard
+          label="Attendance"
+          value={`${presentDays} present`}
+          hint={`${lateDays} late this month`}
+          icon={ClipboardCheck}
+          tone="gold"
+          to="/employee/ess?category=Attendance"
+        />
         </div>
       )}
 
@@ -306,7 +357,7 @@ function EmployeeDashboard() {
               </Link>
 
 
-              {/* 6: HR AI Concierge */}
+              {/* 6: HR AI Assistant */}
               <Link
                 to="/employee/ai"
                 className="rounded-lg border border-primary/30 bg-gradient-to-b from-primary/10 to-card hover:bg-primary/15 hover:border-primary py-2.5 px-2 flex flex-col items-center justify-center text-center gap-1.5 transition-all hover:shadow-2xs group cursor-pointer"
@@ -323,14 +374,123 @@ function EmployeeDashboard() {
         </Card>
       </div>
 
+      {/* Dashboard widgets: today's shift, requests, upcoming */}
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        {/* Today's shift */}
+        <Card className="border-border/70 shadow-xs">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold">
+                <CalendarDays className="h-4 w-4 text-primary" /> Today&apos;s shift
+              </h2>
+              <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary">
+                <Link to="/employee/ess" search={{ category: "Schedule" }}>
+                  View <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
+            {loadingOverview ? (
+              <ListSkeleton items={2} className="mt-3" />
+            ) : todayShift && todayShift.shift_name !== "No schedule assigned" ? (
+              <div className="mt-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-foreground">{todayShift.shift_name}</p>
+                  <Badge
+                    variant="outline"
+                    className={
+                      todayShift.is_rest_day
+                        ? "bg-slate-500/10 text-slate-600 border-slate-500/30 text-[10px]"
+                        : "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]"
+                    }
+                  >
+                    {todayShift.is_rest_day ? "Rest day" : "On shift"}
+                  </Badge>
+                </div>
+                <p className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5" /> {todayShift.time}
+                </p>
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <MapPin className="h-3.5 w-3.5" /> {todayShift.location}
+                </p>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">No schedule assigned today.</p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* My requests */}
+        <Card className="border-border/70 shadow-xs">
+          <CardContent className="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 font-display text-base font-semibold">
+                <ClipboardList className="h-4 w-4 text-primary" /> My requests
+              </h2>
+              <Button asChild variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary">
+                <Link to="/employee/my-requests">
+                  View all <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
+            {loadingOverview ? (
+              <ListSkeleton items={2} className="mt-3" />
+            ) : recentRequests.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">No recent requests.</p>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {recentRequests.slice(0, 3).map((req: any, idx: number) => (
+                  <div
+                    key={req.id ?? idx}
+                    className="flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-foreground">{req.type}</p>
+                      <p className="text-[11px] text-muted-foreground">{req.filed}</p>
+                    </div>
+                    <EssStatusBadge status={req.status} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Upcoming */}
+        <Card className="border-border/70 shadow-xs">
+          <CardContent className="p-5">
+            <h2 className="flex items-center gap-2 font-display text-base font-semibold">
+              <CalendarClock className="h-4 w-4 text-primary" /> Upcoming
+            </h2>
+            <div className="mt-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Payday</span>
+                <span className="font-semibold text-foreground">{nextPayout}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">Pending requests</span>
+                <span className="font-semibold text-foreground">{pendingRequests}</span>
+              </div>
+              {pendingTasks.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Onboarding tasks</span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {pendingTasks.length} left
+                  </span>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        {/* Social Recognition & Wall of Fame Card */}
+        {/* My Feed & Wall of Fame Card */}
         <Card className="border-border/70 flex flex-col justify-between shadow-xs">
           <CardContent className="p-6">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-xl font-semibold">
                 <Award className="h-5 w-5 text-primary" />
-                Social Recognition
+                My Feed
               </div>
               <Button asChild variant="ghost" size="sm" className="text-primary hover:text-primary/90 hover:bg-primary/5 font-semibold text-xs">
                 <Link to="/employee/ess" search={{ category: "Recognition" }}>
@@ -415,7 +575,7 @@ function EmployeeDashboard() {
                       <button
                         type="button"
                         onClick={() => handleReact(rec.id, "heart")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-rose-500/10 hover:border-rose-500/40 hover:text-rose-600 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-rose-500/10 hover:border-rose-500/40 hover:text-rose-600 dark:hover:bg-rose-400/10 dark:hover:border-rose-400/20 dark:hover:text-rose-400 transition-colors cursor-pointer"
                         title="Send Heart"
                       >
                         ❤️ {rec.reactions?.heart ?? 0}
@@ -423,7 +583,7 @@ function EmployeeDashboard() {
                       <button
                         type="button"
                         onClick={() => handleReact(rec.id, "star")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-amber-500/10 hover:border-amber-500/40 hover:text-amber-600 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-amber-500/10 hover:border-amber-500/40 hover:text-amber-600 dark:hover:bg-amber-400/10 dark:hover:border-amber-400/20 dark:hover:text-amber-400 transition-colors cursor-pointer"
                         title="Send Star"
                       >
                         ⭐ {rec.reactions?.star ?? 0}
@@ -431,7 +591,7 @@ function EmployeeDashboard() {
                       <button
                         type="button"
                         onClick={() => handleReact(rec.id, "fire")}
-                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-orange-500/10 hover:border-orange-500/40 hover:text-orange-600 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 hover:bg-orange-500/10 hover:border-orange-500/40 hover:text-orange-600 dark:hover:bg-orange-400/10 dark:hover:border-orange-400/20 dark:hover:text-orange-400 transition-colors cursor-pointer"
                         title="Send Fire"
                       >
                         🔥 {rec.reactions?.fire ?? 0}

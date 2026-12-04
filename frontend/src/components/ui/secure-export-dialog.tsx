@@ -29,6 +29,7 @@ export function SecureExportDialog({
   formatLabel,
   fileHint,
   busy,
+  mode = "export",
   onConfirm,
 }: {
   open: boolean;
@@ -37,8 +38,10 @@ export function SecureExportDialog({
   formatLabel: string;
   fileHint?: string | undefined;
   busy?: boolean | undefined;
+  mode?: "export" | "print";
   onConfirm: (password: string) => void | Promise<void>;
 }) {
+  const isPrint = mode === "print";
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -73,33 +76,18 @@ export function SecureExportDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-display text-xl">
-            <Lock className="h-5 w-5 text-primary" /> Protect {formatLabel} export
+            <Lock className="h-5 w-5 text-primary" />
+            {isPrint ? "Protect PDF for printing" : `Protect ${formatLabel} export`}
           </DialogTitle>
           <DialogDescription>
-            <span className="font-medium text-foreground">{reportTitle}</span> will be exported as a
-            password-protected ZIP containing the {formatLabel} file
+            <span className="font-medium text-foreground">{reportTitle}</span>
             {fileHint ? (
-              <>
-                {" "}
-                (<span className="font-mono">{fileHint}</span>)
-              </>
+              <span className="mt-1.5 block truncate font-mono text-[11px]">{fileHint}</span>
             ) : null}
-            . Enter a file password — it will be required to open the ZIP.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
-          <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-            <p className="flex items-center gap-1.5 font-medium text-foreground">
-              <FileArchive className="h-3.5 w-3.5" /> AES-256 encrypted ZIP · {formatLabel} inside
-            </p>
-            <p className="mt-1">
-              A plain {formatLabel} file cannot carry a password, so it is sealed in an encrypted
-              ZIP. Share the password with the recipient through a separate channel. The password is
-              asked on every export and is never stored.
-            </p>
-          </div>
-
           <div className="space-y-1.5">
             <Label htmlFor="secure-export-password">File password</Label>
             <div className="relative">
@@ -156,6 +144,13 @@ export function SecureExportDialog({
             </div>
           </div>
 
+          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <FileArchive className="h-3.5 w-3.5" />
+            {isPrint
+              ? "AES-256 encrypted PDF"
+              : `AES-256 encrypted ZIP containing the ${formatLabel} file`}
+          </p>
+
           {error && <p className="text-xs font-medium text-destructive">{error}</p>}
         </div>
 
@@ -164,7 +159,11 @@ export function SecureExportDialog({
             Cancel
           </Button>
           <Button onClick={() => void submit()} disabled={busy}>
-            {busy ? "Encrypting…" : `Export protected ${formatLabel}`}
+            {busy
+              ? "Encrypting..."
+              : isPrint
+                ? "Create protected PDF"
+                : `Export protected ${formatLabel}`}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -25,14 +25,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import { getUser } from "@/lib/auth";
 import { renderRichText } from "@/lib/rich-text";
-import { myProfile } from "@/data/ess";
 import { cn } from "@/lib/utils";
-import {
-  chatbotApi,
-  essApi,
-  type ApiChatbotSource,
-  type ApiEssOverview,
-} from "@/lib/api";
+import { chatbotApi, essApi, type ApiChatbotSource, type ApiEssOverview } from "@/lib/api";
 
 interface Message {
   id: string;
@@ -45,6 +39,7 @@ interface Message {
     buttonText: string;
     linkTo?: string;
     category?: string;
+    requestModule?: "payroll" | "attendance" | "promotion" | "documents";
   };
   serverId?: number | null;
   sources?: ApiChatbotSource[];
@@ -67,7 +62,7 @@ const SUGGESTED_PROMPTS = [
     icon: Calendar,
     title: "Leave Credits",
     desc: "How many vacation and sick leave days do I have left?",
-    color: "text-emerald-600 bg-emerald-500/10",
+    color: "text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 dark:bg-emerald-400/10",
     query: "What is my remaining leave balance?",
   },
   {
@@ -81,14 +76,14 @@ const SUGGESTED_PROMPTS = [
     icon: Building2,
     title: "Request a COE",
     desc: "How do I request an official Certificate of Employment?",
-    color: "text-blue-600 bg-blue-500/10",
+    color: "text-blue-600 dark:text-blue-400 bg-blue-500/10 dark:bg-blue-400/10",
     query: "How do I request a Certificate of Employment (COE)?",
   },
   {
     icon: ShieldCheck,
     title: "HMO & Medical",
-    desc: "What does my Maxicare healthcare coverage include?",
-    color: "text-purple-600 bg-purple-500/10",
+    desc: "What does my iCare healthcare coverage include?",
+    color: "text-purple-600 dark:text-purple-400 bg-purple-500/10 dark:bg-purple-400/10",
     query: "What does my HMO healthcare cover?",
   },
 ];
@@ -97,7 +92,7 @@ export function EmployeeAiPage() {
   const navigate = useNavigate();
   const [mounted, setMounted] = useState(false);
   const user = mounted ? getUser() : null;
-  const userName = user?.full_name || myProfile.name;
+  const userName = user?.full_name || "";
   const firstName = userName.split(" ")[0] || "there";
 
   const [input, setInput] = useState("");
@@ -123,8 +118,11 @@ export function EmployeeAiPage() {
           const activeSess = parsed.find((s) => s.id === savedActiveId);
           if (activeSess) setMessages(activeSess.messages);
         } else if (parsed.length > 0) {
-          setActiveSessionId(parsed[0].id);
-          setMessages(parsed[0].messages);
+          const first = parsed[0];
+          if (first) {
+            setActiveSessionId(first.id);
+            setMessages(first.messages);
+          }
         }
       } else {
         // Fallback migration for legacy single-thread history
@@ -153,7 +151,10 @@ export function EmployeeAiPage() {
   }, []);
 
   useEffect(() => {
-    essApi.overview().then(setOverview).catch(() => {});
+    essApi
+      .overview()
+      .then(setOverview)
+      .catch(() => {});
   }, []);
 
   // Auto-scroll on new message or thinking status change
@@ -163,16 +164,15 @@ export function EmployeeAiPage() {
     }
   }, [messages, isThinking]);
 
-  const actionCardFor = (
-    query: string,
-  ): Message["actionCard"] | undefined => {
+  const actionCardFor = (query: string): Message["actionCard"] | undefined => {
     const q = query.toLowerCase();
     if (q.includes("leave") || q.includes("vacation") || q.includes("sick"))
       return {
         title: "File a Leave Request",
         description: "Submit vacation, sick, or emergency leave for supervisor review.",
-        buttonText: "Go to Leave Application →",
+        buttonText: "File Leave in My Request →",
         category: "Attendance",
+        requestModule: "attendance",
       };
     if (q.includes("pay") || q.includes("salary") || q.includes("payslip"))
       return {
@@ -181,12 +181,18 @@ export function EmployeeAiPage() {
         buttonText: "View Payslips in ESS →",
         category: "Payroll",
       };
-    if (q.includes("coe") || q.includes("certificate") || q.includes("document") || q.includes("2316"))
+    if (
+      q.includes("coe") ||
+      q.includes("certificate") ||
+      q.includes("document") ||
+      q.includes("2316")
+    )
       return {
         title: "Request Official Document / COE",
         description: "Submit a signed document request to HR Administration.",
-        buttonText: "Open Document Requests in ESS →",
+        buttonText: "Request in My Request →",
         category: "Documents",
+        requestModule: "documents",
       };
     if (q.includes("promotion"))
       return {
@@ -215,9 +221,7 @@ export function EmployeeAiPage() {
   const fallbackAnswer = (query: string): Message => {
     const timeStr = new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
     const balances = overview?.leave_balances?.length
-      ? overview.leave_balances
-          .map((b) => `• ${b.type}: ${b.available} days remaining`)
-          .join("\n")
+      ? overview.leave_balances.map((b) => `• ${b.type}: ${b.available} days remaining`).join("\n")
       : "• Vacation Leave: 12 days remaining\n• Sick Leave: 10 days remaining";
     const card = actionCardFor(query);
     return {
@@ -292,9 +296,7 @@ export function EmployeeAiPage() {
 
       setSessions((prev) => {
         const updated = prev.map((s) =>
-          s.id === targetSessionId
-            ? { ...s, messages: finalMessages, updatedAt: Date.now() }
-            : s,
+          s.id === targetSessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s,
         );
         try {
           localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
@@ -308,9 +310,7 @@ export function EmployeeAiPage() {
       setMessages(finalMessages);
       setSessions((prev) => {
         const updated = prev.map((s) =>
-          s.id === targetSessionId
-            ? { ...s, messages: finalMessages, updatedAt: Date.now() }
-            : s,
+          s.id === targetSessionId ? { ...s, messages: finalMessages, updatedAt: Date.now() } : s,
         );
         try {
           localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(updated));
@@ -349,8 +349,9 @@ export function EmployeeAiPage() {
     } catch {}
 
     if (activeSessionId === sessionId) {
-      if (updated.length > 0) {
-        handleSelectSession(updated[0]);
+      const next = updated[0];
+      if (next) {
+        handleSelectSession(next);
       } else {
         handleNewConversation();
       }
@@ -374,7 +375,6 @@ export function EmployeeAiPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        eyebrow="Employee Concierge"
         title="HR AI Assistant"
         description="Your 24/7 personal HR assistant for policy guidance, leave balances, payroll cut-offs, and request shortcuts."
       />
@@ -387,7 +387,7 @@ export function EmployeeAiPage() {
             "flex flex-col justify-between bg-card shrink-0 h-full overflow-hidden transition-all duration-300 ease-in-out border-border/60",
             sidebarOpen
               ? "w-full lg:w-[280px] opacity-100 lg:border-r border-b lg:border-b-0 translate-x-0"
-              : "w-0 max-w-0 opacity-0 -translate-x-full lg:border-r-0 border-b-0 pointer-events-none"
+              : "w-0 max-w-0 opacity-0 -translate-x-full lg:border-r-0 border-b-0 pointer-events-none",
           )}
         >
           {/* Header with Title and Close Tab Button */}
@@ -408,94 +408,103 @@ export function EmployeeAiPage() {
             </Button>
           </div>
 
-            {/* Sidebar Content */}
-            <div className="p-4 space-y-4 flex-1 flex flex-col justify-between overflow-y-auto min-h-0">
-              <div className="space-y-3">
-                {/* New Conversation Button */}
-                <Button
-                  onClick={handleNewConversation}
-                  variant="outline"
-                  className="w-full justify-start gap-2 h-9 rounded-xl font-semibold border-primary/30 hover:border-primary hover:bg-primary/5 text-foreground shadow-2xs cursor-pointer text-xs"
-                >
-                  <Plus className="h-4 w-4 text-primary" />
-                  <span>New Conversation</span>
-                </Button>
+          {/* Sidebar Content */}
+          <div className="p-4 space-y-4 flex-1 flex flex-col justify-between overflow-y-auto min-h-0">
+            <div className="space-y-3">
+              {/* New Conversation Button */}
+              <Button
+                onClick={handleNewConversation}
+                variant="outline"
+                className="w-full justify-start gap-2 h-9 rounded-xl font-semibold border-primary/30 hover:border-primary hover:bg-primary/5 text-foreground shadow-2xs cursor-pointer text-xs"
+              >
+                <Plus className="h-4 w-4 text-primary" />
+                <span>New Conversation</span>
+              </Button>
 
-                {/* Chat History Sessions List */}
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between px-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Previous Chats
-                    </p>
-                    {sessions.length > 0 && (
-                      <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 font-mono text-muted-foreground">
-                        {sessions.length}
-                      </Badge>
-                    )}
-                  </div>
-
-                  {sessions.length === 0 ? (
-                    <div className="py-6 px-3 text-center rounded-xl border border-dashed border-border/70 bg-muted/20">
-                      <MessageSquare className="h-5 w-5 text-muted-foreground/40 mx-auto mb-1.5" />
-                      <p className="text-xs text-muted-foreground font-medium">No chat history yet</p>
-                      <p className="text-[10px] text-muted-foreground/70 mt-0.5">Send a message to save your conversation.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-1 max-h-[300px] overflow-y-auto pr-0.5">
-                      {sessions.map((sess) => {
-                        const isActive = sess.id === activeSessionId;
-                        return (
-                          <div
-                            key={sess.id}
-                            onClick={() => handleSelectSession(sess)}
-                            className={cn(
-                              "w-full flex items-center justify-between px-2.5 py-2 text-xs rounded-lg text-left transition-all cursor-pointer group",
-                              isActive
-                                ? "bg-primary/10 text-primary font-medium border border-primary/20 shadow-2xs"
-                                : "text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent"
-                            )}
-                          >
-                            <div className="flex items-center gap-2 min-w-0 flex-1 mr-1">
-                              <MessageSquare className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
-                              <span className="truncate group-hover:font-medium">{sess.title}</span>
-                            </div>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteSession(sess.id);
-                              }}
-                              className="h-6 w-6 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md shrink-0 cursor-pointer transition-opacity"
-                              title="Delete conversation"
-                              aria-label={`Delete ${sess.title}`}
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </Button>
-                          </div>
-                        );
-                      })}
-                    </div>
+              {/* Chat History Sessions List */}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between px-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Previous Chats
+                  </p>
+                  {sessions.length > 0 && (
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] px-1.5 py-0 h-4 font-mono text-muted-foreground"
+                    >
+                      {sessions.length}
+                    </Badge>
                   )}
                 </div>
-              </div>
 
-              {/* System Info Badge */}
-              <div className="space-y-2 pt-2 border-t border-border/50">
-
-                {sessions.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearAllHistory}
-                    className="w-full text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5 h-7 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> Clear All History
-                  </Button>
+                {sessions.length === 0 ? (
+                  <div className="py-6 px-3 text-center rounded-xl border border-dashed border-border/70 bg-muted/20">
+                    <MessageSquare className="h-5 w-5 text-muted-foreground/40 mx-auto mb-1.5" />
+                    <p className="text-xs text-muted-foreground font-medium">No chat history yet</p>
+                    <p className="text-[10px] text-muted-foreground/70 mt-0.5">
+                      Send a message to save your conversation.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-1 max-h-[300px] overflow-y-auto pr-0.5">
+                    {sessions.map((sess) => {
+                      const isActive = sess.id === activeSessionId;
+                      return (
+                        <div
+                          key={sess.id}
+                          onClick={() => handleSelectSession(sess)}
+                          className={cn(
+                            "w-full flex items-center justify-between px-2.5 py-2 text-xs rounded-lg text-left transition-all cursor-pointer group",
+                            isActive
+                              ? "bg-primary/10 text-primary font-medium border border-primary/20 shadow-2xs"
+                              : "text-muted-foreground hover:text-foreground hover:bg-muted/50 border border-transparent",
+                          )}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-1 mr-1">
+                            <MessageSquare
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0",
+                                isActive ? "text-primary" : "text-muted-foreground",
+                              )}
+                            />
+                            <span className="truncate group-hover:font-medium">{sess.title}</span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteSession(sess.id);
+                            }}
+                            className="h-6 w-6 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md shrink-0 cursor-pointer transition-opacity"
+                            title="Delete conversation"
+                            aria-label={`Delete ${sess.title}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
+
+            {/* System Info Badge */}
+            <div className="space-y-2 pt-2 border-t border-border/50">
+              {sessions.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleClearAllHistory}
+                  className="w-full text-xs text-muted-foreground hover:text-destructive hover:bg-destructive/10 gap-1.5 h-7 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Clear All History
+                </Button>
+              )}
+            </div>
           </div>
+        </div>
 
         {/* Right Main AI Workspace Canvas */}
         <div className="flex-1 flex flex-col justify-between bg-card min-w-0 h-full">
@@ -507,7 +516,7 @@ export function EmployeeAiPage() {
                   "transition-all duration-300 ease-in-out overflow-hidden flex items-center",
                   !sidebarOpen
                     ? "opacity-100 max-w-[160px] translate-x-0"
-                    : "opacity-0 max-w-0 -translate-x-3 pointer-events-none"
+                    : "opacity-0 max-w-0 -translate-x-3 pointer-events-none",
                 )}
               >
                 <Button
@@ -547,7 +556,8 @@ export function EmployeeAiPage() {
                     How can I help you today, {firstName}?
                   </h2>
                   <p className="text-xs sm:text-sm text-muted-foreground max-w-md mx-auto leading-relaxed">
-                    Ask me about your leave balances, payroll schedules, hotel timekeeping, HMO benefits, or submit an official request.
+                    Ask me about your leave balances, payroll schedules, hotel timekeeping, HMO
+                    benefits, or submit an official request.
                   </p>
                 </div>
 
@@ -630,9 +640,21 @@ export function EmployeeAiPage() {
                       key={msg.id}
                       className={`flex items-start gap-3.5 ${isUser ? "flex-row-reverse" : "flex-row"}`}
                     >
-                      <Avatar className={`h-8 w-8 shrink-0 border ${isUser ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-border"}`}>
-                        <AvatarFallback className={isUser ? "bg-primary text-primary-foreground font-bold text-xs" : "bg-amber-500/15 text-amber-600 font-bold text-xs"}>
-                          {isUser ? (firstName || "ME").slice(0, 2).toUpperCase() : <Bot className="h-4 w-4" />}
+                      <Avatar
+                        className={`h-8 w-8 shrink-0 border ${isUser ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-border"}`}
+                      >
+                        <AvatarFallback
+                          className={
+                            isUser
+                              ? "bg-primary text-primary-foreground font-bold text-xs"
+                              : "bg-amber-500/15 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 font-bold text-xs"
+                          }
+                        >
+                          {isUser ? (
+                            (firstName || "ME").slice(0, 2).toUpperCase()
+                          ) : (
+                            <Bot className="h-4 w-4" />
+                          )}
                         </AvatarFallback>
                       </Avatar>
 
@@ -655,7 +677,10 @@ export function EmployeeAiPage() {
                                 <Bot className="h-3.5 w-3.5 text-primary" />
                                 {msg.actionCard.title}
                               </span>
-                              <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                              <Badge
+                                variant="outline"
+                                className="bg-primary/10 text-primary border-primary/20 text-[10px]"
+                              >
                                 Quick Action
                               </Badge>
                             </div>
@@ -665,7 +690,12 @@ export function EmployeeAiPage() {
                             <Button
                               size="sm"
                               onClick={() => {
-                                if (msg.actionCard?.category) {
+                                if (msg.actionCard?.requestModule) {
+                                  navigate({
+                                    to: "/employee/my-requests/$module",
+                                    params: { module: msg.actionCard.requestModule },
+                                  });
+                                } else if (msg.actionCard?.category) {
                                   navigate({
                                     to: "/employee/ess",
                                     search: { category: msg.actionCard.category },
@@ -695,7 +725,9 @@ export function EmployeeAiPage() {
                         )}
 
                         {/* Message timestamp (thumbs up/down removed) */}
-                        <p className={`text-[10px] text-muted-foreground ${isUser ? "text-right" : "text-left"} px-1`}>
+                        <p
+                          className={`text-[10px] text-muted-foreground ${isUser ? "text-right" : "text-left"} px-1`}
+                        >
                           <span>{msg.timestamp}</span>
                         </p>
                       </div>
@@ -707,7 +739,7 @@ export function EmployeeAiPage() {
                 {isThinking && (
                   <div className="flex items-start gap-3.5 animate-in fade-in-50 duration-200">
                     <Avatar className="h-8 w-8 shrink-0 border bg-muted border-border">
-                      <AvatarFallback className="bg-amber-500/15 text-amber-600 font-bold text-xs">
+                      <AvatarFallback className="bg-amber-500/15 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 font-bold text-xs">
                         <Bot className="h-4 w-4 text-primary animate-pulse" />
                       </AvatarFallback>
                     </Avatar>

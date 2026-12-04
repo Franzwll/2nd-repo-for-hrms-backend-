@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export function StatCard({
@@ -14,6 +15,7 @@ export function StatCard({
   to,
   onClick,
   action,
+  loading = false,
 }: {
   label: string;
   value: string | number;
@@ -25,6 +27,8 @@ export function StatCard({
   onClick?: () => void;
   /** Optional element rendered at the bottom of the card (e.g. a button). */
   action?: React.ReactNode;
+  /** Render a pulsing placeholder instead of the value while data loads. */
+  loading?: boolean;
 }) {
   const toneClass = {
     default: "text-foreground",
@@ -37,9 +41,9 @@ export function StatCard({
   const interactive = Boolean(to || onClick);
 
   const body = (
-    <CardContent className="p-5">
+    <CardContent className="flex h-full flex-col p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="eyebrow">{label}</p>
+        <p className="eyebrow min-h-8 leading-snug">{label}</p>
         <span className="flex items-center gap-1.5">
           {Icon && <Icon className={cn("h-4 w-4", toneClass)} />}
           {interactive && (
@@ -47,9 +51,13 @@ export function StatCard({
           )}
         </span>
       </div>
-      <p className={cn("mt-2 font-display text-3xl font-semibold", toneClass)}>{value}</p>
+      {loading ? (
+        <Skeleton className="mt-2 h-9 w-20" aria-busy="true" aria-label="Loading value" />
+      ) : (
+        <p className={cn("mt-2 font-display text-3xl font-semibold", toneClass)}>{value}</p>
+      )}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-      {action && <div className="mt-3">{action}</div>}
+      {action && <div className="mt-auto pt-3">{action}</div>}
     </CardContent>
   );
 
@@ -58,8 +66,18 @@ export function StatCard({
   );
 
   if (to) {
+    // Split any inline query string into a `search` object so TanStack Router
+    // treats this as a client-side navigation instead of resolving the whole
+    // string (query included) as a pathname.
+    const [pathname, queryString] = to.split("?");
+    const search = queryString ? Object.fromEntries(new URLSearchParams(queryString)) : undefined;
+
     return (
-      <Link to={to as never} className="block h-full focus-visible:outline-none">
+      <Link
+        to={pathname as never}
+        search={search as never}
+        className="block h-full focus-visible:outline-none"
+      >
         <Card className={cardClass}>{body}</Card>
       </Link>
     );

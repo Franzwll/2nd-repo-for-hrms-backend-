@@ -16,6 +16,7 @@ use Modules\RecruitmentManagement\Http\Requests\UpdateJobPostRequest;
 use Modules\RecruitmentManagement\Http\Resources\JobPostResource;
 use Modules\RecruitmentManagement\Models\JobPost;
 use Modules\RecruitmentManagement\Models\JobPostPlatform;
+use Modules\RecruitmentManagement\Models\Requisition;
 
 class RecruitmentManagementController extends Controller
 {
@@ -124,7 +125,9 @@ class RecruitmentManagementController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = JobPost::with(['department', 'platforms', 'applicants'])
+        // `position` is eager-loaded so the resource can resolve the Core HCM
+        // test-requirement flags (owner) without N+1 queries.
+        $query = JobPost::with(['department', 'position', 'applicants'])
             ->orderByDesc('created_at');
 
         if ($search = $request->query('search')) {
@@ -171,6 +174,62 @@ class RecruitmentManagementController extends Controller
     /* POST /api/v1/job-posts */
     /* ------------------------------------------------------------------ */
 
+    /**
+     * Keeps the accepted level lists and the legacy scalar levels in step.
+     *
+     * The Screening Requirements panel offers education / experience levels as
+     * chips fed by Reference Data, so a post can accept several — "any of
+     * these". The screening columns stay scalar and hold the WEAKEST accepted
+     * level, which is precisely what the screener compares against
+     * (`applicant_rank >= required_rank`, `years >= min_years`), so ScreeningService,
+     * the chatbot and the careers page keep working untouched.
+     *
+     * Both shapes are accepted: a client may send only the list, only the
+     * scalar (older clients), or neither (leave what is stored alone).
+     */
+    private function normalizeLevelLists(array $data): array
+    {
+        // Weakest first — the order the screener's own ranking uses.
+        $orders = [
+            'education' => ['High School Graduate', 'Vocational / TESDA', 'College Level', "Bachelor's Degree"],
+            'experience' => ['No Experience', '1-2 Years', '3-5 Years', '5+ Years'],
+        ];
+
+        foreach ($orders as $group => $order) {
+            $listKey = $group . '_levels';
+            $scalarKey = $group . '_level';
+
+            if (array_key_exists($listKey, $data)) {
+                $levels = array_values(array_unique(array_filter(array_map(
+                    static fn ($level) => trim((string) $level),
+                    (array) $data[$listKey],
+                ))));
+                $data[$listKey] = $levels;
+                // Weakest accepted level = the one an applicant actually needs.
+                $weakest = null;
+                $weakestRank = null;
+                foreach ($levels as $level) {
+                    $rank = array_search($level, $order, true);
+                    if ($rank !== false && ($weakestRank === null || $rank < $weakestRank)) {
+                        $weakest = $level;
+                        $weakestRank = $rank;
+                    }
+                }
+                /* Reference Data can offer levels outside the base ranking
+                   (degree specialisations, Master's, Doctorate). None of those
+                   match the order, so fall back to the first accepted level —
+                   the same choice the builder makes, keeping a non-null scalar
+                   for the parking and NLP education/experience scoring. */
+                $data[$scalarKey] = $weakest ?? ($levels[0] ?? null);
+            } elseif (array_key_exists($scalarKey, $data)) {
+                // Older client that only knows the scalar: the list is just it.
+                $data[$listKey] = $data[$scalarKey] ? [$data[$scalarKey]] : [];
+            }
+        }
+
+        return $data;
+    }
+
     public function store(StoreJobPostRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -196,6 +255,10 @@ class RecruitmentManagementController extends Controller
         // win — this only fills gaps using the existing salary_min/max
         // columns (no extra column on job_posts).
         $data = $this->applyPositionSalaryDefaults($data);
+
+        // Accepted level chips ("any of these") — keeps education_level /
+        // experience_level pointing at the weakest accepted level.
+        $data = $this->normalizeLevelLists($data);
 
         // title and slug are derived from the linked position by the JobPost model
         $data['responsibilities_json'] = $data['responsibilities'] ?? [];
@@ -229,7 +292,7 @@ class RecruitmentManagementController extends Controller
         $this->syncPlatforms($jobPost, $platforms);
 
         return response()->json(
-            new JobPostResource($jobPost->load(['department', 'platforms'])),
+            new JobPostResource($jobPost->load(['department', 'position'])),
             201
         );
     }
@@ -240,7 +303,7 @@ class RecruitmentManagementController extends Controller
 
     public function show(int $job_post): JsonResponse
     {
-        $model = JobPost::with(['department', 'platforms', 'applicants'])->findOrFail($job_post);
+        $model = JobPost::with(['department', 'position', 'applicants'])->findOrFail($job_post);
 
         return response()->json(new JobPostResource($model));
     }
@@ -342,6 +405,10 @@ class RecruitmentManagementController extends Controller
         // than persisting an empty range on the post.
         $data = $this->applyPositionSalaryDefaults($data);
 
+        // Same level normalization as create(), so an edit can never leave the
+        // chips and the screening columns disagreeing.
+        $data = $this->normalizeLevelLists($data);
+
         // Handle poster picture replacement
         if ($request->hasFile('picture')) {
             if ($model->picture && Storage::disk('public')->exists($model->picture)) {
@@ -365,7 +432,7 @@ class RecruitmentManagementController extends Controller
             details: "Updated job post '{$model->title}' (status: {$model->status}).",
         );
 
-        return response()->json(new JobPostResource($model->load(['department', 'platforms'])));
+        return response()->json(new JobPostResource($model->load(['department', 'position'])));
     }
 
     /* ------------------------------------------------------------------ */
@@ -374,14 +441,45 @@ class RecruitmentManagementController extends Controller
 
     public function destroy(int $job_post): JsonResponse
     {
-        $model = JobPost::findOrFail($job_post);
+        $model = JobPost::withCount('applicants')->findOrFail($job_post);
 
-        // Clean up poster picture
-        if ($model->picture && Storage::disk('public')->exists($model->picture)) {
-            Storage::disk('public')->delete($model->picture);
+        $applicantCount = (int) $model->applicants_count;
+        $requisitionCount = Requisition::where('converted_job_post_id', $job_post)->count();
+
+        /* Job posts with hiring history cannot be hard-deleted: applicants
+           reference the post with a RESTRICT foreign key, and their
+           interviews, screenings and offers must be preserved. Archive those
+           posts instead — every Eloquent query hides them, while the linked
+           candidate records keep showing the position title. */
+        if ($applicantCount > 0 || $requisitionCount > 0) {
+            $model->delete();
+
+            AuditLogger::log(
+                action: 'Job Post Archived',
+                module: 'Recruitment Management',
+                severity: 'Warning',
+                targetType: 'Job Post',
+                targetId: (string) $job_post,
+                details: "Archived job post '{$model->title}' ({$applicantCount} applicant(s), {$requisitionCount} linked requisition(s)).",
+            );
+
+            return response()->json([
+                'message' => $applicantCount > 0
+                    ? "Job post archived. {$applicantCount} applicant(s) and their pipeline records were kept."
+                    : "Job post archived. {$requisitionCount} linked requisition(s) were kept.",
+                'archived' => true,
+                'applicants' => $applicantCount,
+                'requisitions' => $requisitionCount,
+            ]);
         }
 
-        $model->delete();
+        $picture = $model->picture;
+        $model->forceDelete();
+
+        // Only remove the poster once the row is really gone.
+        if ($picture && Storage::disk('public')->exists($picture)) {
+            Storage::disk('public')->delete($picture);
+        }
 
         AuditLogger::log(
             action: 'Job Post Deleted',
@@ -392,7 +490,12 @@ class RecruitmentManagementController extends Controller
             details: "Deleted job post '{$model->title}'.",
         );
 
-        return response()->json(['message' => 'Job post deleted.']);
+        return response()->json([
+            'message' => 'Job post deleted.',
+            'archived' => false,
+            'applicants' => 0,
+            'requisitions' => 0,
+        ]);
     }
 
     /* ------------------------------------------------------------------ */
@@ -409,7 +512,7 @@ class RecruitmentManagementController extends Controller
             'status' => $newActive ? 'Open' : 'Closed',
         ]);
 
-        return response()->json(new JobPostResource($model->load(['department', 'platforms'])));
+        return response()->json(new JobPostResource($model->load(['department', 'position'])));
     }
 
     /* ------------------------------------------------------------------ */
@@ -423,7 +526,9 @@ class RecruitmentManagementController extends Controller
 
         $data = $request->validate([
             'platforms' => ['required', 'array', 'min:1'],
-            'platforms.*' => ['string', 'in:Website,Facebook,Instagram,Indeed'],
+            // Social media (Facebook / Instagram) and job-board (Indeed)
+            // targets were removed — the careers website is the only channel.
+            'platforms.*' => ['string', 'in:Website'],
         ]);
 
         $model->update([
@@ -434,7 +539,7 @@ class RecruitmentManagementController extends Controller
 
         $this->syncPlatforms($model, $data['platforms']);
 
-        return response()->json(new JobPostResource($model->load(['department', 'platforms'])));
+        return response()->json(new JobPostResource($model->load(['department', 'position'])));
     }
 
     /* ------------------------------------------------------------------ */
@@ -454,14 +559,30 @@ class RecruitmentManagementController extends Controller
             'vacancies' => ['nullable', 'integer', 'min:1', 'max:500'],
             'experience_level' => ['nullable', 'string', 'max:60'],
             'education_level' => ['nullable', 'string', 'max:60'],
+            /* Level chips ("any of these") — the copy should mention the
+               accepted levels the recruiter picked, not only the weakest. */
+            'experience_levels' => ['nullable', 'array', 'max:12'],
+            'experience_levels.*' => ['string', 'max:60'],
+            'education_levels' => ['nullable', 'array', 'max:12'],
+            'education_levels.*' => ['string', 'max:60'],
             'blocks' => ['nullable', 'array'],
             'blocks.*' => ['string', 'in:description,responsibilities,qualifications,additional,instructions,about'],
             'notes' => ['nullable', 'array'],
+            /* The post's own screening requirements — the AI reuses these
+               verbatim instead of picking freely from the whole vocabulary. */
+            'skills' => ['nullable', 'array', 'max:60'],
+            'skills.*' => ['string', 'max:150'],
+            /* Reference Data fallback (canonical skill terms) sent when the post
+               has no screening requirements yet, so the prose is still grounded. */
+            'screening_terms' => ['nullable', 'array', 'max:120'],
+            'screening_terms.*' => ['string', 'max:150'],
+            /* The sourcing requisition's justification ("requested note"). */
+            'requested_note' => ['nullable', 'string', 'max:1500'],
         ]);
 
         if (! $generator->isConfigured()) {
             return response()->json([
-                'message' => 'The AI generator is not configured. Set JOB_GROQ_API_KEY (or a fallback key) on the API server.',
+                'message' => 'The AI generator is not configured. Set GEMINI_API_KEY (or JOB_GROQ_API_KEY / JOB_OPENROUTER_API_KEY) on the API server.',
             ], 422);
         }
 
@@ -479,8 +600,15 @@ class RecruitmentManagementController extends Controller
             $certsMap = [];
         }
 
+        // Reference Data fallback terms go first so the prompt's 150-skill cap
+        // can never trim the very terms this draft was grounded on.
+        $screeningTerms = array_values(array_unique(array_filter(array_map(
+            fn ($t) => trim((string) $t),
+            (array) ($validated['screening_terms'] ?? []),
+        ))));
+
         $vocabulary = [
-            'skills' => array_keys($skillsMap),
+            'skills' => array_values(array_unique(array_merge($screeningTerms, array_keys($skillsMap)))),
             'certifications' => array_keys($certsMap),
         ];
 
@@ -492,8 +620,14 @@ class RecruitmentManagementController extends Controller
             'vacancies' => $validated['vacancies'] ?? 1,
             'experience_level' => $validated['experience_level'] ?? null,
             'education_level' => $validated['education_level'] ?? null,
+            /* Every accepted level ("any of these") — the prompt writes them as
+               alternatives so the copy matches the chips the recruiter picked. */
+            'experience_levels' => $validated['experience_levels'] ?? [],
+            'education_levels' => $validated['education_levels'] ?? [],
             'blocks' => $validated['blocks'] ?? ['description', 'responsibilities', 'qualifications', 'additional', 'instructions', 'about'],
             'notes' => $validated['notes'] ?? [],
+            'skills' => $validated['skills'] ?? [],
+            'requested_note' => $validated['requested_note'] ?? null,
         ], $vocabulary);
 
         if (! $result['ok']) {
@@ -618,8 +752,12 @@ class RecruitmentManagementController extends Controller
     /* indicator: config state, providers, drafts used today, cool-downs.  */
     /* ------------------------------------------------------------------ */
 
-    public function aiUsage(JobContentGenerator $generator): JsonResponse
+    public function aiUsage(Request $request, JobContentGenerator $generator): JsonResponse
     {
+        if ($request->boolean('clear') || $request->has('refresh')) {
+            $generator->clearCooldowns();
+        }
+
         return response()->json([
             'success' => true,
             'data' => $generator->usageSnapshot(),
@@ -682,17 +820,56 @@ class RecruitmentManagementController extends Controller
 
     private function syncPlatforms(JobPost $jobPost, array $platforms): void
     {
-        // Unpublish removed platforms
-        JobPostPlatform::where('job_post_id', $jobPost->job_post_id)
-            ->whereNotIn('platform', $platforms)
-            ->update(['status' => 'unpublished']);
+        if (\Illuminate\Support\Facades\Schema::hasTable('job_post_platforms')) {
+            // Unpublish removed platforms
+            JobPostPlatform::where('job_post_id', $jobPost->job_post_id)
+                ->whereNotIn('platform', $platforms)
+                ->update(['status' => 'unpublished']);
 
-        // Upsert active platforms
-        foreach ($platforms as $platform) {
-            JobPostPlatform::updateOrCreate(
-                ['job_post_id' => $jobPost->job_post_id, 'platform' => $platform],
-                ['status' => 'published', 'published_at' => now()]
-            );
+            // Upsert active platforms
+            foreach ($platforms as $platform) {
+                JobPostPlatform::updateOrCreate(
+                    ['job_post_id' => $jobPost->job_post_id, 'platform' => $platform],
+                    ['status' => 'published', 'published_at' => now()]
+                );
+            }
         }
+
+        // Also sync inlined platforms_json on job_posts
+        $raw = is_string($jobPost->platforms_json ?? null)
+            ? json_decode($jobPost->platforms_json, true)
+            : ($jobPost->platforms_json ?? []);
+
+        $current = [];
+        foreach (($raw ?? []) as $p) {
+            if (isset($p['platform'])) {
+                $current[$p['platform']] = $p;
+            }
+        }
+
+        foreach ($current as $name => &$item) {
+            if (!in_array($name, $platforms, true)) {
+                $item['status'] = 'unpublished';
+            }
+        }
+        unset($item);
+
+        foreach ($platforms as $platform) {
+            if (isset($current[$platform])) {
+                $current[$platform]['status'] = 'published';
+                $current[$platform]['published_at'] = now()->toISOString();
+            } else {
+                $current[$platform] = [
+                    'job_post_id'  => $jobPost->job_post_id,
+                    'platform'     => $platform,
+                    'status'       => 'published',
+                    'published_at' => now()->toISOString(),
+                    'created_at'   => now()->toISOString(),
+                ];
+            }
+        }
+
+        $jobPost->platforms_json = array_values($current);
+        $jobPost->save();
     }
 }

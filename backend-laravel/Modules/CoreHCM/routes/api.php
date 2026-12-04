@@ -9,6 +9,7 @@ use Modules\CoreHCM\Http\Controllers\EmployeeController;
 use Modules\CoreHCM\Http\Controllers\HR3RecommendationController;
 use Modules\CoreHCM\Http\Controllers\OrgChartController;
 use Modules\CoreHCM\Http\Controllers\PositionController;
+use Modules\CoreHCM\Http\Controllers\PositionAssessmentQuestionController;
 use Modules\CoreHCM\Http\Controllers\PromotionRequestController;
 use Modules\CoreHCM\Http\Controllers\SalaryGradeController;
 
@@ -35,6 +36,9 @@ Route::middleware(['auth:sanctum', 'permission:Core HCM'])->prefix('v1')->group(
     Route::get('employees/{employee}', [EmployeeController::class, 'show']);
     Route::get('promotion-requests', [PromotionRequestController::class, 'index']);
     Route::get('promotion-requests/{promotionRequest}', [PromotionRequestController::class, 'show']);
+    
+    /* Position Assessment Questions - read */
+    Route::get('positions/{position}/assessment-questions', [PositionAssessmentQuestionController::class, 'index']);
 });
 
 Route::middleware(['auth:sanctum', 'permission:Core HCM:Edit'])->prefix('v1')->group(function () {
@@ -48,14 +52,24 @@ Route::middleware(['auth:sanctum', 'permission:Core HCM:Edit'])->prefix('v1')->g
     Route::post('salary-grades', [SalaryGradeController::class, 'store']);
     Route::put('salary-grades/{salary_grade}', [SalaryGradeController::class, 'update']);
     Route::delete('salary-grades/{salary_grade}', [SalaryGradeController::class, 'destroy']);
+    Route::post('hr3-recommendations/mock', [HR3RecommendationController::class, 'storeMock']);
     Route::post('hr3-recommendations/{recommendation}/acknowledge', [HR3RecommendationController::class, 'acknowledge']);
     Route::post('employees', [EmployeeController::class, 'store']);
     Route::put('employees/{employee}', [EmployeeController::class, 'update']);
     Route::delete('employees/{employee}', [EmployeeController::class, 'destroy']);
     Route::post('employees/{employee}/regularize', [EmployeeController::class, 'regularize']);
     Route::post('employees/{employee}/promote', [EmployeeController::class, 'promote']);
+    Route::post('employees/{employee}/transfer', [EmployeeController::class, 'transfer']);
     Route::post('employees/{employee}/exit', [EmployeeController::class, 'exit']);
+    Route::post('employees/{employee}/rehire', [EmployeeController::class, 'rehire']);
     Route::post('promotion-requests/{promotionRequest}/review', [PromotionRequestController::class, 'review']);
     Route::post('promotion-requests/{promotionRequest}/forward-to-hr3', [PromotionRequestController::class, 'forwardToHr3']);
     Route::post('promotion-requests/{promotionRequest}/hr3-result', [PromotionRequestController::class, 'linkHr3Result']);
+    
+    /* Position Assessment Questions - mutate */
+    Route::post('positions/{position}/assessment-questions', [PositionAssessmentQuestionController::class, 'store']);
+    Route::post('positions/{position}/assessment-questions/bulk', [PositionAssessmentQuestionController::class, 'bulkStore']);
+    Route::post('positions/{position}/assessment-questions/generate', [PositionAssessmentQuestionController::class, 'generate']);
+    Route::put('assessment-questions/{question:question_id}', [PositionAssessmentQuestionController::class, 'update']);
+    Route::delete('assessment-questions/{question:question_id}', [PositionAssessmentQuestionController::class, 'destroy']);
 });

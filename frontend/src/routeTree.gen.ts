@@ -13,6 +13,16 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as EmployeeRouteImport } from './routes/employee'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as TestDocRecognitionRouteImport } from './routes/test-doc-recognition'
+import { Route as TestNlpCredentialVerificationRouteImport } from './routes/test-nlp-credential-verification'
+import { Route as TestNlpEntityExtractionRouteImport } from './routes/test-nlp-entity-extraction'
+import { Route as TestNlpFlowRouteImport } from './routes/test-nlp-flow'
+import { Route as TestNlpMatchingRouteImport } from './routes/test-nlp-matching'
+import { Route as TestNlpPipelineRouteImport } from './routes/test-nlp-pipeline'
+import { Route as TestNlpPreprocessingRouteImport } from './routes/test-nlp-preprocessing'
+import { Route as TestNlpProfileBuilderRouteImport } from './routes/test-nlp-profile-builder'
+import { Route as TestNlpScreeningRouteImport } from './routes/test-nlp-screening'
+import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
+import { Route as TestNlpVerificationScoringRouteImport } from './routes/test-nlp-verification-scoring'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
 import { Route as LandingAboutRouteImport } from './routes/_landing/about'
 import { Route as LandingContactRouteImport } from './routes/_landing/contact'
@@ -22,11 +32,8 @@ import { Route as LandingPrivacyRouteImport } from './routes/_landing/privacy'
 import { Route as LandingSupportRouteImport } from './routes/_landing/support'
 import { Route as LandingTermsRouteImport } from './routes/_landing/terms'
 import { Route as LoginForgotPasswordRouteImport } from './routes/_login/forgot-password'
-import { Route as LoginForgotPasswordDESKTOPT31RHI0RouteImport } from './routes/_login/forgot-password-DESKTOP-T31RHI0'
 import { Route as LoginLoginRouteImport } from './routes/_login/login'
-import { Route as LoginLoginDESKTOPT31RHI0RouteImport } from './routes/_login/login-DESKTOP-T31RHI0'
 import { Route as LoginOtpRouteImport } from './routes/_login/otp'
-import { Route as LoginOtpDESKTOPT31RHI0RouteImport } from './routes/_login/otp-DESKTOP-T31RHI0'
 import { Route as LoginResetPasswordRouteImport } from './routes/_login/reset-password'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as EmployeeIndexRouteImport } from './routes/employee/index'
@@ -41,6 +48,7 @@ import { Route as AdminCorehcmHcmRouteImport } from './routes/admin/_corehcm/hcm
 import { Route as AdminCorehcmOrgChartRouteImport } from './routes/admin/_corehcm/org-chart'
 import { Route as AdminEmployeerecordsEmployeesRouteImport } from './routes/admin/_employeerecords/employees'
 import { Route as AdminEssmanagementEssRouteImport } from './routes/admin/_essmanagement/ess'
+import { Route as AdminEssmanagementMyEssRouteImport } from './routes/admin/_essmanagement/my-ess'
 import { Route as AdminNewhireonboardingOnboardingRouteImport } from './routes/admin/_newhireonboarding/onboarding'
 import { Route as AdminProfilepageProfileRouteImport } from './routes/admin/_profilepage/profile'
 import { Route as AdminRecruitmentmanagementRecruitmentRouteImport } from './routes/admin/_recruitmentmanagement/recruitment'
@@ -56,11 +64,18 @@ import { Route as SuperadminCorehcmHcmRouteImport } from './routes/superadmin/_c
 import { Route as SuperadminCorehcmOrgChartRouteImport } from './routes/superadmin/_corehcm/org-chart'
 import { Route as SuperadminEmployeerecordsEmployeesRouteImport } from './routes/superadmin/_employeerecords/employees'
 import { Route as SuperadminEssmanagementEssRouteImport } from './routes/superadmin/_essmanagement/ess'
+import { Route as SuperadminEssmanagementMyEssRouteImport } from './routes/superadmin/_essmanagement/my-ess'
 import { Route as SuperadminNewhireonboardingOnboardingRouteImport } from './routes/superadmin/_newhireonboarding/onboarding'
 import { Route as SuperadminProfilepageProfileRouteImport } from './routes/superadmin/_profilepage/profile'
 import { Route as SuperadminRecruitmentmanagementRecruitmentRouteImport } from './routes/superadmin/_recruitmentmanagement/recruitment'
 import { Route as SuperadminSettingsSettingsRouteImport } from './routes/superadmin/_settings/settings'
 import { Route as SuperadminUsermanagementUsersRouteImport } from './routes/superadmin/_usermanagement/users'
+import { Route as AdminMyrequestMyRequestsIndexRouteImport } from './routes/admin/_myrequest/my-requests.index'
+import { Route as AdminMyrequestMyRequestsModuleRouteImport } from './routes/admin/_myrequest/my-requests.$module'
+import { Route as EmployeeMyrequestMyRequestsIndexRouteImport } from './routes/employee/_myrequest/my-requests.index'
+import { Route as EmployeeMyrequestMyRequestsModuleRouteImport } from './routes/employee/_myrequest/my-requests.$module'
+import { Route as SuperadminMyrequestMyRequestsIndexRouteImport } from './routes/superadmin/_myrequest/my-requests.index'
+import { Route as SuperadminMyrequestMyRequestsModuleRouteImport } from './routes/superadmin/_myrequest/my-requests.$module'
 
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
@@ -82,6 +97,58 @@ const TestDocRecognitionRoute = TestDocRecognitionRouteImport.update({
   path: '/test-doc-recognition',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestNlpCredentialVerificationRoute =
+  TestNlpCredentialVerificationRouteImport.update({
+    id: '/test-nlp-credential-verification',
+    path: '/test-nlp-credential-verification',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const TestNlpEntityExtractionRoute = TestNlpEntityExtractionRouteImport.update({
+  id: '/test-nlp-entity-extraction',
+  path: '/test-nlp-entity-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpFlowRoute = TestNlpFlowRouteImport.update({
+  id: '/test-nlp-flow',
+  path: '/test-nlp-flow',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpMatchingRoute = TestNlpMatchingRouteImport.update({
+  id: '/test-nlp-matching',
+  path: '/test-nlp-matching',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpPipelineRoute = TestNlpPipelineRouteImport.update({
+  id: '/test-nlp-pipeline',
+  path: '/test-nlp-pipeline',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpPreprocessingRoute = TestNlpPreprocessingRouteImport.update({
+  id: '/test-nlp-preprocessing',
+  path: '/test-nlp-preprocessing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpProfileBuilderRoute = TestNlpProfileBuilderRouteImport.update({
+  id: '/test-nlp-profile-builder',
+  path: '/test-nlp-profile-builder',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpScreeningRoute = TestNlpScreeningRouteImport.update({
+  id: '/test-nlp-screening',
+  path: '/test-nlp-screening',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpTextExtractionRoute = TestNlpTextExtractionRouteImport.update({
+  id: '/test-nlp-text-extraction',
+  path: '/test-nlp-text-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpVerificationScoringRoute =
+  TestNlpVerificationScoringRouteImport.update({
+    id: '/test-nlp-verification-scoring',
+    path: '/test-nlp-verification-scoring',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LandingIndexRoute = LandingIndexRouteImport.update({
   id: '/_landing/',
   path: '/',
@@ -127,31 +194,14 @@ const LoginForgotPasswordRoute = LoginForgotPasswordRouteImport.update({
   path: '/forgot-password',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LoginForgotPasswordDESKTOPT31RHI0Route =
-  LoginForgotPasswordDESKTOPT31RHI0RouteImport.update({
-    id: '/_login/forgot-password-DESKTOP-T31RHI0',
-    path: '/forgot-password-DESKTOP-T31RHI0',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const LoginLoginRoute = LoginLoginRouteImport.update({
   id: '/_login/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LoginLoginDESKTOPT31RHI0Route =
-  LoginLoginDESKTOPT31RHI0RouteImport.update({
-    id: '/_login/login-DESKTOP-T31RHI0',
-    path: '/login-DESKTOP-T31RHI0',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const LoginOtpRoute = LoginOtpRouteImport.update({
   id: '/_login/otp',
   path: '/otp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LoginOtpDESKTOPT31RHI0Route = LoginOtpDESKTOPT31RHI0RouteImport.update({
-  id: '/_login/otp-DESKTOP-T31RHI0',
-  path: '/otp-DESKTOP-T31RHI0',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginResetPasswordRoute = LoginResetPasswordRouteImport.update({
@@ -225,6 +275,11 @@ const AdminEmployeerecordsEmployeesRoute =
 const AdminEssmanagementEssRoute = AdminEssmanagementEssRouteImport.update({
   id: '/_essmanagement/ess',
   path: '/ess',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminEssmanagementMyEssRoute = AdminEssmanagementMyEssRouteImport.update({
+  id: '/_essmanagement/my-ess',
+  path: '/my-ess',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminNewhireonboardingOnboardingRoute =
@@ -314,6 +369,12 @@ const SuperadminEssmanagementEssRoute =
     path: '/ess',
     getParentRoute: () => SuperadminRoute,
   } as any)
+const SuperadminEssmanagementMyEssRoute =
+  SuperadminEssmanagementMyEssRouteImport.update({
+    id: '/_essmanagement/my-ess',
+    path: '/my-ess',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
 const SuperadminNewhireonboardingOnboardingRoute =
   SuperadminNewhireonboardingOnboardingRouteImport.update({
     id: '/_newhireonboarding/onboarding',
@@ -344,12 +405,58 @@ const SuperadminUsermanagementUsersRoute =
     path: '/users',
     getParentRoute: () => SuperadminRoute,
   } as any)
+const AdminMyrequestMyRequestsIndexRoute =
+  AdminMyrequestMyRequestsIndexRouteImport.update({
+    id: '/_myrequest/my-requests/',
+    path: '/my-requests/',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const AdminMyrequestMyRequestsModuleRoute =
+  AdminMyrequestMyRequestsModuleRouteImport.update({
+    id: '/_myrequest/my-requests/$module',
+    path: '/my-requests/$module',
+    getParentRoute: () => AdminRoute,
+  } as any)
+const EmployeeMyrequestMyRequestsIndexRoute =
+  EmployeeMyrequestMyRequestsIndexRouteImport.update({
+    id: '/_myrequest/my-requests/',
+    path: '/my-requests/',
+    getParentRoute: () => EmployeeRoute,
+  } as any)
+const EmployeeMyrequestMyRequestsModuleRoute =
+  EmployeeMyrequestMyRequestsModuleRouteImport.update({
+    id: '/_myrequest/my-requests/$module',
+    path: '/my-requests/$module',
+    getParentRoute: () => EmployeeRoute,
+  } as any)
+const SuperadminMyrequestMyRequestsIndexRoute =
+  SuperadminMyrequestMyRequestsIndexRouteImport.update({
+    id: '/_myrequest/my-requests/',
+    path: '/my-requests/',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
+const SuperadminMyrequestMyRequestsModuleRoute =
+  SuperadminMyrequestMyRequestsModuleRouteImport.update({
+    id: '/_myrequest/my-requests/$module',
+    path: '/my-requests/$module',
+    getParentRoute: () => SuperadminRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -358,11 +465,8 @@ export interface FileRoutesByFullPath {
   '/support': typeof LandingSupportRoute
   '/terms': typeof LandingTermsRoute
   '/forgot-password': typeof LoginForgotPasswordRoute
-  '/forgot-password-DESKTOP-T31RHI0': typeof LoginForgotPasswordDESKTOPT31RHI0Route
   '/login': typeof LoginLoginRoute
-  '/login-DESKTOP-T31RHI0': typeof LoginLoginDESKTOPT31RHI0Route
   '/otp': typeof LoginOtpRoute
-  '/otp-DESKTOP-T31RHI0': typeof LoginOtpDESKTOPT31RHI0Route
   '/reset-password': typeof LoginResetPasswordRoute
   '/employee/ai': typeof EmployeeAiRoute
   '/': typeof LandingIndexRoute
@@ -377,6 +481,7 @@ export interface FileRoutesByFullPath {
   '/admin/org-chart': typeof AdminCorehcmOrgChartRoute
   '/admin/employees': typeof AdminEmployeerecordsEmployeesRoute
   '/admin/ess': typeof AdminEssmanagementEssRoute
+  '/admin/my-ess': typeof AdminEssmanagementMyEssRoute
   '/admin/onboarding': typeof AdminNewhireonboardingOnboardingRoute
   '/admin/profile': typeof AdminProfilepageProfileRoute
   '/admin/recruitment': typeof AdminRecruitmentmanagementRecruitmentRoute
@@ -392,15 +497,32 @@ export interface FileRoutesByFullPath {
   '/superadmin/org-chart': typeof SuperadminCorehcmOrgChartRoute
   '/superadmin/employees': typeof SuperadminEmployeerecordsEmployeesRoute
   '/superadmin/ess': typeof SuperadminEssmanagementEssRoute
+  '/superadmin/my-ess': typeof SuperadminEssmanagementMyEssRoute
   '/superadmin/onboarding': typeof SuperadminNewhireonboardingOnboardingRoute
   '/superadmin/profile': typeof SuperadminProfilepageProfileRoute
   '/superadmin/recruitment': typeof SuperadminRecruitmentmanagementRecruitmentRoute
   '/superadmin/settings': typeof SuperadminSettingsSettingsRoute
   '/superadmin/users': typeof SuperadminUsermanagementUsersRoute
   '/jobs/': typeof LandingJobsIndexRoute
+  '/admin/my-requests/$module': typeof AdminMyrequestMyRequestsModuleRoute
+  '/employee/my-requests/$module': typeof EmployeeMyrequestMyRequestsModuleRoute
+  '/superadmin/my-requests/$module': typeof SuperadminMyrequestMyRequestsModuleRoute
+  '/admin/my-requests/': typeof AdminMyrequestMyRequestsIndexRoute
+  '/employee/my-requests/': typeof EmployeeMyrequestMyRequestsIndexRoute
+  '/superadmin/my-requests/': typeof SuperadminMyrequestMyRequestsIndexRoute
 }
 export interface FileRoutesByTo {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -409,11 +531,8 @@ export interface FileRoutesByTo {
   '/support': typeof LandingSupportRoute
   '/terms': typeof LandingTermsRoute
   '/forgot-password': typeof LoginForgotPasswordRoute
-  '/forgot-password-DESKTOP-T31RHI0': typeof LoginForgotPasswordDESKTOPT31RHI0Route
   '/login': typeof LoginLoginRoute
-  '/login-DESKTOP-T31RHI0': typeof LoginLoginDESKTOPT31RHI0Route
   '/otp': typeof LoginOtpRoute
-  '/otp-DESKTOP-T31RHI0': typeof LoginOtpDESKTOPT31RHI0Route
   '/reset-password': typeof LoginResetPasswordRoute
   '/employee/ai': typeof EmployeeAiRoute
   '/': typeof LandingIndexRoute
@@ -428,6 +547,7 @@ export interface FileRoutesByTo {
   '/admin/org-chart': typeof AdminCorehcmOrgChartRoute
   '/admin/employees': typeof AdminEmployeerecordsEmployeesRoute
   '/admin/ess': typeof AdminEssmanagementEssRoute
+  '/admin/my-ess': typeof AdminEssmanagementMyEssRoute
   '/admin/onboarding': typeof AdminNewhireonboardingOnboardingRoute
   '/admin/profile': typeof AdminProfilepageProfileRoute
   '/admin/recruitment': typeof AdminRecruitmentmanagementRecruitmentRoute
@@ -443,12 +563,19 @@ export interface FileRoutesByTo {
   '/superadmin/org-chart': typeof SuperadminCorehcmOrgChartRoute
   '/superadmin/employees': typeof SuperadminEmployeerecordsEmployeesRoute
   '/superadmin/ess': typeof SuperadminEssmanagementEssRoute
+  '/superadmin/my-ess': typeof SuperadminEssmanagementMyEssRoute
   '/superadmin/onboarding': typeof SuperadminNewhireonboardingOnboardingRoute
   '/superadmin/profile': typeof SuperadminProfilepageProfileRoute
   '/superadmin/recruitment': typeof SuperadminRecruitmentmanagementRecruitmentRoute
   '/superadmin/settings': typeof SuperadminSettingsSettingsRoute
   '/superadmin/users': typeof SuperadminUsermanagementUsersRoute
   '/jobs': typeof LandingJobsIndexRoute
+  '/admin/my-requests/$module': typeof AdminMyrequestMyRequestsModuleRoute
+  '/employee/my-requests/$module': typeof EmployeeMyrequestMyRequestsModuleRoute
+  '/superadmin/my-requests/$module': typeof SuperadminMyrequestMyRequestsModuleRoute
+  '/admin/my-requests': typeof AdminMyrequestMyRequestsIndexRoute
+  '/employee/my-requests': typeof EmployeeMyrequestMyRequestsIndexRoute
+  '/superadmin/my-requests': typeof SuperadminMyrequestMyRequestsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -456,6 +583,16 @@ export interface FileRoutesById {
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/_landing/about': typeof LandingAboutRoute
   '/_landing/contact': typeof LandingContactRoute
   '/_landing/cookies': typeof LandingCookiesRoute
@@ -464,11 +601,8 @@ export interface FileRoutesById {
   '/_landing/support': typeof LandingSupportRoute
   '/_landing/terms': typeof LandingTermsRoute
   '/_login/forgot-password': typeof LoginForgotPasswordRoute
-  '/_login/forgot-password-DESKTOP-T31RHI0': typeof LoginForgotPasswordDESKTOPT31RHI0Route
   '/_login/login': typeof LoginLoginRoute
-  '/_login/login-DESKTOP-T31RHI0': typeof LoginLoginDESKTOPT31RHI0Route
   '/_login/otp': typeof LoginOtpRoute
-  '/_login/otp-DESKTOP-T31RHI0': typeof LoginOtpDESKTOPT31RHI0Route
   '/_login/reset-password': typeof LoginResetPasswordRoute
   '/employee/ai': typeof EmployeeAiRoute
   '/_landing/': typeof LandingIndexRoute
@@ -483,6 +617,7 @@ export interface FileRoutesById {
   '/admin/_corehcm/org-chart': typeof AdminCorehcmOrgChartRoute
   '/admin/_employeerecords/employees': typeof AdminEmployeerecordsEmployeesRoute
   '/admin/_essmanagement/ess': typeof AdminEssmanagementEssRoute
+  '/admin/_essmanagement/my-ess': typeof AdminEssmanagementMyEssRoute
   '/admin/_newhireonboarding/onboarding': typeof AdminNewhireonboardingOnboardingRoute
   '/admin/_profilepage/profile': typeof AdminProfilepageProfileRoute
   '/admin/_recruitmentmanagement/recruitment': typeof AdminRecruitmentmanagementRecruitmentRoute
@@ -498,12 +633,19 @@ export interface FileRoutesById {
   '/superadmin/_corehcm/org-chart': typeof SuperadminCorehcmOrgChartRoute
   '/superadmin/_employeerecords/employees': typeof SuperadminEmployeerecordsEmployeesRoute
   '/superadmin/_essmanagement/ess': typeof SuperadminEssmanagementEssRoute
+  '/superadmin/_essmanagement/my-ess': typeof SuperadminEssmanagementMyEssRoute
   '/superadmin/_newhireonboarding/onboarding': typeof SuperadminNewhireonboardingOnboardingRoute
   '/superadmin/_profilepage/profile': typeof SuperadminProfilepageProfileRoute
   '/superadmin/_recruitmentmanagement/recruitment': typeof SuperadminRecruitmentmanagementRecruitmentRoute
   '/superadmin/_settings/settings': typeof SuperadminSettingsSettingsRoute
   '/superadmin/_usermanagement/users': typeof SuperadminUsermanagementUsersRoute
   '/_landing/jobs/': typeof LandingJobsIndexRoute
+  '/admin/_myrequest/my-requests/$module': typeof AdminMyrequestMyRequestsModuleRoute
+  '/employee/_myrequest/my-requests/$module': typeof EmployeeMyrequestMyRequestsModuleRoute
+  '/superadmin/_myrequest/my-requests/$module': typeof SuperadminMyrequestMyRequestsModuleRoute
+  '/admin/_myrequest/my-requests/': typeof AdminMyrequestMyRequestsIndexRoute
+  '/employee/_myrequest/my-requests/': typeof EmployeeMyrequestMyRequestsIndexRoute
+  '/superadmin/_myrequest/my-requests/': typeof SuperadminMyrequestMyRequestsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -512,6 +654,16 @@ export interface FileRouteTypes {
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -520,11 +672,8 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/forgot-password'
-    | '/forgot-password-DESKTOP-T31RHI0'
     | '/login'
-    | '/login-DESKTOP-T31RHI0'
     | '/otp'
-    | '/otp-DESKTOP-T31RHI0'
     | '/reset-password'
     | '/employee/ai'
     | '/'
@@ -539,6 +688,7 @@ export interface FileRouteTypes {
     | '/admin/org-chart'
     | '/admin/employees'
     | '/admin/ess'
+    | '/admin/my-ess'
     | '/admin/onboarding'
     | '/admin/profile'
     | '/admin/recruitment'
@@ -554,15 +704,32 @@ export interface FileRouteTypes {
     | '/superadmin/org-chart'
     | '/superadmin/employees'
     | '/superadmin/ess'
+    | '/superadmin/my-ess'
     | '/superadmin/onboarding'
     | '/superadmin/profile'
     | '/superadmin/recruitment'
     | '/superadmin/settings'
     | '/superadmin/users'
     | '/jobs/'
+    | '/admin/my-requests/$module'
+    | '/employee/my-requests/$module'
+    | '/superadmin/my-requests/$module'
+    | '/admin/my-requests/'
+    | '/employee/my-requests/'
+    | '/superadmin/my-requests/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -571,11 +738,8 @@ export interface FileRouteTypes {
     | '/support'
     | '/terms'
     | '/forgot-password'
-    | '/forgot-password-DESKTOP-T31RHI0'
     | '/login'
-    | '/login-DESKTOP-T31RHI0'
     | '/otp'
-    | '/otp-DESKTOP-T31RHI0'
     | '/reset-password'
     | '/employee/ai'
     | '/'
@@ -590,6 +754,7 @@ export interface FileRouteTypes {
     | '/admin/org-chart'
     | '/admin/employees'
     | '/admin/ess'
+    | '/admin/my-ess'
     | '/admin/onboarding'
     | '/admin/profile'
     | '/admin/recruitment'
@@ -605,18 +770,35 @@ export interface FileRouteTypes {
     | '/superadmin/org-chart'
     | '/superadmin/employees'
     | '/superadmin/ess'
+    | '/superadmin/my-ess'
     | '/superadmin/onboarding'
     | '/superadmin/profile'
     | '/superadmin/recruitment'
     | '/superadmin/settings'
     | '/superadmin/users'
     | '/jobs'
+    | '/admin/my-requests/$module'
+    | '/employee/my-requests/$module'
+    | '/superadmin/my-requests/$module'
+    | '/admin/my-requests'
+    | '/employee/my-requests'
+    | '/superadmin/my-requests'
   id:
     | '__root__'
     | '/admin'
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/_landing/about'
     | '/_landing/contact'
     | '/_landing/cookies'
@@ -625,11 +807,8 @@ export interface FileRouteTypes {
     | '/_landing/support'
     | '/_landing/terms'
     | '/_login/forgot-password'
-    | '/_login/forgot-password-DESKTOP-T31RHI0'
     | '/_login/login'
-    | '/_login/login-DESKTOP-T31RHI0'
     | '/_login/otp'
-    | '/_login/otp-DESKTOP-T31RHI0'
     | '/_login/reset-password'
     | '/employee/ai'
     | '/_landing/'
@@ -644,6 +823,7 @@ export interface FileRouteTypes {
     | '/admin/_corehcm/org-chart'
     | '/admin/_employeerecords/employees'
     | '/admin/_essmanagement/ess'
+    | '/admin/_essmanagement/my-ess'
     | '/admin/_newhireonboarding/onboarding'
     | '/admin/_profilepage/profile'
     | '/admin/_recruitmentmanagement/recruitment'
@@ -659,12 +839,19 @@ export interface FileRouteTypes {
     | '/superadmin/_corehcm/org-chart'
     | '/superadmin/_employeerecords/employees'
     | '/superadmin/_essmanagement/ess'
+    | '/superadmin/_essmanagement/my-ess'
     | '/superadmin/_newhireonboarding/onboarding'
     | '/superadmin/_profilepage/profile'
     | '/superadmin/_recruitmentmanagement/recruitment'
     | '/superadmin/_settings/settings'
     | '/superadmin/_usermanagement/users'
     | '/_landing/jobs/'
+    | '/admin/_myrequest/my-requests/$module'
+    | '/employee/_myrequest/my-requests/$module'
+    | '/superadmin/_myrequest/my-requests/$module'
+    | '/admin/_myrequest/my-requests/'
+    | '/employee/_myrequest/my-requests/'
+    | '/superadmin/_myrequest/my-requests/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -672,6 +859,16 @@ export interface RootRouteChildren {
   EmployeeRoute: typeof EmployeeRouteWithChildren
   SuperadminRoute: typeof SuperadminRouteWithChildren
   TestDocRecognitionRoute: typeof TestDocRecognitionRoute
+  TestNlpCredentialVerificationRoute: typeof TestNlpCredentialVerificationRoute
+  TestNlpEntityExtractionRoute: typeof TestNlpEntityExtractionRoute
+  TestNlpFlowRoute: typeof TestNlpFlowRoute
+  TestNlpMatchingRoute: typeof TestNlpMatchingRoute
+  TestNlpPipelineRoute: typeof TestNlpPipelineRoute
+  TestNlpPreprocessingRoute: typeof TestNlpPreprocessingRoute
+  TestNlpProfileBuilderRoute: typeof TestNlpProfileBuilderRoute
+  TestNlpScreeningRoute: typeof TestNlpScreeningRoute
+  TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
+  TestNlpVerificationScoringRoute: typeof TestNlpVerificationScoringRoute
   LandingAboutRoute: typeof LandingAboutRoute
   LandingContactRoute: typeof LandingContactRoute
   LandingCookiesRoute: typeof LandingCookiesRoute
@@ -680,11 +877,8 @@ export interface RootRouteChildren {
   LandingSupportRoute: typeof LandingSupportRoute
   LandingTermsRoute: typeof LandingTermsRoute
   LoginForgotPasswordRoute: typeof LoginForgotPasswordRoute
-  LoginForgotPasswordDESKTOPT31RHI0Route: typeof LoginForgotPasswordDESKTOPT31RHI0Route
   LoginLoginRoute: typeof LoginLoginRoute
-  LoginLoginDESKTOPT31RHI0Route: typeof LoginLoginDESKTOPT31RHI0Route
   LoginOtpRoute: typeof LoginOtpRoute
-  LoginOtpDESKTOPT31RHI0Route: typeof LoginOtpDESKTOPT31RHI0Route
   LoginResetPasswordRoute: typeof LoginResetPasswordRoute
   LandingIndexRoute: typeof LandingIndexRoute
   LandingAssessmentTestTokenRoute: typeof LandingAssessmentTestTokenRoute
@@ -720,6 +914,76 @@ declare module '@tanstack/react-router' {
       path: '/test-doc-recognition'
       fullPath: '/test-doc-recognition'
       preLoaderRoute: typeof TestDocRecognitionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-credential-verification': {
+      id: '/test-nlp-credential-verification'
+      path: '/test-nlp-credential-verification'
+      fullPath: '/test-nlp-credential-verification'
+      preLoaderRoute: typeof TestNlpCredentialVerificationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-entity-extraction': {
+      id: '/test-nlp-entity-extraction'
+      path: '/test-nlp-entity-extraction'
+      fullPath: '/test-nlp-entity-extraction'
+      preLoaderRoute: typeof TestNlpEntityExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-flow': {
+      id: '/test-nlp-flow'
+      path: '/test-nlp-flow'
+      fullPath: '/test-nlp-flow'
+      preLoaderRoute: typeof TestNlpFlowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-matching': {
+      id: '/test-nlp-matching'
+      path: '/test-nlp-matching'
+      fullPath: '/test-nlp-matching'
+      preLoaderRoute: typeof TestNlpMatchingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-pipeline': {
+      id: '/test-nlp-pipeline'
+      path: '/test-nlp-pipeline'
+      fullPath: '/test-nlp-pipeline'
+      preLoaderRoute: typeof TestNlpPipelineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-preprocessing': {
+      id: '/test-nlp-preprocessing'
+      path: '/test-nlp-preprocessing'
+      fullPath: '/test-nlp-preprocessing'
+      preLoaderRoute: typeof TestNlpPreprocessingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-profile-builder': {
+      id: '/test-nlp-profile-builder'
+      path: '/test-nlp-profile-builder'
+      fullPath: '/test-nlp-profile-builder'
+      preLoaderRoute: typeof TestNlpProfileBuilderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-screening': {
+      id: '/test-nlp-screening'
+      path: '/test-nlp-screening'
+      fullPath: '/test-nlp-screening'
+      preLoaderRoute: typeof TestNlpScreeningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-text-extraction': {
+      id: '/test-nlp-text-extraction'
+      path: '/test-nlp-text-extraction'
+      fullPath: '/test-nlp-text-extraction'
+      preLoaderRoute: typeof TestNlpTextExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-verification-scoring': {
+      id: '/test-nlp-verification-scoring'
+      path: '/test-nlp-verification-scoring'
+      fullPath: '/test-nlp-verification-scoring'
+      preLoaderRoute: typeof TestNlpVerificationScoringRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_landing/': {
@@ -785,13 +1049,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginForgotPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_login/forgot-password-DESKTOP-T31RHI0': {
-      id: '/_login/forgot-password-DESKTOP-T31RHI0'
-      path: '/forgot-password-DESKTOP-T31RHI0'
-      fullPath: '/forgot-password-DESKTOP-T31RHI0'
-      preLoaderRoute: typeof LoginForgotPasswordDESKTOPT31RHI0RouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_login/login': {
       id: '/_login/login'
       path: '/login'
@@ -799,25 +1056,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_login/login-DESKTOP-T31RHI0': {
-      id: '/_login/login-DESKTOP-T31RHI0'
-      path: '/login-DESKTOP-T31RHI0'
-      fullPath: '/login-DESKTOP-T31RHI0'
-      preLoaderRoute: typeof LoginLoginDESKTOPT31RHI0RouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_login/otp': {
       id: '/_login/otp'
       path: '/otp'
       fullPath: '/otp'
       preLoaderRoute: typeof LoginOtpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_login/otp-DESKTOP-T31RHI0': {
-      id: '/_login/otp-DESKTOP-T31RHI0'
-      path: '/otp-DESKTOP-T31RHI0'
-      fullPath: '/otp-DESKTOP-T31RHI0'
-      preLoaderRoute: typeof LoginOtpDESKTOPT31RHI0RouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_login/reset-password': {
@@ -916,6 +1159,13 @@ declare module '@tanstack/react-router' {
       path: '/ess'
       fullPath: '/admin/ess'
       preLoaderRoute: typeof AdminEssmanagementEssRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/_essmanagement/my-ess': {
+      id: '/admin/_essmanagement/my-ess'
+      path: '/my-ess'
+      fullPath: '/admin/my-ess'
+      preLoaderRoute: typeof AdminEssmanagementMyEssRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/_newhireonboarding/onboarding': {
@@ -1023,6 +1273,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperadminEssmanagementEssRouteImport
       parentRoute: typeof SuperadminRoute
     }
+    '/superadmin/_essmanagement/my-ess': {
+      id: '/superadmin/_essmanagement/my-ess'
+      path: '/my-ess'
+      fullPath: '/superadmin/my-ess'
+      preLoaderRoute: typeof SuperadminEssmanagementMyEssRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
     '/superadmin/_newhireonboarding/onboarding': {
       id: '/superadmin/_newhireonboarding/onboarding'
       path: '/onboarding'
@@ -1058,6 +1315,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperadminUsermanagementUsersRouteImport
       parentRoute: typeof SuperadminRoute
     }
+    '/admin/_myrequest/my-requests/': {
+      id: '/admin/_myrequest/my-requests/'
+      path: '/my-requests'
+      fullPath: '/admin/my-requests/'
+      preLoaderRoute: typeof AdminMyrequestMyRequestsIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/_myrequest/my-requests/$module': {
+      id: '/admin/_myrequest/my-requests/$module'
+      path: '/my-requests/$module'
+      fullPath: '/admin/my-requests/$module'
+      preLoaderRoute: typeof AdminMyrequestMyRequestsModuleRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/employee/_myrequest/my-requests/': {
+      id: '/employee/_myrequest/my-requests/'
+      path: '/my-requests'
+      fullPath: '/employee/my-requests/'
+      preLoaderRoute: typeof EmployeeMyrequestMyRequestsIndexRouteImport
+      parentRoute: typeof EmployeeRoute
+    }
+    '/employee/_myrequest/my-requests/$module': {
+      id: '/employee/_myrequest/my-requests/$module'
+      path: '/my-requests/$module'
+      fullPath: '/employee/my-requests/$module'
+      preLoaderRoute: typeof EmployeeMyrequestMyRequestsModuleRouteImport
+      parentRoute: typeof EmployeeRoute
+    }
+    '/superadmin/_myrequest/my-requests/': {
+      id: '/superadmin/_myrequest/my-requests/'
+      path: '/my-requests'
+      fullPath: '/superadmin/my-requests/'
+      preLoaderRoute: typeof SuperadminMyrequestMyRequestsIndexRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
+    '/superadmin/_myrequest/my-requests/$module': {
+      id: '/superadmin/_myrequest/my-requests/$module'
+      path: '/my-requests/$module'
+      fullPath: '/superadmin/my-requests/$module'
+      preLoaderRoute: typeof SuperadminMyrequestMyRequestsModuleRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
   }
 }
 
@@ -1069,10 +1368,13 @@ interface AdminRouteChildren {
   AdminCorehcmOrgChartRoute: typeof AdminCorehcmOrgChartRoute
   AdminEmployeerecordsEmployeesRoute: typeof AdminEmployeerecordsEmployeesRoute
   AdminEssmanagementEssRoute: typeof AdminEssmanagementEssRoute
+  AdminEssmanagementMyEssRoute: typeof AdminEssmanagementMyEssRoute
   AdminNewhireonboardingOnboardingRoute: typeof AdminNewhireonboardingOnboardingRoute
   AdminProfilepageProfileRoute: typeof AdminProfilepageProfileRoute
   AdminRecruitmentmanagementRecruitmentRoute: typeof AdminRecruitmentmanagementRecruitmentRoute
   AdminSettingsSettingsRoute: typeof AdminSettingsSettingsRoute
+  AdminMyrequestMyRequestsModuleRoute: typeof AdminMyrequestMyRequestsModuleRoute
+  AdminMyrequestMyRequestsIndexRoute: typeof AdminMyrequestMyRequestsIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
@@ -1084,11 +1386,14 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCorehcmOrgChartRoute: AdminCorehcmOrgChartRoute,
   AdminEmployeerecordsEmployeesRoute: AdminEmployeerecordsEmployeesRoute,
   AdminEssmanagementEssRoute: AdminEssmanagementEssRoute,
+  AdminEssmanagementMyEssRoute: AdminEssmanagementMyEssRoute,
   AdminNewhireonboardingOnboardingRoute: AdminNewhireonboardingOnboardingRoute,
   AdminProfilepageProfileRoute: AdminProfilepageProfileRoute,
   AdminRecruitmentmanagementRecruitmentRoute:
     AdminRecruitmentmanagementRecruitmentRoute,
   AdminSettingsSettingsRoute: AdminSettingsSettingsRoute,
+  AdminMyrequestMyRequestsModuleRoute: AdminMyrequestMyRequestsModuleRoute,
+  AdminMyrequestMyRequestsIndexRoute: AdminMyrequestMyRequestsIndexRoute,
 }
 
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
@@ -1100,6 +1405,8 @@ interface EmployeeRouteChildren {
   EmployeeNewhireonboardingOnboardingRoute: typeof EmployeeNewhireonboardingOnboardingRoute
   EmployeeProfilepageProfileRoute: typeof EmployeeProfilepageProfileRoute
   EmployeeSettingsSettingsRoute: typeof EmployeeSettingsSettingsRoute
+  EmployeeMyrequestMyRequestsModuleRoute: typeof EmployeeMyrequestMyRequestsModuleRoute
+  EmployeeMyrequestMyRequestsIndexRoute: typeof EmployeeMyrequestMyRequestsIndexRoute
 }
 
 const EmployeeRouteChildren: EmployeeRouteChildren = {
@@ -1110,6 +1417,9 @@ const EmployeeRouteChildren: EmployeeRouteChildren = {
     EmployeeNewhireonboardingOnboardingRoute,
   EmployeeProfilepageProfileRoute: EmployeeProfilepageProfileRoute,
   EmployeeSettingsSettingsRoute: EmployeeSettingsSettingsRoute,
+  EmployeeMyrequestMyRequestsModuleRoute:
+    EmployeeMyrequestMyRequestsModuleRoute,
+  EmployeeMyrequestMyRequestsIndexRoute: EmployeeMyrequestMyRequestsIndexRoute,
 }
 
 const EmployeeRouteWithChildren = EmployeeRoute._addFileChildren(
@@ -1125,11 +1435,14 @@ interface SuperadminRouteChildren {
   SuperadminCorehcmOrgChartRoute: typeof SuperadminCorehcmOrgChartRoute
   SuperadminEmployeerecordsEmployeesRoute: typeof SuperadminEmployeerecordsEmployeesRoute
   SuperadminEssmanagementEssRoute: typeof SuperadminEssmanagementEssRoute
+  SuperadminEssmanagementMyEssRoute: typeof SuperadminEssmanagementMyEssRoute
   SuperadminNewhireonboardingOnboardingRoute: typeof SuperadminNewhireonboardingOnboardingRoute
   SuperadminProfilepageProfileRoute: typeof SuperadminProfilepageProfileRoute
   SuperadminRecruitmentmanagementRecruitmentRoute: typeof SuperadminRecruitmentmanagementRecruitmentRoute
   SuperadminSettingsSettingsRoute: typeof SuperadminSettingsSettingsRoute
   SuperadminUsermanagementUsersRoute: typeof SuperadminUsermanagementUsersRoute
+  SuperadminMyrequestMyRequestsModuleRoute: typeof SuperadminMyrequestMyRequestsModuleRoute
+  SuperadminMyrequestMyRequestsIndexRoute: typeof SuperadminMyrequestMyRequestsIndexRoute
 }
 
 const SuperadminRouteChildren: SuperadminRouteChildren = {
@@ -1143,6 +1456,7 @@ const SuperadminRouteChildren: SuperadminRouteChildren = {
   SuperadminEmployeerecordsEmployeesRoute:
     SuperadminEmployeerecordsEmployeesRoute,
   SuperadminEssmanagementEssRoute: SuperadminEssmanagementEssRoute,
+  SuperadminEssmanagementMyEssRoute: SuperadminEssmanagementMyEssRoute,
   SuperadminNewhireonboardingOnboardingRoute:
     SuperadminNewhireonboardingOnboardingRoute,
   SuperadminProfilepageProfileRoute: SuperadminProfilepageProfileRoute,
@@ -1150,6 +1464,10 @@ const SuperadminRouteChildren: SuperadminRouteChildren = {
     SuperadminRecruitmentmanagementRecruitmentRoute,
   SuperadminSettingsSettingsRoute: SuperadminSettingsSettingsRoute,
   SuperadminUsermanagementUsersRoute: SuperadminUsermanagementUsersRoute,
+  SuperadminMyrequestMyRequestsModuleRoute:
+    SuperadminMyrequestMyRequestsModuleRoute,
+  SuperadminMyrequestMyRequestsIndexRoute:
+    SuperadminMyrequestMyRequestsIndexRoute,
 }
 
 const SuperadminRouteWithChildren = SuperadminRoute._addFileChildren(
@@ -1161,6 +1479,16 @@ const rootRouteChildren: RootRouteChildren = {
   EmployeeRoute: EmployeeRouteWithChildren,
   SuperadminRoute: SuperadminRouteWithChildren,
   TestDocRecognitionRoute: TestDocRecognitionRoute,
+  TestNlpCredentialVerificationRoute: TestNlpCredentialVerificationRoute,
+  TestNlpEntityExtractionRoute: TestNlpEntityExtractionRoute,
+  TestNlpFlowRoute: TestNlpFlowRoute,
+  TestNlpMatchingRoute: TestNlpMatchingRoute,
+  TestNlpPipelineRoute: TestNlpPipelineRoute,
+  TestNlpPreprocessingRoute: TestNlpPreprocessingRoute,
+  TestNlpProfileBuilderRoute: TestNlpProfileBuilderRoute,
+  TestNlpScreeningRoute: TestNlpScreeningRoute,
+  TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
+  TestNlpVerificationScoringRoute: TestNlpVerificationScoringRoute,
   LandingAboutRoute: LandingAboutRoute,
   LandingContactRoute: LandingContactRoute,
   LandingCookiesRoute: LandingCookiesRoute,
@@ -1169,12 +1497,8 @@ const rootRouteChildren: RootRouteChildren = {
   LandingSupportRoute: LandingSupportRoute,
   LandingTermsRoute: LandingTermsRoute,
   LoginForgotPasswordRoute: LoginForgotPasswordRoute,
-  LoginForgotPasswordDESKTOPT31RHI0Route:
-    LoginForgotPasswordDESKTOPT31RHI0Route,
   LoginLoginRoute: LoginLoginRoute,
-  LoginLoginDESKTOPT31RHI0Route: LoginLoginDESKTOPT31RHI0Route,
   LoginOtpRoute: LoginOtpRoute,
-  LoginOtpDESKTOPT31RHI0Route: LoginOtpDESKTOPT31RHI0Route,
   LoginResetPasswordRoute: LoginResetPasswordRoute,
   LandingIndexRoute: LandingIndexRoute,
   LandingAssessmentTestTokenRoute: LandingAssessmentTestTokenRoute,

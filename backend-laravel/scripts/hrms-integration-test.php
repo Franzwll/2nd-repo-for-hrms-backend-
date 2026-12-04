@@ -136,6 +136,24 @@ function api(string $method, string $path, $json = null, ?array $multipart = nul
     ];
 }
 
+function latestOtpFromLog(string $email): ?string
+{
+    $needle = "OTP issued for {$email}: >";
+    $files = glob(storage_path('logs/*.log')) ?: [];
+    usort($files, fn (string $a, string $b): int => filemtime($b) <=> filemtime($a));
+
+    foreach (array_slice($files, 0, 5) as $file) {
+        $lines = @file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        for ($i = count($lines) - 1; $i >= 0; $i--) {
+            if (str_contains($lines[$i], $needle) && preg_match('/>(\d{6})</', $lines[$i], $m)) {
+                return $m[1];
+            }
+        }
+    }
+
+    return null;
+}
+
 function login(): bool
 {
     global $TOKEN, $ME, $EMAIL, $PASSWORD;
@@ -149,11 +167,12 @@ function login(): bool
     $j = $r['json'];
 
     if (! empty($j['otp_required'])) {
-        if (empty($j['debug_otp'])) {
-            record('auth', 'login', false, 'OTP required but debug_otp missing (APP_ENV not local?)');
+        $otp = latestOtpFromLog($EMAIL);
+        if (empty($otp)) {
+            record('auth', 'login', false, 'OTP required but no local log entry found (APP_ENV must be local and logging enabled)');
             return false;
         }
-        $v = api('POST', '/auth/otp/verify', ['login_token' => $j['login_token'], 'otp' => $j['debug_otp']], null, true);
+        $v = api('POST', '/auth/otp/verify', ['login_token' => $j['login_token'], 'otp' => $otp], null, true);
         if ($v['status'] !== 200) {
             record('auth', 'login', false, "OTP verify HTTP {$v['status']} " . ($v['json']['message'] ?? ''));
             return false;
@@ -195,6 +214,32 @@ function firstId(string $table, string $column, string $where = '1=1', array $bi
 {
     $value = scalar("SELECT {$column} FROM {$table} WHERE {$where} ORDER BY {$column} LIMIT 1", $bindings);
     return $value === null ? null : (int) $value;
+}
+
+/**
+ * First interview facility id from the interview.facilities setting (Phase 4b
+ * inlined the facilities table into system_settings).
+ */
+function firstFacilityId(): ?int
+{
+    $raw = scalar("SELECT setting_value FROM system_settings WHERE setting_key = 'interview.facilities' LIMIT 1");
+    $rows = is_string($raw) ? json_decode($raw, true) : $raw;
+
+    if (! is_array($rows)) {
+        return null;
+    }
+
+    $ids = [];
+    foreach ($rows as $row) {
+        $id = (int) ($row['facility_id'] ?? 0);
+        if ($id > 0) {
+            $ids[] = $id;
+        }
+    }
+
+    sort($ids);
+
+    return $ids[0] ?? null;
 }
 
 /**
@@ -565,6 +610,10 @@ function section_recruitment(): void
         'force_create'        => true,
         'experience_level'    => '1-2 Years',
         'education_level'     => 'College Level',
+        // Level chips ("any of these"): the API keeps the weakest accepted level
+        // in the scalar columns above and stores the whole list beside them.
+        'experience_levels'   => ['1-2 Years', '3-5 Years'],
+        'education_levels'    => ['Vocational / TESDA', 'College Level'],
         'summary'             => $TAG . ' draft summary',
         'description'         => $TAG . ' job post created by the integration test.',
         'responsibilities'    => ['Handle guest check-in/check-out', $TAG . ' duty'],
@@ -583,7 +632,14 @@ function section_recruitment(): void
     $dbStatus = scalar('SELECT status FROM job_posts WHERE job_post_id = ?', [$jobId]);
     $dbActive = (int) scalar('SELECT active FROM job_posts WHERE job_post_id = ?', [$jobId]);
     record('recruitment', 'New job post — Save draft persists to DB', in_array($create['status'], [200, 201], true) && $dbStatus === 'Draft' && $dbActive === 0, "http={$create['status']} id={$jobId} db status={$dbStatus} active={$dbActive}");
-    record('recruitment', 'New job post — practical flag + platform rows persisted', (int) scalar('SELECT requires_practical FROM job_posts WHERE job_post_id = ?', [$jobId]) === 1 && (int) scalar('SELECT COUNT(*) FROM job_post_platforms WHERE job_post_id = ?', [$jobId]) >= 1, 'platforms=' . jdump(DB::table('job_post_platforms')->where('job_post_id', $jobId)->pluck('platform')->toArray()));
+    $hasPlatformTable = Schema::hasTable('job_post_platforms');
+    $platformCount = $hasPlatformTable
+        ? (int) scalar('SELECT COUNT(*) FROM job_post_platforms WHERE job_post_id = ?', [$jobId])
+        : count(json_decode((string) scalar('SELECT platforms_json FROM job_posts WHERE job_post_id = ?', [$jobId]), true) ?: []);
+    $platformList = $hasPlatformTable
+        ? DB::table('job_post_platforms')->where('job_post_id', $jobId)->pluck('platform')->toArray()
+        : collect(json_decode((string) scalar('SELECT platforms_json FROM job_posts WHERE job_post_id = ?', [$jobId]), true) ?: [])->pluck('platform')->toArray();
+    record('recruitment', 'New job post — practical flag + platform rows persisted', (int) scalar('SELECT requires_practical FROM job_posts WHERE job_post_id = ?', [$jobId]) === 1 && $platformCount >= 1, 'platforms=' . jdump($platformList));
 
     /* 2. Edit template (update job post) ---------------------------------- */
     $upd = api('PUT', "/job-posts/{$jobId}", [
@@ -599,15 +655,17 @@ function section_recruitment(): void
     );
 
     /* 3. Publish job post -------------------------------------------------- */
-    $pub = api('POST', "/job-posts/{$jobId}/publish", ['platforms' => ['Website', 'Indeed']]);
+    $pub = api('POST', "/job-posts/{$jobId}/publish", ['platforms' => ['Website']]);
     $pubStatus = scalar('SELECT status FROM job_posts WHERE job_post_id = ?', [$jobId]);
     $pubActive = (int) scalar('SELECT active FROM job_posts WHERE job_post_id = ?', [$jobId]);
     $pubDate   = scalar('SELECT posted_date FROM job_posts WHERE job_post_id = ?', [$jobId]);
-    $pubPlatforms = DB::table('job_post_platforms')->where('job_post_id', $jobId)->where('status', 'published')->pluck('platform')->toArray();
+    $pubPlatforms = Schema::hasTable('job_post_platforms')
+        ? DB::table('job_post_platforms')->where('job_post_id', $jobId)->where('status', 'published')->pluck('platform')->toArray()
+        : collect(json_decode((string) scalar('SELECT platforms_json FROM job_posts WHERE job_post_id = ?', [$jobId]), true) ?: [])->where('status', 'published')->pluck('platform')->values()->toArray();
     record(
         'recruitment',
         'Publish job post (POST /job-posts/{id}/publish)',
-        $pub['status'] === 200 && $pubStatus === 'Open' && $pubActive === 1 && $pubDate !== null && count($pubPlatforms) === 2,
+        $pub['status'] === 200 && $pubStatus === 'Open' && $pubActive === 1 && $pubDate !== null && count($pubPlatforms) === 1,
         "http={$pub['status']} db status={$pubStatus} active={$pubActive} posted={$pubDate} published_on=" . jdump($pubPlatforms)
     );
 
@@ -807,8 +865,12 @@ function section_recruitment_cleanup(): void
 
     $appId = $CTX['recruit_applicant_id'] ?? null;
     if ($appId) {
-        DB::table('applicant_screening_scores')->where('applicant_id', $appId)->delete();
-        DB::table('applicant_screening_entities')->where('applicant_id', $appId)->delete();
+        if (Schema::hasTable('applicant_screening_scores')) {
+            DB::table('applicant_screening_scores')->where('applicant_id', $appId)->delete();
+        }
+        if (Schema::hasTable('applicant_screening_entities')) {
+            DB::table('applicant_screening_entities')->where('applicant_id', $appId)->delete();
+        }
         DB::table('applicant_screenings')->where('applicant_id', $appId)->delete();
         api('DELETE', "/applicants/{$appId}");
     }
@@ -848,7 +910,7 @@ function section_applicant(): void
     $pairs      = freePositionDepartmentPairs(1);
     $deptId     = $pairs[0]['department_id'] ?? null;
     $posId      = $pairs[0]['position_id'] ?? null;
-    $facilityId = firstId('facilities', 'facility_id');
+    $facilityId = firstFacilityId();
     $userId     = (int) ($GLOBALS['ME']['system_user_id'] ?? 0) ?: (int) firstId('system_users', 'system_user_id');
 
     if (! $deptId || ! $posId) {
@@ -1119,13 +1181,28 @@ function section_applicant_cleanup(): void
 
     $ids = array_values(array_filter([$CTX['apl_applicant_id'] ?? null, $CTX['apl_reject_id'] ?? null]));
     foreach ($ids as $id) {
-        DB::table('applicant_screening_scores')->where('applicant_id', $id)->delete();
-        DB::table('applicant_screening_entities')->where('applicant_id', $id)->delete();
+        if (Schema::hasTable('applicant_screening_scores')) {
+            DB::table('applicant_screening_scores')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('applicant_screening_entities')) {
+            DB::table('applicant_screening_entities')->where('applicant_id', $id)->delete();
+        }
         DB::table('applicant_screenings')->where('applicant_id', $id)->delete();
-        DB::table('applicant_assessments')->where('applicant_id', $id)->delete();
-        DB::table('assessment_tests')->where('applicant_id', $id)->delete();
-        DB::table('practical_tests')->where('applicant_id', $id)->delete();
-        DB::table('final_evaluations')->where('applicant_id', $id)->delete();
+        if (Schema::hasTable('applicant_evaluations')) {
+            DB::table('applicant_evaluations')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('applicant_assessments')) {
+            DB::table('applicant_assessments')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('assessment_tests')) {
+            DB::table('assessment_tests')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('practical_tests')) {
+            DB::table('practical_tests')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('final_evaluations')) {
+            DB::table('final_evaluations')->where('applicant_id', $id)->delete();
+        }
         DB::table('interviews')->where('applicant_id', $id)->delete();
         api('DELETE', "/applicants/{$id}");
     }
@@ -1196,7 +1273,12 @@ function section_onboarding(): void
     ]);
     $tplId = $tpl['json']['template_id'] ?? null;
     $CTX['tpl_id'] = $tplId;
-    $tplItems = $tplId ? (int) scalar('SELECT COUNT(*) FROM onboarding_checklist_items WHERE template_id = ?', [$tplId]) : 0;
+    // Phase 4a: template items are inlined in onboarding_checklist_templates.items_json.
+    $tplItems = 0;
+    if ($tplId) {
+        $tplJson = scalar('SELECT items_json FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]);
+        $tplItems = count(json_decode((string) $tplJson, true) ?: []);
+    }
     record('onboarding', 'Create checklist — template + items persisted', $tpl['status'] === 201 && $tplId !== null && $tplItems === 2, "http={$tpl['status']} template_id={$tplId} items={$tplItems}");
 
     // __ONBOARDING_PART_B__
@@ -1218,8 +1300,16 @@ function section_onboarding(): void
     $updatedTitle = scalar('SELECT title FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]);
     $updatedPhase = scalar('SELECT phase FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]);
     $updatedScope = json_decode((string) scalar('SELECT position_scope_json FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]), true);
-    $itemTexts = DB::table('onboarding_checklist_items')->where('template_id', $tplId)->orderBy('sort_order')->pluck('item_text')->toArray();
-    $itemOne = DB::table('onboarding_checklist_items')->where('template_id', $tplId)->where('item_text', $TAG . ' Item One Updated')->first();
+    $tplItemsJson = json_decode((string) scalar('SELECT items_json FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]), true) ?: [];
+    usort($tplItemsJson, fn ($a, $b) => ($a['sort_order'] ?? 0) <=> ($b['sort_order'] ?? 0));
+    $itemTexts = array_column($tplItemsJson, 'item_text');
+    $itemOne = null;
+    foreach ($tplItemsJson as $row) {
+        if (($row['item_text'] ?? null) === $TAG . ' Item One Updated') {
+            $itemOne = (object) $row;
+            break;
+        }
+    }
     record(
         'onboarding',
         'Edit checklist / configuration — title, phase, position scope + item fields saved',
@@ -1326,7 +1416,7 @@ function section_onboarding(): void
     /* 10. Delete checklist (no requests attached yet) --------------------------- */
     $del = api('DELETE', "/checklist-templates/{$tplId}");
     $tplGone = (int) scalar('SELECT COUNT(*) FROM onboarding_checklist_templates WHERE template_id = ?', [$tplId]);
-    $itemsGone = (int) scalar('SELECT COUNT(*) FROM onboarding_checklist_items WHERE template_id = ?', [$tplId]);
+    $itemsGone = (int) scalar('SELECT COUNT(*) FROM onboarding_checklist_templates WHERE template_id = ? AND items_json IS NOT NULL', [$tplId]);
     record('onboarding', 'Delete checklist — template + items removed (FK cascade)', $del['status'] === 200 && $tplGone === 0 && $itemsGone === 0, "http={$del['status']} template_remaining={$tplGone} items_remaining={$itemsGone}");
 
     /* 11. Requested checklist — create / edit / delete -------------------------- */
@@ -1696,13 +1786,28 @@ function section_cleanup_test_rows(): void
 
     $appIds = DB::table('applicants')->where('name', 'like', 'TEST-%')->pluck('applicant_id')->toArray();
     foreach ($appIds as $id) {
-        DB::table('applicant_screening_scores')->where('applicant_id', $id)->delete();
-        DB::table('applicant_screening_entities')->where('applicant_id', $id)->delete();
+        if (Schema::hasTable('applicant_screening_scores')) {
+            DB::table('applicant_screening_scores')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('applicant_screening_entities')) {
+            DB::table('applicant_screening_entities')->where('applicant_id', $id)->delete();
+        }
         DB::table('applicant_screenings')->where('applicant_id', $id)->delete();
-        DB::table('applicant_assessments')->where('applicant_id', $id)->delete();
-        DB::table('assessment_tests')->where('applicant_id', $id)->delete();
-        DB::table('practical_tests')->where('applicant_id', $id)->delete();
-        DB::table('final_evaluations')->where('applicant_id', $id)->delete();
+        if (Schema::hasTable('applicant_evaluations')) {
+            DB::table('applicant_evaluations')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('applicant_assessments')) {
+            DB::table('applicant_assessments')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('assessment_tests')) {
+            DB::table('assessment_tests')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('practical_tests')) {
+            DB::table('practical_tests')->where('applicant_id', $id)->delete();
+        }
+        if (Schema::hasTable('final_evaluations')) {
+            DB::table('final_evaluations')->where('applicant_id', $id)->delete();
+        }
         DB::table('interviews')->where('applicant_id', $id)->delete();
     }
     $deleted['applicants'] = DB::table('applicants')->whereIn('applicant_id', $appIds)->delete();

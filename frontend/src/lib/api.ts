@@ -13,6 +13,38 @@ const BASE_URL =
   (RAW_BASE_URL.replace(/\/+$/, "").endsWith("/v1") ? "" : "/v1");
 export const API_BASE_URL = BASE_URL;
 
+/** Python NLP service root. Its routes are mounted at "/" (no /v1 prefix). */
+export const NLP_BASE_URL = (
+  (import.meta.env["VITE_NLP_BASE_URL"] as string) || "http://127.0.0.1:8001"
+).replace(/\/+$/, "");
+
+function fileApiUrl(path: string): string {
+  const suffix = path.replace(/^\/api\/v1(?=\/|$)/, "");
+  return `${BASE_URL}${suffix.startsWith("/") ? suffix : `/${suffix}`}`;
+}
+
+/**
+ * Build a query string while dropping empty values. `new URLSearchParams`
+ * stringifies `undefined` as "undefined", which breaks server-side filters and
+ * validation for optional params.
+ */
+function toQueryString(params?: Record<string, unknown>): string {
+  if (!params) return "";
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item === undefined || item === null || item === "") continue;
+        qs.append(key, String(item));
+      }
+      continue;
+    }
+    qs.append(key, String(value));
+  }
+  return qs.toString();
+}
+
 /** Never show raw SQL / DB internals to users — collapse them to a generic message. */
 function sanitizeErrorMessage(raw: unknown): string {
   const text = String(raw ?? "");
@@ -145,6 +177,7 @@ export interface ApiApplicant {
   name: string;
   email: string;
   phone: string | null;
+  address?: string | null;
   applied_at: string | null;
   fit_score: number | null;
   status: "fit" | "other-role" | "credential" | "not-fit";
@@ -154,24 +187,64 @@ export interface ApiApplicant {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"
     | "Rejected"
     | "Accepted";
+  /** Offer workflow — set when the final evaluation decision emails the
+   *  applicant an offer (7-day response window) and HR records their reply. */
+  offer_status?: "Pending" | "Accepted" | "Declined" | null;
+  offer_salary?: number | null;
+  offer_salary_band?: { min: number; max: number } | null;
+  offer_negotiations?: ApiOfferNegotiation[];
+  offer_sent_at?: string | null;
+  offer_expires_at?: string | null;
+  offer_start_date?: string | null;
+  offer_days_left?: number | null;
+  /** How the applicant replied (Email / SMS / Call / In person) — HR records
+   *  it since replies arrive outside the app. */
+  offer_response_channel?: "Email" | "SMS" | "Call" | "In person" | null;
+  offer_response_note?: string | null;
+  offer_responded_at?: string | null;
+  offer_response_recorded_by?: string | null;
+  /** Re-apply cooldown anchors — rejected_at starts the waiting period,
+   *  cooldown_lifted_at records an HR early override. */
+  rejected_at?: string | null;
+  cooldown_lifted_at?: string | null;
+  archived_at?: string | null;
+  archived_by?: string | null;
+  archived_reason?: string | null;
+  is_archived?: boolean;
+  is_blocked?: boolean;
+  blocked_at?: string | null;
+  blocked_by?: string | null;
+  blocked_reason?: string | null;
+  block_scope?: string | null;
+  block_expires_at?: string | null;
+  is_active_blocked?: boolean;
+  rejected_at_stage?: string | null;
+  allowed_return_stages?: string[] | null;
   source: string | null;
   summary: string | null;
   flags_json: string[];
   resume_url: string | null;
   /** Number of uploaded supporting documents (added by withCount). */
   documents_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
   job_post?: {
     job_post_id: number;
     title: string;
     department?: string;
-    /** Whether this position takes a practical assessment (job_posts
-     *  .requires_practical, or a designated hands-on position). */
+    /** Whether this position takes an assessment test — Core HCM position
+     *  flag (owner); legacy job-post flag is the fallback. */
+    requires_assessment?: boolean;
+    /** Whether this position takes a practical assessment — Core HCM position
+     *  flag (owner); legacy job-post flag is the fallback. */
     requires_practical?: boolean;
+    requires_final_interview?: boolean;
   };
   screening_entities?: { entity_id: number; label: string; value: string }[];
   screening_scores?: { score_id: number; criterion: string; score: number }[];
@@ -198,7 +271,9 @@ export interface ApiDocumentEvidence {
   credit_ratio?: number | null;
   /** Mean document credit as a percentage (VERIFIED 100, UNABLE 50, DISCREPANCY 0). */
   documents_score?: number | null;
-  /** Points the evidence moved the resume score (positive = reduction). */
+  /** Points the evidence added to the resume score (non-negative; evidence can only reward). */
+  score_bonus?: number;
+  /** Always 0 — kept for backward compatibility; documents never lower the score. */
   score_penalty?: number;
   escalate_invalid?: boolean;
   mismatched_fields?: string[];
@@ -217,6 +292,8 @@ export interface ApiDocumentEvidence {
 
 export interface ApiScreening {
   screening_id?: number;
+  processed_at?: string | null;
+  created_at?: string | null;
   success?: boolean;
   processing_status: "PROCESSED" | "PARTIALLY_PROCESSED" | "FAILED" | "PENDING" | "PROCESSING";
   screening_result: "fit" | "other-role" | "credential" | "not-fit" | null;
@@ -287,7 +364,6 @@ export interface ApiScreening {
   reasons?: string[];
   model_info?: { base_model?: string; custom_ner_loaded?: boolean } | null;
   error_message?: string | null;
-  processed_at?: string | null;
 }
 
 export interface ApiScreeningPreview extends ApiScreening {
@@ -295,6 +371,17 @@ export interface ApiScreeningPreview extends ApiScreening {
   /** Staged supporting documents verified in-memory for the Add Applicant
    *  preview (Step 3). Negative applicant_document_ids mark unsaved rows. */
   preview_documents?: ApiApplicantDocument[];
+}
+
+export interface ApiOfferNegotiation {
+  offer_negotiation_id: number;
+  round: number;
+  amount: number;
+  note: string | null;
+  status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+  decided_at: string | null;
+  decided_by: string | null;
+  decision_note: string | null;
 }
 
 export interface ApiFacility {
@@ -314,6 +401,8 @@ export interface ApiInterview {
   applicant_id: number;
   scheduled_date: string;
   scheduled_time: string;
+  /** End time added by the interview time-range migration; null on legacy rows. */
+  scheduled_end_time: string | null;
   mode: "On-site" | "Virtual";
   facility_id: number | null;
   facility_status:
@@ -338,6 +427,7 @@ export interface ApiInterview {
   zoom_password: string | null;
   interview_notes?: string | null;
   status: "Scheduled" | "Completed" | "No Show";
+  round?: "Initial" | "Final";
   applicant?: {
     applicant_id: number;
     applicant_code: string;
@@ -361,6 +451,7 @@ export interface ApiAssessment {
   total_score: number | null;
   outcome: "Recommended" | "Hold" | "Not Recommended";
   result: "Passed" | "Failed" | null;
+  round?: "Initial" | "Final";
   remarks: string | null;
   applicant?: {
     applicant_id: number;
@@ -434,6 +525,9 @@ export interface ApiFinalEvaluation {
   screening_status: string | null;
   interview_score: number | null;
   interview_result: "Passed" | "Failed" | null;
+  final_interview_required?: boolean;
+  final_interview_score?: number | null;
+  final_interview_result?: "Passed" | "Failed" | null;
   assessment_test_score: number | null;
   assessment_test_result: "Passed" | "Failed" | null;
   practical_required: boolean;
@@ -534,7 +628,7 @@ export function resolveStorageUrl(value: string | null): string | null {
 
 export const applicantsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiApplicant[]; meta: any }>(`/applicants${qs ? `?${qs}` : ""}`);
   },
   get: (id: number | string) => request<ApiApplicant>(`/applicants/${id}`),
@@ -562,6 +656,56 @@ export const applicantsApi = {
     request<{ message: string }>(`/applicants/${id}`, { method: "DELETE" }),
   hire: (id: number | string) =>
     request<ApiApplicant>(`/applicants/${id}/hire`, { method: "POST" }),
+  /** Super Admin only — move an applicant back to an earlier stage so a step
+   *  can be redone (Rejected, Hired or still in the process). Clears the
+   *  rejection/cooldown and offer-reply trail; a Pre-onboarding New Hire
+   *  record is removed when the applicant was Hired. */
+  returnToPipeline: (
+    id: number | string,
+    body: { target_stage: string; reason: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/return-to-pipeline`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Emails the offer (after a Final Evaluation recommended the candidate)
+   *  and starts the applicant's 7-day response window. */
+  sendOffer: (id: number | string, payload: { salary: number; details?: string }) =>
+    request<ApiApplicant>(`/applicants/${id}/offer`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** Records an applicant's counter-offer as a new negotiation round. */
+  recordCounter: (id: number | string, payload: { amount: number; note?: string }) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** HR accepts or rejects a counter-offer round. */
+  decideCounter: (
+    id: number | string,
+    negotiationId: number,
+    payload: { decision: "accept" | "reject"; note?: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter/${negotiationId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** Records the applicant's reply to the offer (HR reads the email/SMS/call).
+   *  `channel` is how it arrived; accepting requires the start-of-work date. */
+  respondToOffer: (
+    id: number | string,
+    body: {
+      response: "accepted" | "declined";
+      start_date?: string;
+      channel: "Email" | "SMS" | "Call" | "In person";
+      note?: string | undefined;
+    },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/response`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   stats: () => request<any>("/applicants/stats"),
   extractResume: (formData: FormData) =>
     request<{
@@ -601,16 +745,136 @@ export const applicantsApi = {
    *  request authenticates server-side without an Authorization header. */
   resumeDocumentUrl: (applicantId: number | string) => {
     const token = getToken();
-    return `/api/v1/applicants/${applicantId}/resume-document${
-      token ? `?token=${encodeURIComponent(token)}` : ""
-    }`;
+    return fileApiUrl(
+      `/api/v1/applicants/${applicantId}/resume-document${
+        token ? `?token=${encodeURIComponent(token)}` : ""
+      }`,
+    );
   },
   createAssessment: (applicantId: number | string, data: Record<string, any>) =>
     request<ApiAssessment>(`/applicants/${applicantId}/assessments`, {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  /** Same-email past applications + cooldown countdown for the HR profile strip. */
+  history: (id: number | string) => request<ApiApplicantHistory>(`/applicants/${id}/history`),
+  /** HR allows early re-application (lifts the waiting period, audited). */
+  overrideCooldown: (id: number | string) =>
+    request<{ message: string; data: ApiApplicant }>(
+      `/applicants/${id}/cooldown/override`,
+      { method: "POST" },
+    ),
+  /** Super Admin only — move an applicant to a selected recruitment stage. */
+  moveToStage: (
+    id: number | string,
+    body: { target_stage: string; reason: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/move-to-stage`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Super Admin only — reopen a closed/rejected application. */
+  reopen: (
+    id: number | string,
+    body: { target_stage?: string; reason: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/reopen`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Super Admin only — correct an incorrect hiring decision. */
+  correctHiring: (
+    id: number | string,
+    body: {
+      correction_type: "mistaken_hire" | "no_show" | "reneged";
+      reason: string;
+      apply_cooldown?: boolean;
+    },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/correct-hiring`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Archive an applicant from active views. */
+  archive: (id: number | string, body: { reason: string }) =>
+    request<{ message: string; data: ApiApplicant }>(`/applicants/${id}/archive`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Restore an applicant from archive back to active views. */
+  restore: (id: number | string, body: { reason: string }) =>
+    request<{ message: string; data: ApiApplicant }>(`/applicants/${id}/restore`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Super Admin only — block an applicant from recruitment activities. */
+  block: (
+    id: number | string,
+    body: { reason: string; scope?: "all_jobs" | "specific_job"; expires_at?: string | null },
+  ) =>
+    request<{ message: string; data: ApiApplicant }>(`/applicants/${id}/block`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Super Admin only — unblock a restricted applicant. */
+  unblock: (id: number | string, body: { reason: string }) =>
+    request<{ message: string; data: ApiApplicant }>(`/applicants/${id}/unblock`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
+
+export interface ApiApplicantHistoryRow {
+  applicant_id: number;
+  applicant_code: string;
+  job_post_id: number;
+  position: string;
+  applied_at: string | null;
+  stage: string;
+  status: string;
+  fit_score?: number | string | null;
+  offer_status?: string | null;
+  rejected_at?: string | null;
+  cooldown_lifted_at?: string | null;
+  archived_at?: string | null;
+  archived_by?: string | null;
+  archived_reason?: string | null;
+  is_archived?: boolean;
+  is_blocked?: boolean;
+  blocked_at?: string | null;
+  blocked_by?: string | null;
+  blocked_reason?: string | null;
+  block_scope?: string | null;
+  block_expires_at?: string | null;
+  is_active_blocked?: boolean;
+  is_current: boolean;
+  matched_rules?: string[];
+  confidence?: string;
+}
+
+export interface ApiApplicantHistory {
+  data: ApiApplicantHistoryRow[];
+  cooldown: {
+    applicant_code: string;
+    applied_at: string | null;
+    rejected_at: string | null;
+    eligible_after: string;
+    eligible_after_label: string;
+    applied_label: string;
+    days_left: number;
+    job_post_id: number;
+  } | null;
+  block?: {
+    is_blocked: boolean;
+    reason: string | null;
+    scope: string | null;
+    applicant_code: string | null;
+    matched_rules?: string[];
+  } | null;
+  cooldown_days: number;
+  attempt_count: number;
+  matched_applicants_count?: number;
+}
 
 export const assessmentsApi = {
   /** Global Assessment Test / Practical Test switches owned by Core HCM. */
@@ -619,7 +883,7 @@ export const assessmentsApi = {
       `/assessments/config`,
     ),
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAssessment[]; meta: any }>(`/assessments${qs ? `?${qs}` : ""}`);
   },
 };
@@ -701,7 +965,7 @@ export const screeningApi = {
         meta: { counts: Record<string, number> };
       }>("/screening/reference-data"),
     list: (params?: { data_type?: string; search?: string }) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ success: boolean; data: ApiScreeningReference[]; meta: any }>(
         `/screening/reference-data/list${qs ? `?${qs}` : ""}`,
       );
@@ -746,13 +1010,28 @@ export const screeningApi = {
             weights: Record<string, number> | null;
             thresholds: Record<string, number> | null;
           } | null;
+          /** Per-position overrides keyed by Core HR position_id string. */
+          position_overrides: Record<string, ScreeningConfiguration>;
         };
       }>("/screening/status"),
-    /** Persists the configuration used by every new screening run. */
-    save: (configuration: ScreeningConfiguration) =>
+    /** Persists the configuration. When positionId is given, saves an override
+     *  for that specific role; otherwise saves the general (all-position) config. */
+    save: (configuration: ScreeningConfiguration, positionId?: number) =>
       request<{ success: boolean; data: ScreeningConfiguration; message: string }>(
         "/screening/configuration",
-        { method: "PUT", body: JSON.stringify({ configuration }) },
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            configuration,
+            ...(positionId !== undefined ? { position_id: positionId } : {}),
+          }),
+        },
+      ),
+    /** Drops a per-position override so the role inherits the general config. */
+    reset: (positionId: number) =>
+      request<{ success: boolean; message: string }>(
+        `/screening/configuration/${positionId}`,
+        { method: "DELETE" },
       ),
   },
 
@@ -796,7 +1075,7 @@ export const screeningApi = {
 
 export const interviewsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiInterview[]; meta: any }>(`/interviews${qs ? `?${qs}` : ""}`);
   },
   create: (data: Record<string, any>) =>
@@ -847,14 +1126,14 @@ export const interviewsApi = {
 
 export const facilitiesApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiFacility[]; meta: any }>(`/facilities${qs ? `?${qs}` : ""}`);
   },
 };
 
 export const assessmentTestsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAssessmentTest[]; meta: any }>(
       `/assessment-tests${qs ? `?${qs}` : ""}`,
     );
@@ -880,6 +1159,10 @@ export const assessmentTestsApi = {
 export interface ApiAssessmentInvite {
   assessment_invite_id: number;
   token: string;
+  /** Public applicant-facing URL (assessment-test/{token}). */
+  test_url?: string;
+  /** True when the backend emailed the link to the applicant. */
+  email_sent?: boolean;
   applicant_id: number;
   applicant_name: string | null;
   position: string | null;
@@ -895,7 +1178,7 @@ export interface ApiAssessmentInvite {
 
 export const assessmentInvitesApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAssessmentInvite[] }>(`/assessment-invites${qs ? `?${qs}` : ""}`);
   },
   create: (applicantId: number | string, data: Record<string, any>) =>
@@ -907,7 +1190,7 @@ export const assessmentInvitesApi = {
 
 export const practicalTestsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiPracticalTest[]; meta: any }>(
       `/practical-tests${qs ? `?${qs}` : ""}`,
     );
@@ -927,12 +1210,18 @@ export const practicalTestsApi = {
 export interface ApiFinalEvaluationPreview {
   applicant_id: number;
   position: string | null;
+  assessment_required?: boolean;
   practical_required: boolean;
+  final_interview_required?: boolean;
+  /** False when the applicant was never screened (no resume) — Screening is then excluded from the overall. */
+  screening_applicable: boolean;
   scores: {
     screening_score: number | null;
     screening_status: string | null;
     interview_score: number | null;
     interview_result: "Passed" | "Failed" | null;
+    final_interview_score?: number | null;
+    final_interview_result?: "Passed" | "Failed" | null;
     assessment_test_score: number | null;
     assessment_test_result: "Passed" | "Failed" | null;
     practical_test_score: number | null;
@@ -941,10 +1230,13 @@ export interface ApiFinalEvaluationPreview {
   overall_score: number | null;
   overall_score_rounded: number | null;
   score_breakdown: ApiScoreBreakdownItem[];
-  weights: { screening: number; interview: number; assessment: number; practical: number };
+  weights: { screening: number; interview: number; final_interview?: number; assessment: number; practical: number };
   calculation_complete: boolean;
   requirements: {
     interview_passed: boolean;
+    final_interview_required?: boolean;
+    final_interview_passed?: boolean | null;
+    interview_round?: "Initial" | "Final";
     assessment_passed: boolean;
     practical: "passed" | "missing_or_failed" | "not_required";
     all_passed: boolean;
@@ -954,7 +1246,7 @@ export interface ApiFinalEvaluationPreview {
 
 export const finalEvaluationsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiFinalEvaluation[]; meta: any }>(
       `/final-evaluations${qs ? `?${qs}` : ""}`,
     );
@@ -975,7 +1267,7 @@ export const finalEvaluationsApi = {
 
 export const applicantDocumentsApi = {
   list: (applicantId: number | string, params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiApplicantDocument[]; meta: any }>(
       `/applicants/${applicantId}/documents${qs ? `?${qs}` : ""}`,
     );
@@ -993,6 +1285,11 @@ export const applicantDocumentsApi = {
    *  resume claims (e.g. after the resume was re-screened). */
   verify: (id: number | string) =>
     request<ApiApplicantDocument>(`/applicant-documents/${id}/verify`, { method: "POST" }),
+  override: (id: number | string, reason?: string) =>
+    request<ApiApplicantDocument>(`/applicant-documents/${id}/override`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
   /** Streams the stored supporting-document file from the backend —
    *  same-origin (relative) so PDFs/images render inline in a new tab,
    *  with ?token= auth like the resume preview. Pass download=true to
@@ -1004,7 +1301,7 @@ export const applicantDocumentsApi = {
     if (token) qs.set("token", token);
     if (download) qs.set("download", "1");
     const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return `/api/v1/applicant-documents/${id}/file${suffix}`;
+    return fileApiUrl(`/api/v1/applicant-documents/${id}/file${suffix}`);
   },
 };
 
@@ -1035,6 +1332,9 @@ export interface ApiJobPost {
   active: boolean;
   experience_level: string | null;
   education_level: string | null;
+  /** Accepted-level chips; the scalars above are the weakest accepted level. */
+  experience_levels?: string[] | null;
+  education_levels?: string[] | null;
   summary: string | null;
   description: string | null;
   responsibilities: string[];
@@ -1047,6 +1347,11 @@ export interface ApiJobPost {
   picture: string | null;
   picture_url: string | null;
   applicants_count?: number;
+  /** Test requirements resolved by the backend (Core HCM position flags,
+   *  owner; legacy job-post columns are fallback). Read-only in Recruitment. */
+  requires_assessment?: boolean;
+  requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiRequisition {
@@ -1073,6 +1378,14 @@ export interface JobDraftPayload {
   vacancies?: number | undefined;
   experience_level?: string | undefined;
   education_level?: string | undefined;
+  /** Accepted-level chips; any of these clears the bar (scalar is the weakest). */
+  experience_levels?: string[] | undefined;
+  education_levels?: string[] | undefined;
+  /** Post-specific requirements handed to the AI draft generator. */
+  skills?: string[] | undefined;
+  /** Reference-Data grounding terms when the post has no explicit skills. */
+  screening_terms?: string[] | undefined;
+  requested_note?: string | undefined;
   blocks?: string[] | undefined;
   notes?: Record<string, string> | undefined;
 }
@@ -1151,9 +1464,9 @@ export const jobPostsApi = {
       body: JSON.stringify(payload),
     }),
   /** Usage/limit snapshot for the AI draft indicator (triggers no generation). */
-  aiUsage: () => request<{ success: boolean; data: JobAiUsage }>("/job-posts/ai-usage"),
+  aiUsage: (params?: { clear?: boolean }) => request<{ success: boolean; data: JobAiUsage }>(`/job-posts/ai-usage${params?.clear ? "?clear=1" : ""}`),
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiJobPost[]; meta: any }>(`/job-posts${qs ? `?${qs}` : ""}`);
   },
   get: (id: number | string) => request<ApiJobPost>(`/job-posts/${id}`),
@@ -1178,7 +1491,12 @@ export const jobPostsApi = {
     });
   },
   delete: (id: number | string) =>
-    request<{ message: string }>(`/job-posts/${id}`, { method: "DELETE" }),
+    request<{
+      message: string;
+      archived?: boolean;
+      applicants?: number;
+      requisitions?: number;
+    }>(`/job-posts/${id}`, { method: "DELETE" }),
   toggle: (id: number | string) =>
     request<ApiJobPost>(`/job-posts/${id}/toggle`, { method: "PATCH" }),
   publish: (id: number | string, platforms: string[]) =>
@@ -1191,7 +1509,7 @@ export const jobPostsApi = {
 
 export const requisitionsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiRequisition[]; meta: any }>(`/requisitions${qs ? `?${qs}` : ""}`);
   },
   get: (id: number | string) => request<ApiRequisition>(`/requisitions/${id}`),
@@ -1243,34 +1561,122 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 /** Core HCM lookups — departments & positions live in the database. */
 export const coreHcmApi = {
   departments: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiDepartment[]; meta: any }>(`/departments${qs ? `?${qs}` : ""}`);
   },
   createDepartment: (data: Record<string, any>) =>
-    request<ApiDepartment>("/departments", {
+    request<{ message: string; data: ApiDepartment }>("/departments", {
       method: "POST",
       body: JSON.stringify(data),
-    }),
+    }).then((res) => res.data),
   positions: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiPosition[]; meta: any }>(`/positions${qs ? `?${qs}` : ""}`);
   },
   createPosition: (data: Record<string, any>) =>
-    request<ApiPosition>("/positions", {
+    request<{ message: string; data: ApiPosition }>("/positions", {
       method: "POST",
       body: JSON.stringify(data),
-    }),
+    }).then((res) => res.data),
   salaryGrades: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiSalaryGrade[]; meta: any }>(`/salary-grades${qs ? `?${qs}` : ""}`);
     },
   },
+};
+
+/** Position-Based Assessment Bank API types */
+export interface AssessmentQuestionInput {
+  title: string;
+  category?: string;
+  scenario?: string | null;
+  options: string[];
+  correct_index: number;
+  points?: number;
+  is_active?: boolean;
+}
+
+export interface ApiAssessmentQuestion {
+  question_id: number;
+  title: string;
+  category: string;
+  scenario: string | null;
+  options: string[];
+  correct_index: number;
+  points: number | string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Assessment Questions API — position-specific question banks */
+export const assessmentQuestionsApi = {
+  /** Get all questions for a position */
+  list: (positionId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+      active_count: number;
+      total_count: number;
+    }>(`/positions/${positionId}/assessment-questions`),
+  /** Get the active bank for one applicant's position (staff-run test). */
+  forApplicant: (applicantId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+    }>(`/applicants/${applicantId}/assessment-questions`),
+  /** Create a new question */
+  create: (positionId: number, data: AssessmentQuestionInput) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
+      `/positions/${positionId}/assessment-questions`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Update an existing question */
+  update: (questionId: number, data: Partial<AssessmentQuestionInput>) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
+      `/assessment-questions/${questionId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Delete a question */
+  delete: (questionId: number) =>
+    request<{ message: string; question_id: number }>(`/assessment-questions/${questionId}`, {
+      method: "DELETE",
+    }),
+  /** Bulk create questions */
+  bulkCreate: (positionId: number, questions: AssessmentQuestionInput[]) =>
+    request<{ message: string; questions: ApiAssessmentQuestion[] }>(
+      `/positions/${positionId}/assessment-questions/bulk`,
+      {
+        method: "POST",
+        body: JSON.stringify({ questions }),
+      }
+    ),
+  /** Generate AI-powered draft questions from the position's latest job post */
+  generate: (positionId: number, data: { count: number }) =>
+    request<{
+      message: string;
+      questions: AssessmentQuestionInput[];
+      generated_by: string | null;
+      via: unknown;
+    }>(`/positions/${positionId}/assessment-questions/generate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 };
 
 /* ========================================================================= */
@@ -1294,6 +1700,7 @@ export interface ApiNewHire {
   /** When HR requested the probationary performance evaluation (ISO timestamp
    *  or null) — drives the DOLE auto-regularization countdown. */
   evaluation_requested_at?: string | null;
+  completed_at?: string | null;
   completion_percent?: number;
   onboarding_items?: {
     employee_onboarding_item_id: number | null;
@@ -1360,7 +1767,7 @@ export interface ApiChecklistRequest {
 
 export const newHiresApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiNewHire[]; meta: any }>(`/new-hires${qs ? `?${qs}` : ""}`);
   },
   get: (id: number | string) => request<ApiNewHire>(`/new-hires/${id}`),
@@ -1378,12 +1785,20 @@ export const newHiresApi = {
     request<{ message: string }>(`/new-hires/${id}`, { method: "DELETE" }),
   promoteStage: (id: number | string) =>
     request<ApiNewHire>(`/new-hires/${id}/promote-stage`, { method: "POST" }),
+  complete: (id: number | string, data?: Record<string, any>) =>
+    request<{ message: string; data: ApiNewHire; recommendation?: any }>(
+      `/new-hires/${id}/complete`,
+      {
+        method: "POST",
+        body: JSON.stringify(data ?? {}),
+      },
+    ),
   stats: () => request<any>("/new-hires/stats"),
 };
 
 export const checklistTemplatesApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiChecklistTemplate[]; meta: any }>(
       `/checklist-templates${qs ? `?${qs}` : ""}`,
     );
@@ -1488,15 +1903,17 @@ export const onboardingItemsApi = {
    *  request authenticates server-side without an Authorization header. */
   documentUrl: (itemId: number | string) => {
     const token = getToken();
-    return `/api/v1/onboarding-items/${itemId}/document${
-      token ? `?token=${encodeURIComponent(token)}` : ""
-    }`;
+    return fileApiUrl(
+      `/api/v1/onboarding-items/${itemId}/document${
+        token ? `?token=${encodeURIComponent(token)}` : ""
+      }`,
+    );
   },
 };
 
 export const checklistRequestsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiChecklistRequest[]; meta: any }>(
       `/checklist-requests${qs ? `?${qs}` : ""}`,
     );
@@ -1566,12 +1983,28 @@ export const settingsApi = {
       { method: "POST" },
     ),
   /** Downloads the .sql dump file for a backup entry. */
-  downloadBackup: (id: string) => {
-    window.open(
+  downloadBackup: async (id: string) => {
+    const token = getToken();
+    const response = await fetch(
       `${BASE_URL}/settings/backups/${encodeURIComponent(id)}/download`,
-      "_blank",
-      "noopener",
+      {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      },
     );
+
+    if (!response.ok) {
+      throw new Error(`Could not download the backup (HTTP ${response.status})`);
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `backup-${id}.sql`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   },
   /** Rolls the database back to the selected snapshot. */
   restoreBackup: (id: string) =>
@@ -1589,7 +2022,6 @@ export interface ApiLoginResponse {
   message: string;
   login_token: string;
   expires_in: number;
-  debug_otp: string;
   /** True when the user's role still requires OTP verification at /otp. */
   otp_required?: boolean;
   /** Which second factor the /otp step expects. */
@@ -1660,7 +2092,7 @@ export const authApi = {
       body: JSON.stringify({ login_token, otp, captcha_token }),
     }),
   resendOtp: (login_token: string, captcha_token?: string) =>
-    request<{ message: string; expires_in: number; debug_otp: string }>("/auth/otp/resend", {
+    request<{ message: string; expires_in: number }>("/auth/otp/resend", {
       method: "POST",
       body: JSON.stringify({ login_token, captcha_token }),
     }),
@@ -1753,6 +2185,8 @@ export interface ApiEmployee {
   gender: string | null;
   civil_status: string | null;
   nationality: string | null;
+  /** Present on the ERM dossier endpoint; true when gov IDs are hidden. */
+  pii_masked?: boolean;
   department_id: number;
   department_name: string;
   position_id: number;
@@ -1763,10 +2197,10 @@ export interface ApiEmployee {
   status: string;
   date_hired: string;
   onboarding_complete: boolean;
-  sss_number: string | null;
-  philhealth_number: string | null;
-  pagibig_number: string | null;
-  tin_number: string | null;
+  sss_number?: string | null;
+  philhealth_number?: string | null;
+  pagibig_number?: string | null;
+  tin_number?: string | null;
   salary_step: string | null;
   employee_record_last_updated_at: string | null;
   emergency_contacts?: ApiEmergencyContact[];
@@ -1793,7 +2227,11 @@ export interface ApiDocument {
   document_code: string;
   title: string;
   category: string;
+  source_type?: string | null;
+  original_name?: string | null;
   file_path: string | null;
+  file_url?: string | null;
+  has_file?: boolean;
   mime_type: string | null;
   file_size_bytes: number | null;
   document_status: string;
@@ -1888,6 +2326,7 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiSalaryGrade {
@@ -1914,7 +2353,7 @@ export interface ApiOrgNode {
 export const hcmApi = {
   employees: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiEmployee[]; meta: any }>(`/employees${qs ? `?${qs}` : ""}`);
     },
     get: (id: number | string) => request<{ data: ApiEmployee }>(`/employees/${id}`),
@@ -1948,7 +2387,7 @@ export const hcmApi = {
   },
   departments: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiDepartment[]; meta: any }>(`/departments${qs ? `?${qs}` : ""}`);
     },
     create: (data: Record<string, any>) =>
@@ -1966,7 +2405,7 @@ export const hcmApi = {
   },
   positions: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiPosition[]; meta: any }>(`/positions${qs ? `?${qs}` : ""}`);
     },
     create: (data: Record<string, any>) =>
@@ -1984,7 +2423,7 @@ export const hcmApi = {
   },
   salaryGrades: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiSalaryGrade[]; meta: any }>(`/salary-grades${qs ? `?${qs}` : ""}`);
     },
     create: (data: Record<string, any>) =>
@@ -2009,10 +2448,20 @@ export const hcmApi = {
       request<{ message: string }>(`/hr3-recommendations/${id}/acknowledge`, {
         method: "POST",
       }),
+    mock: (data: {
+      employee_id: number;
+      recommendation_type: "Regularization" | "Promotion" | "Performance Review";
+      evaluation_score?: number;
+      comments?: string;
+    }) =>
+      request<{ message: string; data: ApiHR3Recommendation }>("/hr3-recommendations/mock", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
   },
   promotions: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiPromotionRequest[]; meta: any }>(
         `/promotion-requests${qs ? `?${qs}` : ""}`,
       );
@@ -2119,8 +2568,17 @@ export interface ApiLoginActivity {
 export const userManagementApi = {
   users: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
-      return request<{ data: ApiSystemUser[]; meta: any }>(`/users${qs ? `?${qs}` : ""}`);
+      const qs = toQueryString(params);
+      return request<{
+        data: ApiSystemUser[];
+        meta: any;
+        stats?: {
+          total: number;
+          active: number;
+          suspended: number;
+          admins: number;
+        };
+      }>(`/users${qs ? `?${qs}` : ""}`);
     },
     get: (id: number | string) => request<{ data: ApiSystemUser }>(`/users/${id}`),
     create: (data: Record<string, any>) =>
@@ -2135,12 +2593,17 @@ export const userManagementApi = {
       }),
     remove: (id: number | string) =>
       request<{ message: string }>(`/users/${id}`, { method: "DELETE" }),
+    resetPassword: (id: number | string, password: string) =>
+      request<{ message: string }>(`/users/${id}/password`, {
+        method: "POST",
+        body: JSON.stringify({ password }),
+      }),
     loginActivity: (id: number | string) =>
       request<{ data: ApiLoginActivity[]; meta: any }>(`/users/${id}/login-activity`),
   },
   roles: {
     list: (params?: Record<string, any>) => {
-      const qs = new URLSearchParams(params).toString();
+      const qs = toQueryString(params);
       return request<{ data: ApiRole[]; meta: any }>(`/roles${qs ? `?${qs}` : ""}`);
     },
     get: (id: number | string) => request<{ data: ApiRole }>(`/roles/${id}`),
@@ -2181,8 +2644,8 @@ export interface ApiAuditLog {
   timestamp: string;
   occurred_at: string;
   user: string;
-  role: string;
-  department: string;
+  role: string | null;
+  department: string | null;
   action: string;
   module: string;
   module_name: string;
@@ -2190,14 +2653,14 @@ export interface ApiAuditLog {
   target_id: string | null;
   details: string | null;
   severity: "Info" | "Warning" | "Critical";
-  ip_address: string;
-  device: string;
+  ip_address: string | null;
+  device: string | null;
   url?: string | null;
 }
 
 export const auditLogApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAuditLog[]; meta: any }>(`/audit-logs${qs ? `?${qs}` : ""}`);
   },
   stats: () =>
@@ -2206,6 +2669,8 @@ export const auditLogApi = {
         total: number;
         by_severity: Record<string, number>;
         by_module: Record<string, number>;
+        modules: string[];
+        unique_actors: number;
         latest: ApiAuditLog | null;
       };
     }>("/audit-logs/stats"),
@@ -2229,7 +2694,7 @@ export interface ApiLandingCompany {
   email?: string;
   hours?: string;
   facilities?: { name: string; body: string }[];
-  faqs?: { q: string; a: string }[];
+  faqs?: { q: string; a: string; category?: string }[];
   socials?: string[];
 }
 
@@ -2276,7 +2741,7 @@ export interface ApiAnnouncement {
 
 export const announcementsApi = {
   list: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAnnouncement[] }>(`/announcements${qs ? `?${qs}` : ""}`);
   },
   create: (data: { title: string; body: string; audience: string; status?: string }) =>
@@ -2347,12 +2812,12 @@ export const dashboardApi = {
 export const landingApi = {
   company: () => request<{ data: ApiLandingCompany }>("/landing/company"),
   jobs: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiLandingJob[]; meta: any }>(`/landing/jobs${qs ? `?${qs}` : ""}`);
   },
   job: (id: number | string) => request<{ data: ApiLandingJob }>(`/landing/jobs/${id}`),
   announcements: (params?: Record<string, any>) => {
-    const qs = new URLSearchParams(params).toString();
+    const qs = toQueryString(params);
     return request<{ data: ApiAnnouncement[]; meta: any }>(
       `/landing/announcements${qs ? `?${qs}` : ""}`,
     );
@@ -2386,7 +2851,7 @@ export const landingApi = {
 /* ========================================================================= */
 
 export interface ApiEssEmployee {
-  id: number;
+  id: number | null;
   code: string;
   name: string;
   email: string;
@@ -2395,6 +2860,34 @@ export interface ApiEssEmployee {
   supervisor: string;
   employment_type?: string;
   date_hired?: string;
+  salary_grade?: string | null;
+  salary_step?: string | null;
+  phone?: string;
+  personal_email?: string;
+  address?: string;
+  birth_date?: string | null;
+  gender?: string;
+  civil_status?: string;
+  nationality?: string;
+  status?: string;
+  sss_number?: string;
+  philhealth_number?: string;
+  pagibig_number?: string;
+  tin_number?: string;
+  emergency_contacts?: {
+    name: string;
+    relationship: string;
+    phone: string;
+    address: string;
+  }[];
+}
+
+export interface ApiEssColleague {
+  id: number;
+  code: string;
+  name: string;
+  position: string;
+  department: string;
 }
 
 export interface ApiLeaveBalance {
@@ -2441,6 +2934,12 @@ export interface ApiPayrollData {
   employee_name: string;
   position: string;
   department: string;
+  statutory?: {
+    sss: string;
+    philhealth: string;
+    pagibig: string;
+    tin: string;
+  };
   baseSalary: number;
   allowances: number;
   gross: number;
@@ -2466,6 +2965,12 @@ export interface ApiPayrollData {
     earnings?: { label: string; amount: number; ytd: number }[];
     deductions_breakdown?: { label: string; amount: number; ytd: number }[];
   }[];
+  ytd_gross?: number;
+  ytd_tax_withheld?: number;
+  processing_payslip?: {
+    period: string;
+    payout_date: string | null;
+  } | null;
 }
 
 export interface ApiEssOverview {
@@ -2502,6 +3007,15 @@ export interface ApiEssOverview {
   leave_balances: ApiLeaveBalance[];
   pending_requests_count: number;
   recent_requests: any[];
+  documents_summary?: {
+    total: number;
+    verified: number;
+  };
+  recognition_summary?: {
+    received: number;
+    given: number;
+    top_pillar: string;
+  };
 }
 
 export interface ApiEssBenefit {
@@ -2528,16 +3042,73 @@ export interface ApiEssRequestItem {
   status:
     | "Pending"
     | "Under Review"
+    | "For Dispatch"
+    | "With Module"
+    | "For Release"
     | "Approved"
+    | "For Fulfillment"
     | "Rejected"
     | "Completed"
+    | "Cancelled"
     | "Returned for Clarification";
+  /** Module that currently owns the request after the ESS gate. */
+  module?: string | null;
+  module_label?: string | null;
+  routed_at?: string | null;
+  module_note?: string | null;
+  module_reference?: string | null;
+  module_responded_at?: string | null;
+  released_at?: string | null;
   assignedTo?: string;
   assigned_to?: string;
   details: string;
+  /** Structured, type-specific payloads (e.g. loan amount and term). */
+  details_meta?: {
+    loan?: {
+      amount: number;
+      term_months: number | null;
+      monthly_amortization: number | null;
+    };
+  } | null;
   note?: string;
+  review_note?: string | null;
   returnedCount?: number;
+  returned_count?: number;
+  completed_at?: string | null;
+  employeeDbId?: number;
   attachment_path?: string | null;
+  /** Files attached to the request — employee uploads and module output. */
+  attachments?: ApiEssRequestAttachment[];
+  /** True once ESS Management has released the requested file. */
+  has_fulfillment?: boolean;
+  /** Filed -> Received -> Fulfilled timeline. */
+  timeline?: { status: string; note: string | null; at: string | null }[];
+}
+
+export interface ApiEssRequestAttachment {
+  id: number;
+  direction: "employee" | "hr";
+  /** Module that produced an outbound file (erm, attendance, payroll...). */
+  source_module?: string | null;
+  original_name: string | null;
+  mime_type: string | null;
+  file_size_bytes: number | null;
+  has_file: boolean;
+}
+
+export interface ApiDocumentRequest extends ApiEssRequestItem {
+  employeeDbId?: number;
+  has_fulfillment: boolean;
+  attachments: ApiEssRequestAttachment[];
+  archive_options?: {
+    id: number;
+    code: string;
+    title: string;
+    category: string;
+    status: string;
+    document_date: string | null;
+    file_path: string | null;
+  }[];
 }
 
 export interface ApiEssCategory {
@@ -2551,16 +3122,27 @@ export interface ApiEssCategory {
 
 export const essApi = {
   // Employee Portal
+  myContext: () =>
+    request<{
+      linked: boolean;
+      employee: {
+        id: number;
+        code: string;
+        name: string;
+        email: string | null;
+        department: string | null;
+        position: string | null;
+      } | null;
+    }>("/ess/my-context"),
   overview: () => request<ApiEssOverview>("/ess/my-overview"),
+  colleagues: () => request<{ colleagues: ApiEssColleague[] }>("/ess/colleagues"),
   schedule: () =>
     request<{ employee: ApiEssEmployee; weekly_roster: ApiScheduleDay[] }>("/ess/my-schedule"),
   myAttendance: () =>
     request<{
       summary: {
         present_days: number;
-        late_days: number;
-        absent_days: number;
-        overtime_hours: number;
+        leave_days: number;
         average_hours: number;
       };
       records: {
@@ -2571,8 +3153,11 @@ export const essApi = {
         timeIn: string;
         timeOut: string;
         workedHours: number;
-        overtimeHours: number;
         status: string;
+        remark?: string | null;
+        lateMinutes?: number;
+        undertimeMinutes?: number;
+        overtimeHours?: number;
         device: string;
         remarks: string;
       }[];
@@ -2606,6 +3191,8 @@ export const essApi = {
         department: string;
         overall_rating: number | null;
         competency_level: string | null;
+        salary_grade?: string | null;
+        salary_step?: string | null;
       };
       stats: {
         completed_courses: number;
@@ -2615,6 +3202,7 @@ export const essApi = {
       };
       courses: {
         id: string;
+        course_id?: number;
         title: string;
         category: string;
         progress: number | null;
@@ -2622,6 +3210,13 @@ export const essApi = {
         score: number | null;
         duration: string | null;
         completedDate: string | null;
+        // Tier-1 LMS: drives the reading-gate + parity badges on the cards.
+        reading_completed_at?: string | null;
+        estimated_reading_minutes?: number | null;
+        estimated_pages?: number | null;
+        mandatory?: boolean;
+        /** A failed attempt is final — the quiz stays locked. */
+        quiz_failed?: boolean;
       }[];
     }>("/ess/my-performance"),
   updateLearningProgress: (data: { course_code: string }) =>
@@ -2641,6 +3236,78 @@ export const essApi = {
         completed_date: string | null;
       };
     }>(`/ess/my-learning/certificate/${encodeURIComponent(courseCode)}`),
+
+  /* --- Tier-1 thin LMS: read handbook -> AI quiz -> auto-score ---------- */
+
+  /** Handbook payload for the player's reading stage (content + optional file). */
+  learningMaterial: (courseCode: string) =>
+    request<{
+      course: {
+        code: string;
+        title: string;
+        category: string;
+        estimated_reading_minutes: number | null;
+        estimated_pages: number | null;
+        mandatory: boolean;
+      };
+      content: string | null;
+      file_url: string | null;
+      status: string;
+      reading_completed_at: string | null;
+    }>(`/ess/my-learning/${encodeURIComponent(courseCode)}/material`),
+
+  /** Marks the reading stage done. */
+  completeLearningReading: (courseCode: string) =>
+    request<{ message: string; reading_completed_at: string; status: string }>(
+      `/ess/my-learning/${encodeURIComponent(courseCode)}/reading-complete`,
+      { method: "POST", body: JSON.stringify({}) },
+    ),
+
+  /** Quiz delivery. Answer key is server-side only. */
+  learningQuiz: (courseCode: string) =>
+    request<{
+      course: { code: string; title: string; category: string };
+      pass_mark: number;
+      total_items: number;
+      time_limit_seconds: number;
+      questions: { id: number; question: string; options: string[] }[];
+      attempt_seed: number;
+      already_passed: boolean;
+      last_score: number | null;
+    }>(`/ess/my-learning/${encodeURIComponent(courseCode)}/quiz`),
+
+  /** Server-side grading; a pass flips the course to Completed immediately. */
+  submitLearningQuiz: (courseCode: string, answers: Record<string, number>, attemptSeed: number) =>
+    request<{
+      passed: boolean;
+      score: number;
+      correct_count: number;
+      total_count: number;
+      pass_mark: number;
+      status: string;
+      certificate_eligible: boolean;
+      already_completed?: boolean;
+      /** Failed attempts are final, so this is always false in the current policy. */
+      retake_allowed?: boolean;
+      review: {
+        id: number;
+        question: string;
+        options: string[];
+        // The answer key (correct_index / explanation) is never sent.
+        your_index: number | null;
+        is_correct: boolean;
+      }[];
+    }>(`/ess/my-learning/${encodeURIComponent(courseCode)}/quiz`, {
+      method: "POST",
+      body: JSON.stringify({ answers, attempt_seed: attemptSeed }),
+    }),
+
+  /** Same-origin URL to stream a file-based handbook inline (token auth). */
+  learningMaterialUrl: (courseCode: string) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return fileApiUrl(`/api/v1/ess/my-learning/${encodeURIComponent(courseCode)}/file${qs}`);
+  },
   adminLearning: () =>
     request<{
       records: {
@@ -2701,22 +3368,154 @@ export const essApi = {
       method: "POST",
     }),
   myRequests: (params?: Record<string, any>) => {
-    const qs = params ? new URLSearchParams(params).toString() : "";
+    const qs = params ? toQueryString(params) : "";
     return request<{ requests: ApiEssRequestItem[] }>(`/ess/my-requests${qs ? `?${qs}` : ""}`);
   },
-  createRequest: (data: {
-    category_code?: string | undefined;
-    category_name?: string | undefined;
-    request_type: string;
-    date_from?: string | undefined;
-    date_to?: string | undefined;
-    details: string;
-    attachment_path?: string | null | undefined;
-  }) =>
-    request<{ message: string; request: any }>("/ess/requests", {
+  createRequest: (data: Record<string, any> | FormData) => {
+    const isForm = data instanceof FormData;
+    return request<{ message: string; request: any }>("/ess/requests", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: isForm ? data : JSON.stringify(data),
+    });
+  },
+  /** Employee answers a "Returned for Clarification" request. */
+  respondToRequest: (id: string | number, data: FormData) =>
+    request<{ message: string; request: any }>(`/ess/requests/${id}/respond`, {
+      method: "POST",
+      body: data,
     }),
+  /** Employee withdraws an open request. */
+  cancelRequest: (id: string | number) =>
+    request<{ message: string; request: any }>(`/ess/requests/${id}/cancel`, {
+      method: "POST",
+    }),
+  /** HR review action: start | approve | reject | return. */
+  reviewRequest: (
+    id: string | number,
+    decision: "start" | "approve" | "reject" | "return",
+    note?: string,
+    file?: File | null,
+  ) => {
+    if (file) {
+      const form = new FormData();
+      form.append("decision", decision);
+      if (note) form.append("note", note);
+      form.append("file", file);
+      return request<{ message: string; request: any }>(`/ess/admin/requests/${id}/review`, {
+        method: "POST",
+        body: form,
+      });
+    }
+
+    return request<{ message: string; request: any }>(`/ess/admin/requests/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, ...(note ? { note } : {}) }),
+    });
+  },
+  /** Attach the requested document and release it (ESS Management override). */
+  fulfillRequest: (
+    id: string | number,
+    data: { file?: File | null; document_id?: number | null; note?: string },
+  ) => {
+    const form = new FormData();
+    if (data.file) form.append("file", data.file);
+    if (data.document_id) form.append("document_id", String(data.document_id));
+    if (data.note) form.append("note", data.note);
+    return request<{ message: string; request: any }>(`/ess/admin/requests/${id}/fulfill`, {
+      method: "POST",
+      body: form,
+    });
+  },
+  /** ESS Management releases a module result to the employee. */
+  releaseRequest: (id: string | number, note?: string) =>
+    request<{ message: string; request: ApiEssRequestItem }>(`/ess/admin/requests/${id}/release`, {
+      method: "POST",
+      body: JSON.stringify({ ...(note ? { note } : {}) }),
+    }),
+  /** ESS Management sends an already-reviewed request to a module. */
+  dispatchRequest: (id: string | number, module?: string, note?: string) =>
+    request<{ message: string; request: ApiEssRequestItem }>(`/ess/admin/requests/${id}/dispatch`, {
+      method: "POST",
+      body: JSON.stringify({ ...(module ? { module } : {}), ...(note ? { note } : {}) }),
+    }),
+  /** ESS Management reroutes a request; any applied module result is reversed. */
+  rerouteRequest: (id: string | number, module: string, note?: string) =>
+    request<{ message: string; request: ApiEssRequestItem }>(`/ess/admin/requests/${id}/reroute`, {
+      method: "POST",
+      body: JSON.stringify({ module, ...(note ? { note } : {}) }),
+    }),
+  /** Routing ledger for one request (dispatch/accept/complete/release legs). */
+  requestRoutings: (id: string | number) =>
+    request<{ routings: any[] }>(`/ess/admin/requests/${id}/routings`),
+
+  // Generic module inbox (ERM uses its bespoke endpoints; these serve the
+  // Attendance / Payroll / Performance queues and future modules).
+  moduleRequests: (module: string, params?: Record<string, any>) => {
+    const qs = params ? toQueryString(params) : "";
+    return request<{
+      module: string;
+      module_label: string;
+      counts: {
+        total: number;
+        for_dispatch: number;
+        with_module: number;
+        for_release: number;
+      };
+      requests: ApiEssRequestItem[];
+    }>(`/ess/modules/${module}/requests${qs ? `?${qs}` : ""}`);
+  },
+  acceptModuleRequest: (module: string, id: string | number) =>
+    request<{ message: string; request: ApiEssRequestItem }>(
+      `/ess/modules/${module}/requests/${id}/accept`,
+      { method: "POST" },
+    ),
+  declineModuleRequest: (module: string, id: string | number, reason: string) =>
+    request<{ message: string; request: ApiEssRequestItem }>(
+      `/ess/modules/${module}/requests/${id}/decline`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    ),
+  completeModuleRequest: (module: string, id: string | number, data: Record<string, any> = {}) => {
+    const isForm = Object.values(data).some((v) => v instanceof File);
+    if (!isForm) {
+      return request<{ message: string; request: ApiEssRequestItem }>(
+        `/ess/modules/${module}/requests/${id}/complete`,
+        { method: "POST", body: JSON.stringify(data) },
+      );
+    }
+
+    const form = new FormData();
+    Object.entries(data).forEach(([key, value]) => {
+      if (value === null || value === undefined || value === "") return;
+      if (value instanceof File) form.append(key, value);
+      else form.append(key, String(value));
+    });
+
+    return request<{ message: string; request: ApiEssRequestItem }>(
+      `/ess/modules/${module}/requests/${id}/complete`,
+      { method: "POST", body: form },
+    );
+  },
+  /** Same-origin URL to stream a file attached to the employee's own request
+   *  (their upload or HR's fulfilment) with ?token= auth for browser opens. */
+  requestAttachmentUrl: (requestId: string | number, attachmentId: string | number) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return fileApiUrl(`/api/v1/ess/requests/${requestId}/attachments/${attachmentId}/file${qs}`);
+  },
+  /** HR view of an attachment on any employee request (ESS Management access). */
+  adminRequestAttachmentUrl: (requestId: string | number, attachmentId: string | number) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return fileApiUrl(
+      `/api/v1/ess/admin/requests/${requestId}/attachments/${attachmentId}/file${qs}`,
+    );
+  },
+  /** Same-origin URL to stream the employee's own document file with ?token= auth. */
+  documentFileUrl: (documentId: string | number) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return fileApiUrl(`/api/v1/ess/my-documents/${documentId}/file${qs}`);
+  },
   clock: (action: "clock_in" | "clock_out") =>
     request<{ message: string; record: any }>("/ess/clock", {
       method: "POST",
@@ -2734,28 +3533,29 @@ export const essApi = {
       data: any[];
       new_hire: { new_hire_id: number; new_hire_code: string; name: string; stage: string } | null;
     }>("/ess/my-checklist"),
-  createPromotionRequest: (data: {
-    requested_position_id?: number | null;
-    requested_salary_grade_id?: number | null;
-    justification: string;
-  }) =>
+  createPromotionRequest: (data: FormData) =>
     request<{ message: string; data: ApiPromotionRequest }>("/ess/my-promotion-requests", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: data,
     }),
 
   // Admin & Superadmin Management
   adminRequests: (params?: Record<string, any>) => {
-    const qs = params ? new URLSearchParams(params).toString() : "";
+    const qs = params ? toQueryString(params) : "";
     return request<{
       counts: {
         total: number;
         pending: number;
         under_review: number;
+        for_dispatch: number;
+        with_module: number;
+        for_release: number;
         approved: number;
+        for_fulfillment: number;
         completed: number;
         rejected: number;
         returned: number;
+        cancelled: number;
       };
       requests: ApiEssRequestItem[];
     }>(`/ess/admin/requests${qs ? `?${qs}` : ""}`);
@@ -2783,6 +3583,134 @@ export const essApi = {
       method: "PUT",
     }),
   auditLogs: () => request<{ logs: any[] }>("/ess/admin/audit-logs"),
+};
+
+/* ========================================================================= */
+/* Employee Records Management (ERM) — ESS document-request fulfilment loop  */
+/* ========================================================================= */
+
+export const ermApi = {
+  /** Document requests filed by employees in ESS and routed to ERM. */
+  documentRequests: (params?: Record<string, any>) => {
+    const qs = params ? toQueryString(params) : "";
+    return request<{
+      counts: { total: number; pending: number; for_release: number; fulfilled: number };
+      requests: ApiDocumentRequest[];
+    }>(`/erm/document-requests${qs ? `?${qs}` : ""}`);
+  },
+  documentRequest: (id: string | number) =>
+    request<{ request: ApiDocumentRequest }>(`/erm/document-requests/${id}`),
+  /** Fulfil a request: upload a fresh file and/or attach an archived
+   *  document (Team 8 seam) by id. */
+  fulfill: (id: string | number, data: { file?: File; document_id?: number; note?: string }) => {
+    const form = new FormData();
+    if (data.file) form.append("file", data.file);
+    if (data.document_id) form.append("document_id", String(data.document_id));
+    if (data.note) form.append("note", data.note);
+    return request<{ message: string; request: ApiDocumentRequest }>(
+      `/erm/document-requests/${id}/fulfill`,
+      { method: "POST", body: form },
+    );
+  },
+  attachmentFileUrl: (requestId: string | number, attachmentId: string | number) => {
+    const token = getToken();
+    const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+    return fileApiUrl(
+      `/api/v1/erm/document-requests/${requestId}/attachments/${attachmentId}/file${qs}`,
+    );
+  },
+
+  /** The ERM-owned 201 dossier (employment master + personal/gov data). */
+  employees: {
+    dossier: (id: number | string) => request<{ data: ApiEmployee }>(`/erm/employees/${id}`),
+    updateDossier: (id: number | string, data: Record<string, any>) =>
+      request<{ message: string; data: ApiEmployee }>(`/erm/employees/${id}/dossier`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    contacts: (id: number | string) =>
+      request<{ contacts: ApiEmergencyContact[] }>(`/erm/employees/${id}/emergency-contacts`),
+    addContact: (id: number | string, data: Record<string, any>) =>
+      request<{ message: string; contact: ApiEmergencyContact }>(
+        `/erm/employees/${id}/emergency-contacts`,
+        { method: "POST", body: JSON.stringify(data) },
+      ),
+    updateContact: (id: number | string, contactId: number | string, data: Record<string, any>) =>
+      request<{ message: string; contact: ApiEmergencyContact }>(
+        `/erm/employees/${id}/emergency-contacts/${contactId}`,
+        { method: "PUT", body: JSON.stringify(data) },
+      ),
+    removeContact: (id: number | string, contactId: number | string) =>
+      request<{ message: string }>(`/erm/employees/${id}/emergency-contacts/${contactId}`, {
+        method: "DELETE",
+      }),
+    documents: (id: number | string) =>
+      request<{ documents: ApiDocument[] }>(`/erm/employees/${id}/documents`),
+    uploadDocument: (
+      id: number | string,
+      data: {
+        title: string;
+        category: string;
+        file?: File;
+        document_date?: string;
+        expiry_date?: string;
+        document_status?: string;
+      },
+    ) => {
+      const form = new FormData();
+      form.append("title", data.title);
+      form.append("category", data.category);
+      if (data.file) form.append("file", data.file);
+      if (data.document_date) form.append("document_date", data.document_date);
+      if (data.expiry_date) form.append("expiry_date", data.expiry_date);
+      if (data.document_status) form.append("document_status", data.document_status);
+      return request<{ message: string; document: ApiDocument }>(`/erm/employees/${id}/documents`, {
+        method: "POST",
+        body: form,
+      });
+    },
+    verifyDocument: (id: number | string, documentId: number | string, status: string) =>
+      request<{ message: string; document: ApiDocument }>(
+        `/erm/employees/${id}/documents/${documentId}/verify`,
+        { method: "POST", body: JSON.stringify({ status }) },
+      ),
+    updateDocument: (
+      id: number | string,
+      documentId: number | string,
+      data: {
+        title?: string;
+        category?: string;
+        document_status?: string;
+        document_date?: string;
+        expiry_date?: string;
+      },
+    ) =>
+      request<{ message: string; document: ApiDocument }>(
+        `/erm/employees/${id}/documents/${documentId}`,
+        { method: "PUT", body: JSON.stringify(data) },
+      ),
+    removeDocument: (id: number | string, documentId: number | string) =>
+      request<{ message: string }>(`/erm/employees/${id}/documents/${documentId}`, {
+        method: "DELETE",
+      }),
+    documentFileUrl: (id: number | string, documentId: number | string) => {
+      const token = getToken();
+      const qs = token ? `?token=${encodeURIComponent(token)}` : "";
+      return fileApiUrl(`/api/v1/erm/employees/${id}/documents/${documentId}/file${qs}`);
+    },
+    updateExitRecord: (id: number | string, data: Record<string, any>) =>
+      request<{ message: string; exit_record: ApiExitRecord }>(`/erm/employees/${id}/exit-record`, {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }),
+    archive: (id: number | string) =>
+      request<{ message: string }>(`/erm/employees/${id}/archive`, { method: "POST" }),
+    restore: (id: number | string) =>
+      request<{ message: string; data: ApiEmployee }>(`/erm/employees/${id}/restore`, {
+        method: "POST",
+      }),
+    archived: () => request<{ data: ApiEmployee[] }>(`/erm/employees/archived`),
+  },
 };
 
 export interface ApiChatbotSource {

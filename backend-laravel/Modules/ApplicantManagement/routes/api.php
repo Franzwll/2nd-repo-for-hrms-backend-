@@ -68,6 +68,14 @@ Route::prefix('v1')
            Route::get('applicants/{applicant}/screening', [ApplicantManagementController::class, 'screeningDetail'])
                 ->name('applicants.screening');
 
+           // Previous applications + cooldown countdown (HR profile strip)
+           Route::get('applicants/{applicant}/history', [ApplicantManagementController::class, 'history'])
+                ->name('applicants.history');
+
+           // HR allows early re-application (lifts cooldown, audited)
+           Route::post('applicants/{applicant}/cooldown/override', [ApplicantManagementController::class, 'overrideCooldown'])
+                ->name('applicants.cooldown.override');
+
            // Recompute the ranking score/status with the current supporting-
            // document evidence (after uploading / re-verifying documents).
            Route::post('applicants/{applicant}/screening/recompute', [ApplicantManagementController::class, 'recomputeScreening'])
@@ -96,6 +104,10 @@ Route::prefix('v1')
                 ->name('screening.status');
            Route::put('screening/configuration', [ScreeningReferenceController::class, 'saveConfiguration'])
                 ->name('screening.configuration.save');
+           // Drop a per-position override so the role inherits the general config.
+           Route::delete('screening/configuration/{positionId}', [ScreeningReferenceController::class, 'resetConfiguration'])
+                ->whereNumber('positionId')
+                ->name('screening.configuration.reset');
 
            Route::post('screening/reference-data', [ScreeningReferenceController::class, 'store'])
                 ->name('screening.reference-data.store');
@@ -126,6 +138,30 @@ Route::prefix('v1')
           // Advance applicant to Offer / Hired stage
           Route::post('applicants/{applicant}/hire', [ApplicantManagementController::class, 'hire'])
                ->name('applicants.hire');
+
+          // Super Admin: return a Rejected / Hired applicant to an active
+          // stage and resume their recruitment process.
+          Route::post('applicants/{applicant}/return-to-pipeline', [ApplicantManagementController::class, 'returnToPipeline'])
+               ->name('applicants.return-to-pipeline');
+
+          Route::post('applicants/{applicant}/move-to-stage', [ApplicantManagementController::class, 'moveToStage'])
+               ->name('applicants.move-to-stage');
+
+          Route::post('applicants/{applicant}/reopen', [ApplicantManagementController::class, 'reopenApplication'])
+               ->name('applicants.reopen');
+
+          Route::post('applicants/{applicant}/correct-hiring', [ApplicantManagementController::class, 'correctHiringDecision'])
+               ->name('applicants.correct-hiring');
+
+          Route::post('applicants/{applicant}/archive', [ApplicantManagementController::class, 'archiveApplicant'])
+               ->name('applicants.archive');
+          Route::post('applicants/{applicant}/restore', [ApplicantManagementController::class, 'restoreApplicant'])
+               ->name('applicants.restore');
+
+          Route::post('applicants/{applicant}/block', [ApplicantManagementController::class, 'blockApplicant'])
+               ->name('applicants.block');
+          Route::post('applicants/{applicant}/unblock', [ApplicantManagementController::class, 'unblockApplicant'])
+               ->name('applicants.unblock');
 
           // Send email (accept / reject / offer) to applicant
           Route::post('applicants/{applicant}/send-email', [ApplicantManagementController::class, 'sendEmail'])
@@ -197,6 +233,9 @@ Route::prefix('v1')
           Route::post('applicants/{applicant}/assessment-invites', [AssessmentInviteController::class, 'store'])
                ->name('applicants.assessment-invites.store');
 
+          Route::get('applicants/{applicant}/assessment-questions', [AssessmentInviteController::class, 'bank'])
+               ->name('applicants.assessment-questions.bank');
+
           /* ------------------------------------------------------------------ */
           /* Practical assessments (designated positions only)                    */
           /* ------------------------------------------------------------------ */
@@ -225,6 +264,22 @@ Route::prefix('v1')
                ->name('final-evaluations.update');
 
           /* ------------------------------------------------------------------ */
+          /* Offer workflow — email the offer after the final evaluation and     */
+          /* record the applicant's reply (7-day response window).               */
+          /* ------------------------------------------------------------------ */
+          Route::post('applicants/{applicant}/offer', [FinalEvaluationController::class, 'offer'])
+               ->name('applicants.offer.send');
+
+          Route::post('applicants/{applicant}/offer/response', [FinalEvaluationController::class, 'respondToOffer'])
+               ->name('applicants.offer.respond');
+
+          Route::post('applicants/{applicant}/offer/counter', [FinalEvaluationController::class, 'counter'])
+               ->name('applicants.offer.counter');
+
+          Route::post('applicants/{applicant}/offer/counter/{negotiation}/decision', [FinalEvaluationController::class, 'decideCounter'])
+               ->name('applicants.offer.counter.decision');
+
+          /* ------------------------------------------------------------------ */
           /* Verification documents (COE / Certificate / Credential / Others)     */
           /* ------------------------------------------------------------------ */
           Route::post('applicants/{applicant}/documents', [ApplicantDocumentController::class, 'store'])
@@ -238,4 +293,7 @@ Route::prefix('v1')
 
           Route::post('applicant-documents/{applicantDocument}/verify', [ApplicantDocumentController::class, 'verify'])
                ->name('applicants.documents.verify');
+
+          Route::post('applicant-documents/{applicantDocument}/override', [ApplicantDocumentController::class, 'override'])
+               ->name('applicants.documents.override');
      });

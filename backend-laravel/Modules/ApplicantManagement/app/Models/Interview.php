@@ -15,6 +15,7 @@ class Interview extends Model
         'applicant_id',
         'scheduled_date',
         'scheduled_time',
+        'scheduled_end_time',
         'mode',
         'facility_id',
         'facility_status',
@@ -26,6 +27,7 @@ class Interview extends Model
         'zoom_password',
         'status',
         'interview_notes',
+        'round',
     ];
 
     protected $casts = [
@@ -55,5 +57,10 @@ class Interview extends Model
         $last = static::orderByDesc('interview_id')->value('interview_code');
         $next = $last ? ((int) substr($last, 4)) + 1 : 1;
         return 'INT-' . str_pad($next, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function scopeRound(\Illuminate\Database\Eloquent\Builder $query, string $round): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where('round', $round);
     }
 }

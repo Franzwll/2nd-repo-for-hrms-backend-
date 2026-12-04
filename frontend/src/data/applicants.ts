@@ -21,6 +21,7 @@ export type ScreeningDetail = {
     ignored_count?: number;
     credit_ratio?: number | null;
     documents_score?: number | null;
+    score_bonus?: number;
     score_penalty?: number;
     escalate_invalid?: boolean;
     mismatched_fields?: string[];
@@ -81,9 +82,13 @@ export type Applicant = {
   name: string;
   email: string;
   phone: string;
+  address?: string | null;
   position: string;
   jobId: string;
   appliedAt: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  screenedAt?: string | null;
   score: number;
   status: ApplicantStatus;
   stage:
@@ -92,6 +97,7 @@ export type Applicant = {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"
@@ -108,9 +114,59 @@ export type Applicant = {
   /** Number of uploaded supporting documents (COE / Certificate /
    *  Credential / Others). Absent (undefined) when unknown, e.g. mock rows. */
   docCount?: number;
-  /** Whether this position takes a practical assessment (from the API's job
-   *  post flag / designated positions). Undefined on mock rows. */
+  /** Whether this position takes a practical assessment — Core HCM position
+   *  flag (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
   requiresPractical?: boolean;
+  /** Whether this position takes an assessment test — Core HCM position flag
+   *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
+  requiresAssessment?: boolean;
+  /** Whether this position takes a final interview — Core HCM position flag
+   *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
+  requiresFinalInterview?: boolean;
+  /** Offer workflow — set when the final evaluation decision emails the
+   *  applicant an offer (7-day response window) and HR records their reply. */
+  offerStatus?: "Pending" | "Accepted" | "Declined" | null;
+  offerSalary?: number | null;
+  offerSalaryBand?: { min: number; max: number } | null;
+  offerNegotiations?: Array<{
+    offer_negotiation_id: number;
+    round: number;
+    amount: number;
+    note: string | null;
+    status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+    decided_at: string | null;
+    decided_by: string | null;
+    decision_note: string | null;
+  }>;
+  offerSentAt?: string | null;
+  offerExpiresAt?: string | null;
+  /** First working day chosen by HR on acceptance — becomes the new hire's
+   *  onboarding start date (anchor for the "Days of Work" counter). */
+  offerStartDate?: string | null;
+  offerDaysLeft?: number | null;
+  /** How the applicant replied (Email / SMS / Call / In person) — HR records
+   *  it since replies arrive outside the app. */
+  offerResponseChannel?: "Email" | "SMS" | "Call" | "In person" | null;
+  offerResponseNote?: string | null;
+  offerRespondedAt?: string | null;
+  offerResponseRecordedBy?: string | null;
+  /** Re-apply cooldown anchors — rejected_at starts the waiting period,
+   *  cooldown_lifted_at records an HR early override. */
+  rejectedAt?: string | null;
+  cooldownLiftedAt?: string | null;
+  archivedAt?: string | null;
+  archivedBy?: string | null;
+  archivedReason?: string | null;
+  isArchived?: boolean;
+  isBlocked?: boolean;
+  blockedAt?: string | null;
+  blockedBy?: string | null;
+  blockedReason?: string | null;
+  blockScope?: string | null;
+  blockExpiresAt?: string | null;
+  isActiveBlocked?: boolean;
+  rejectedAtStage?: string | null;
+  allowedReturnStages?: string[] | null;
 };
 
 export const statusMeta: Record<
@@ -503,12 +559,17 @@ export type Interview = {
   id: string;
   dbId?: number;
   applicant: string;
+  applicantId?: string;
+  applicantDbId?: number;
   position: string;
   date: string;
   time: string;
+  /** Explicit end time for custom ranges ("10:00 AM – 11:00 AM"); null = slot interval. */
+  endTime?: string | null;
   mode: "On-site" | "Virtual";
   interviewer: string;
   status: "Scheduled" | "Completed" | "Cancelled" | "No Show";
+  round?: "Initial" | "Final";
   /** Reserved facility for this schedule (request facility feature). */
   facilityName?: string | null;
   facilityStatus?: FacilityStatus;
@@ -592,7 +653,14 @@ export type AssessmentTestRow = {
   name: string;
   position: string;
   title: string;
-  questions: { question: string; points: number }[];
+  questions: {
+    question: string;
+    points: number;
+    title?: string;
+    scenario?: string | null;
+    options?: string[];
+    correct_index?: number;
+  }[];
   scores: Record<string, number>;
   total: number;
   passing: number;
@@ -641,6 +709,9 @@ export type FinalEvaluationRow = {
   screeningStatus: string | null;
   interviewScore: number | null;
   interviewResult: PassFail | null;
+  finalInterviewRequired?: boolean;
+  finalInterviewScore?: number | null;
+  finalInterviewResult?: PassFail | null;
   assessmentTestScore: number | null;
   assessmentTestResult: PassFail | null;
   practicalRequired: boolean;
@@ -670,6 +741,8 @@ export type FinalEvaluationRow = {
 export const FINAL_EVALUATION_WEIGHTS = {
   screening: 20,
   interview: 30,
+  initialInterview: 15,
+  finalInterview: 15,
   assessment: 25,
   practical: 25,
 } as const;
@@ -730,11 +803,39 @@ export const DEFAULT_PRACTICAL_CRITERIA = [
 ];
 
 /**
- * Positions designated to take a practical assessment. The database flag
- * (`job_posts.requires_practical`) is authoritative when the API reports it —
- * pass it as `dbFlag`; this list is the fallback for posts that were never
- * configured, and mirrors `PracticalRequirement::POSITIONS` on the backend so
- * the UI never offers a practical the API will refuse to save.
+ * Test-requirement flags for a position. Core HCM OWNS these
+ * (positions.requires_assessment / requires_practical, toggled in the
+ * Department & Position module) — every applicant for a flagged position
+ * (e.g. Front Desk) must undergo the required stage. The legacy per-job-post
+ * columns are only a read-only fallback for old rows; the designated title
+ * lists below are the last resort for posts whose position carries no flag.
+ */
+export const ASSESSMENT_POSITIONS = [
+  'Front Desk Receptionist',
+  'Guest Relations Officer',
+  'HR Assistant',
+  'HR Officer',
+  'Accounting Assistant',
+  'Accounting Supervisor',
+  'Finance Officer',
+];
+
+export const requiresAssessment = (
+  position: string,
+  dbFlag?: boolean | null,
+) => {
+  if (typeof dbFlag === 'boolean') {
+    return dbFlag;
+  }
+  return ASSESSMENT_POSITIONS.includes(position);
+};
+
+/**
+ * Positions designated to take a practical assessment. The Core HCM position
+ * flag (`positions.requires_practical`) is authoritative when the API reports
+ * it — pass it as `dbFlag`; this list is the fallback for posts whose
+ * position carries no flag, and mirrors `PracticalRequirement::POSITIONS` on
+ * the backend so the UI never offers a practical the API will refuse to save.
  */
 export const PRACTICAL_POSITIONS = [
   "Line Cook",
@@ -743,8 +844,29 @@ export const PRACTICAL_POSITIONS = [
   "Restaurant Server",
 ];
 
-export const requiresPractical = (position: string, dbFlag?: boolean | null) =>
-  dbFlag === true || PRACTICAL_POSITIONS.includes(position);
+export const requiresPractical = (
+  position: string,
+  dbFlag?: boolean | null,
+  _titleFallback?: string | null,
+) => {
+  if (typeof dbFlag === 'boolean') {
+    return dbFlag;
+  }
+  return (
+    PRACTICAL_POSITIONS.includes(position) ||
+    Boolean(_titleFallback && PRACTICAL_POSITIONS.includes(_titleFallback))
+  );
+};
+
+export const requiresFinalInterview = (
+  _position?: string,
+  dbFlag?: boolean | null,
+) => {
+  if (typeof dbFlag === 'boolean') {
+    return dbFlag;
+  }
+  return false;
+};
 
 /** Top-candidate tiers per the ranking rules:
  * 1 — completed proof of resume content (COE/certificates/credentials/others,
@@ -807,8 +929,12 @@ export type AuditActionType =
   | "Assessment Test Link Generated"
   | "Practical Assessment Recorded"
   | "Final Evaluation Completed"
+  | "Offer Email Sent"
+  | "Offer Accepted"
+  | "Offer Declined"
   | "Verification Document Uploaded"
   | "Status Change"
+  | "Applicant Returned to Recruitment"
   | "Applicant Added";
 
 export type AuditEntry = {

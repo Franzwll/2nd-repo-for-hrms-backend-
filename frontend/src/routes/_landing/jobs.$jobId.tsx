@@ -1,9 +1,19 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { ArrowLeft, CheckCircle2, FileText } from "lucide-react";
+import { useState } from "react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PublicShell } from "@/components/public/PublicShell";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +71,11 @@ export const Route = createFileRoute("/_landing/jobs/$jobId")({
 function JobDetail() {
   const { job } = Route.useLoaderData();
   const [submitted, setSubmitted] = useState(false);
+  const [successOpen, setSuccessOpen] = useState(false);
+  const [application, setApplication] = useState<{
+    code: string;
+    dropped: number;
+  } | null>(null);
   const [applying, setApplying] = useState(false);
 
   useLightOnly();
@@ -72,13 +87,23 @@ function JobDetail() {
   const [extracting, setExtracting] = useState(false);
   /**
    * Single smart upload box: resume + supporting docs in any order.
-   * Each file is recognized by content (rule + filename + content check);
-   * the highest Resume-score file becomes the resume pick, the rest are
-   * supporting docs. First upload is expected to be the resume.
+   * Every file is auto-recognized by content (rule + filename + content
+   * check); the highest Resume-score file becomes the resume pick, the rest
+   * are supporting docs. Details are auto-filled once, from the FIRST file
+   * actually recognized as a resume.
    */
   const [unifiedDocs, setUnifiedDocs] = useState<UnifiedDoc[]>([]);
+  /** True while any uploaded file is still being auto-recognized. */
+  const recognizingDocs = unifiedDocs.some(
+    (d) => d.status === "pending" || d.status === "classifying",
+  );
   const resumePick = pickResumeDoc(unifiedDocs);
   const resumeFile = resumePick?.file ?? null;
+  /** Backend accepts max 20 supporting files (PHP max_file_uploads=20) — the
+   *  uploader auto-splits resume vs supporting, so bigger bundles used to 422
+   *  with "must not have more than 10 items". Only the first 20 ride along;
+   *  the count note below tells HR how many were left behind. */
+  const MAX_VERIFY_DOCS = 20;
   const verifyDocs = unifiedDocs
     .filter((d) => resumePick?.id !== d.id)
     .map((d) => {
@@ -89,6 +114,8 @@ function JobDetail() {
         raw === "COE" || raw === "Certificate" || raw === "Credential" ? raw : "Others";
       return { type, file: d.file };
     });
+  const verifyDocsCapped = verifyDocs.slice(0, MAX_VERIFY_DOCS);
+  const verifyDocsDropped = verifyDocs.length - verifyDocsCapped.length;
 
   // Normalize PH phone (+63 → 0) for auto-fill
   const normalizePHPhone = (raw?: string | null) => {
@@ -99,8 +126,7 @@ function JobDetail() {
     return digits;
   };
 
-  const handleResumeExtract = async (file: File | null) => {
-    if (!file) return;
+  const handleResumeExtract = async (file: File) => {
     // Validate type/size before extraction — same allow-list as the unified uploader
     const okType = /\.(pdf|docx?|png|jpe?g|webp|heic|heif|bmp|gif|tiff?|avif|svg|txt)$/i.test(file.name);
     if (!okType) {
@@ -120,19 +146,13 @@ function JobDetail() {
       const pi = res.personal_information ?? {};
       const filled: string[] = [];
       // Only auto-fill the 4 fields: full name, email, phone, location(address)
-      // Apply same sanitization/validation as ApplicantManagement add applicant step 2
-      if (pi.name?.trim() && isValidName(sanitizeName(pi.name.trim()))) {
-        setName(sanitizeName(pi.name.trim()));
-        filled.push("Full Name");
-      } else if (pi.name?.trim()) {
+      // Apply same sanitization as ApplicantManagement add applicant step 2.
+      // Invalid values are still filled so the submit-time validators flag them.
+      if (pi.name?.trim()) {
         setName(sanitizeName(pi.name.trim()));
         filled.push("Full Name");
       }
-      if (pi.email?.trim() && isValidEmail(pi.email.trim())) {
-        setEmail(pi.email.trim());
-        filled.push("Email");
-      } else if (pi.email?.trim()) {
-        // still fill but will be flagged on submit
+      if (pi.email?.trim()) {
         setEmail(pi.email.trim());
         filled.push("Email");
       }
@@ -154,18 +174,6 @@ function JobDetail() {
       setExtracting(false);
     }
   };
-
-  // Resume pick preview URL (object URL per picked file, revoked on change)
-  const [resumePreviewUrl, setResumePreviewUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!resumeFile) {
-      setResumePreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(resumeFile);
-    setResumePreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [resumeFile]);
 
   return (
     <PublicShell>
@@ -339,39 +347,59 @@ function JobDetail() {
                         toast.error("Enter a valid location (≥2 chars).");
                         return;
                       }
+                      // Resume/CV is mandatory — it is the reference NLP screening scores against.
+                      if (!resumeFile) {
+                        toast.error("Please attach your resume/CV to apply.");
+                        return;
+                      }
                       setApplying(true);
                       try {
-                        let res;
-                        if (resumeFile) {
-                          const fd = new FormData();
-                          fd.append("job_post_id", String(job.id));
-                          fd.append("name", n);
-                          fd.append("email", em);
-                          fd.append("phone", ph);
-                          fd.append("source", "Landing Page");
-                          fd.append("resume", resumeFile);
-                          // Verification documents (COE / Certificate /
-                          // Credential / Others) proving the resume content.
-                          verifyDocs.forEach((d, i) => {
-                            fd.append(`verification_doc_types[${i}]`, d.type);
-                            fd.append(`verification_docs[${i}]`, d.file);
-                          });
-                          res = await landingApi.apply(fd);
-                        } else {
-                          res = await landingApi.apply({
-                            job_post_id: Number(job.id),
-                            name: n,
-                            email: em,
-                            phone: ph,
-                            source: "Landing Page",
-                          });
-                        }
-                        setSubmitted(true);
-                        toast.success("Application submitted", {
-                          description: `Application ${res.data.applicant_code} for ${job.title} was received.`,
+                        const fd = new FormData();
+                        fd.append("job_post_id", String(job.id));
+                        fd.append("name", n);
+                        fd.append("email", em);
+                        fd.append("phone", ph);
+                        fd.append("source", "Landing Page");
+                        fd.append("resume", resumeFile);
+                        // Verification documents (COE / Certificate /
+                        // Credential / Others) proving the resume content.
+                        // Capped at MAX_VERIFY_DOCS (backend max) — extras are
+                        // left behind and reported in the success note below.
+                        verifyDocsCapped.forEach((d, i) => {
+                          fd.append(`verification_doc_types[${i}]`, d.type);
+                          fd.append(`verification_docs[${i}]`, d.file);
                         });
+                        const res = await landingApi.apply(fd);
+                        setApplication({
+                          code: res.data.applicant_code,
+                          dropped: verifyDocsDropped,
+                        });
+                        setSubmitted(true);
+                        setSuccessOpen(true);
                       } catch (err: any) {
-                        if (err?.status === 409 || err?.code === "DUPLICATE_APPLICATION") {
+                        if (
+                          err?.status === 409 &&
+                          err?.code === "REAPPLY_COOLDOWN"
+                        ) {
+                          // Failed-applicant cooldown — backend carries the
+                          // eligible date + days left in the 409 payload.
+                          const p = err?.payload ?? {};
+                          const applied = p.applied_at
+                            ? new Date(p.applied_at).toLocaleDateString()
+                            : "";
+                          const eligible = p.eligible_after
+                            ? new Date(p.eligible_after + "T00:00:00").toLocaleDateString()
+                            : "";
+                          const left =
+                            typeof p.days_left === "number"
+                              ? ` — ${p.days_left} day(s) left`
+                              : "";
+                          toast.warning("Please wait before re-applying", {
+                            description:
+                              `You applied${applied ? ` on ${applied}` : ""}. ` +
+                              `You may re-apply for any open position${eligible ? ` after ${eligible}` : ""}${left}.`,
+                          });
+                        } else if (err?.status === 409 || err?.code === "DUPLICATE_APPLICATION") {
                           const existing = err?.payload?.existing_applicant_code
                             ? ` (${err.payload.existing_applicant_code})`
                             : "";
@@ -380,6 +408,23 @@ function JobDetail() {
                             : "";
                           toast.warning("Duplicate application blocked", {
                             description: `You already applied for ${job.title}${existing}${applied}. Same resume can still be used for other jobs.`,
+                          });
+                        } else if (err?.status === 422) {
+                          // Surface WHICH field failed (e.g. verification_docs count)
+                          // instead of the raw Laravel message dump.
+                          const fieldErrors: string[] = [];
+                          const errors = err?.errors ?? err?.payload?.errors;
+                          if (errors && typeof errors === "object") {
+                            for (const [field, msgs] of Object.entries(errors)) {
+                              const first = Array.isArray(msgs) ? msgs[0] : String(msgs ?? "");
+                              if (first) fieldErrors.push(`${field}: ${first}`);
+                            }
+                          }
+                          toast.error("Application needs attention", {
+                            description:
+                              fieldErrors.length > 0
+                                ? fieldErrors.join(" · ")
+                                : err?.message || "Unable to submit your application. Please try again.",
                           });
                         } else {
                           toast.error(
@@ -408,9 +453,6 @@ function JobDetail() {
                           value={name}
                           onChange={(e) => setName(sanitizeName(e.target.value))}
                         />
-                        <p className="text-[11px] text-muted-foreground">
-                          Letters, spaces, hyphen, apostrophe only (≥2 chars).
-                        </p>
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="email">Email Address *</Label>
@@ -434,7 +476,6 @@ function JobDetail() {
                           value={phone}
                           onChange={(e) => setPhone(sanitizePhone(e.target.value))}
                         />
-                        <p className="text-[11px] text-muted-foreground">Digits 7–15, + allowed.</p>
                       </div>
                       <div className="space-y-1.5">
                         <Label htmlFor="location">Location *</Label>
@@ -449,48 +490,33 @@ function JobDetail() {
                       </div>
                       <div className="space-y-1.5">
                         <Label>
-                          Resume + Supporting Documents (optional){" "}
+                          Resume/CV * + Supporting Documents{" "}
                           {extracting && <span className="text-xs text-gold">Extracting…</span>}
                         </Label>
                         <UnifiedDocumentsUploader
                           docs={unifiedDocs}
                           onChange={setUnifiedDocs}
-                          onResumePick={(file) => handleResumeExtract(file)}
+                          onResumeRecognized={(file) => void handleResumeExtract(file)}
                           title="Drop resume + COE + certificates here"
-                          hint="Any order, no tags needed — first file is expected to be the resume, but every file is recognized by content. Press Recognize files, then the resume auto-fills your details."
+                          hint="Any order — every file is auto-recognized. Your name, email, phone and address are filled from the first recognized resume."
                         />
-                        {/* Resume pick preview — opens in new tab / downloads */}
-                        {resumeFile && resumePreviewUrl && (
-                          <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
-                            <div className="flex items-center gap-2 overflow-hidden">
-                              <FileText className="h-4 w-4 shrink-0 text-gold" />
-                              <a
-                                href={resumePreviewUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                download={resumeFile.name}
-                                className="truncate text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80"
-                                title="Recognized resume — click to open in new tab or download"
-                              >
-                                {resumeFile.name}
-                              </a>
-                              <span className="shrink-0 text-[11px] text-muted-foreground">
-                                {(resumeFile.size / 1024).toFixed(0)} KB
-                              </span>
-                            </div>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 shrink-0 text-xs text-muted-foreground"
-                              onClick={() => {
-                                const pick = pickResumeDoc(unifiedDocs);
-                                if (pick) setUnifiedDocs(unifiedDocs.filter((d) => d.id !== pick.id));
-                              }}
-                            >
-                              Remove
-                            </Button>
-                          </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          A resume/CV is required. Supporting documents (COE, certificates,
+                          credentials) are optional.
+                        </p>
+                        {verifyDocs.length > 0 && (
+                          <p
+                            className={
+                              verifyDocsDropped > 0
+                                ? "text-[11px] font-medium text-amber-600"
+                                : "text-[11px] text-muted-foreground"
+                            }
+                          >
+                            {verifyDocsCapped.length} supporting file{verifyDocsCapped.length === 1 ? "" : "s"} will be attached
+                            {verifyDocsDropped > 0
+                              ? ` — ${verifyDocsDropped} extra will be left behind (max ${MAX_VERIFY_DOCS}). Remove files or keep the most important ${MAX_VERIFY_DOCS}.`
+                              : ` (max ${MAX_VERIFY_DOCS}).`}
+                          </p>
                         )}
                       </div>
 
@@ -499,8 +525,18 @@ function JobDetail() {
                           verification_docs. No manual tagging needed. */}
                     </div>
 
-                    <Button type="submit" className="mt-5 w-full" disabled={applying || extracting}>
-                      {extracting ? "Extracting…" : applying ? "Submitting…" : "Submit Application"}
+                    <Button
+                      type="submit"
+                      className="mt-5 w-full"
+                      disabled={applying || extracting || recognizingDocs}
+                    >
+                      {extracting
+                        ? "Extracting…"
+                        : recognizingDocs
+                          ? "Recognizing files…"
+                          : applying
+                            ? "Submitting…"
+                            : "Submit Application"}
                     </Button>
                     <p className="mt-3 text-xs text-muted-foreground">
                       By submitting, you consent to the processing of your data for recruitment
@@ -513,6 +549,30 @@ function JobDetail() {
           </aside>
         </div>
       </div>
+
+      <AlertDialog open={successOpen} onOpenChange={setSuccessOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Application received</AlertDialogTitle>
+            <AlertDialogDescription>
+              {application?.code
+                ? `Application ${application.code} for ${job.title} was submitted. `
+                : `Your application for ${job.title} was submitted. `}
+              Your resume is queued for NLP screening. Our recruiters contact shortlisted
+              applicants within 3–5 working days.
+              {application?.dropped
+                ? ` Only the first ${MAX_VERIFY_DOCS} supporting files were attached; ${application.dropped} extra file${application.dropped === 1 ? "" : "s"} were left behind.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Close</AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Link to="/jobs">Browse more jobs</Link>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PublicShell>
   );
 }
