@@ -220,6 +220,7 @@ function transformApiJob(j: ApiJobPost): Job {
        owner). Read-only in Recruitment — shown as badges in Job Info. */
     requires_assessment: j.requires_assessment ?? false,
     requires_practical: j.requires_practical ?? false,
+    requires_final_interview: j.requires_final_interview ?? false,
   };
   if (j.picture_url) job.picture = resolveStorageUrl(j.picture_url) ?? "";
   return job;
@@ -3384,6 +3385,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                    read-only; the applicant pipeline gates on these flags. */
                 requires_assessment: p.requires_assessment ?? false,
                 requires_practical: p.requires_practical ?? false,
+                requires_final_interview: p.requires_final_interview ?? false,
               };
             }),
           );
@@ -8416,6 +8418,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                         >
                                           Practical Test{" "}
                                           {draftPosition?.requires_practical
+                                            ? "required"
+                                            : "not required"}
+                                        </span>
+                                        <span
+                                          className={
+                                            draftPosition?.requires_final_interview
+                                              ? "inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary"
+                                              : "inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 font-medium text-muted-foreground"
+                                          }
+                                        >
+                                          Final Interview{" "}
+                                          {draftPosition?.requires_final_interview
                                             ? "required"
                                             : "not required"}
                                         </span>

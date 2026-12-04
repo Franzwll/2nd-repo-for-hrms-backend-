@@ -469,8 +469,9 @@ INSERT INTO `checklist_requests` (`checklist_request_id`, `request_code`, `emplo
 -- Domain 4: Employee Self-Service
 -- ---------------------------------------------------------------------------
 
--- ess_categories (ids 1-9)
-INSERT INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, `is_open`, `sort_order`) VALUES
+-- ess_categories (ids 1-11; 10-11 mirror the ESS-CAREER/ESS-SCHED rows that
+-- migration 2026_11_04_000001 adds to an existing database)
+INSERT IGNORE INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, `is_open`, `sort_order`) VALUES
 (1, 'ESS-LEAVE',  'Leave',          'Vacation, sick, emergency and other leave filings.', 1, 1),
 (2, 'ESS-ATT',    'Attendance',     'Time in/out corrections, overtime and shift changes.', 1, 2),
 (3, 'ESS-PAY',    'Payroll',        'Payslips, payroll inquiries and salary certificates.', 1, 3),
@@ -479,7 +480,9 @@ INSERT INTO `ess_categories` (`ess_category_id`, `code`, `name`, `description`, 
 (6, 'ESS-REIMB',  'Reimbursement',  'Transportation, travel and other expense claims.', 1, 6),
 (7, 'ESS-HRDOC',  'HR Document',    'Certificates, service records and employment verification.', 1, 7),
 (8, 'ESS-PINFO',  'Personal Info',  'Address, contact, civil status and government ID updates.', 1, 8),
-(9, 'ESS-ACCT',   'Account',        'Password resets and ESS account access issues.', 1, 9);
+(9, 'ESS-ACCT',   'Account',        'Password resets and ESS account access issues.', 1, 9),
+(10, 'ESS-CAREER', 'Career & Position', 'Promotions, lateral transfers, reclassification, and salary grade reviews.', 1, 10),
+(11, 'ESS-SCHED',  'Shift Schedule',    'Shift swap requests, roster adjustments, and schedule preferences.', 1, 11);
 
 -- ess_requests
 INSERT INTO `ess_requests` (`ess_request_id`, `request_code`, `employee_id`, `category_id`, `request_type`, `filed_at`, `date_from`, `date_to`, `status`, `assigned_to_user_id`, `details`, `review_note`, `returned_count`, `attachment_path`) VALUES
@@ -701,5 +704,8 @@ INSERT INTO `system_settings` (`setting_key`, `setting_value`, `updated_by_user_
 -- IGNORE keeps the rows written by the consolidation migration on migrate:fresh.
 INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `updated_by_user_id`) VALUES
 ('interview.facilities', '[{"facility_id":1,"name":"Room 1","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":1,"icon":"room","description":"Primary on-site interview room with guest-facing setup.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":2,"name":"Room 2","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":1,"icon":"room","description":"Secondary on-site interview room for panel interviews.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":3,"name":"Room 3","type":"On-site","location":"Oxford Suites Makati, HR Office, 3rd Floor","capacity":2,"icon":"room","description":"Practical demonstration room for hands-on assessments.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"},{"facility_id":4,"name":"Online Interview","type":"Virtual","location":"meet.oxfordsuites.ph/interview-room","capacity":5,"icon":"online","description":"Virtual interview room hosted on the company meeting platform.","is_active":true,"created_at":"2026-10-18 17:06:12","updated_at":"2026-10-18 17:06:12"}]', 1);
+
+-- Backfill round for interview_assessment rows inserted by pre-migration seed data
+UPDATE `applicant_evaluations` SET `round` = 'Initial' WHERE `eval_type` = 'interview_assessment' AND `round` IS NULL;
 
 SET FOREIGN_KEY_CHECKS=1;

@@ -31,6 +31,7 @@ class ApplicantAssessment extends Model
         'outcome',
         'result',
         'remarks',
+        'round',
     ];
 
     protected $casts = [
@@ -48,6 +49,7 @@ class ApplicantAssessment extends Model
 
         static::creating(function (ApplicantAssessment $model): void {
             $model->eval_type = self::EVAL_TYPE;
+            $model->round     = $model->round ?: 'Initial';
             if (! isset($model->attributes['evaluation_date']) && isset($model->attributes['assessment_date'])) {
                 $model->attributes['evaluation_date'] = $model->attributes['assessment_date'];
                 unset($model->attributes['assessment_date']);

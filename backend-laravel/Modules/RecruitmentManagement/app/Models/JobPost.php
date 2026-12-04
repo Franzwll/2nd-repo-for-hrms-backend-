@@ -63,6 +63,7 @@ class JobPost extends Model
         'platforms_json',
         'requires_practical',
         'requires_assessment',
+        'requires_final_interview',
     ];
 
     protected $casts = [
@@ -79,6 +80,7 @@ class JobPost extends Model
         'active' => 'boolean',
         'requires_practical' => 'boolean',
         'requires_assessment' => 'boolean',
+        'requires_final_interview' => 'boolean',
         'salary_min' => 'decimal:2',
         'salary_max' => 'decimal:2',
         'posted_date' => 'date',

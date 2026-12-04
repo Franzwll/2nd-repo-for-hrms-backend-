@@ -36,6 +36,18 @@ def _credential_blockers(validation: Dict) -> List[Dict]:
     }]
 
 
+def _has_assessable_requirements(requirements: Dict) -> bool:
+    """True when the caller supplied something a fit decision can rest on."""
+    return bool(
+        requirements.get("job_post_id")
+        or requirements.get("required_skills")
+        or requirements.get("preferred_skills")
+        or requirements.get("education_level")
+        or requirements.get("min_years_experience")
+        or requirements.get("required_certifications")
+    )
+
+
 def _thresholds(settings: Dict | None) -> Dict[str, float]:
     """Per-request classification thresholds, clamped to sane bounds.
 
@@ -161,6 +173,15 @@ def classify_applied_job(
         result["screening_status"] = config.CLASS_INVALID_CREDENTIAL
         return result
 
+    # Scoring against an empty requirement set always yields 100%, so never
+    # report a fit when there is no job to fit.
+    if not _has_assessable_requirements(requirements):
+        reasons.append(
+            "No job requirements were supplied, so fit for a specific role cannot be assessed."
+        )
+        result["screening_status"] = config.CLASS_NOT_FITTED
+        return result
+
     if match["mandatory_requirements_met"] and match["match_score"] >= threshold:
         result["screening_status"] = config.CLASS_PERFECT
         reasons.append(
@@ -229,6 +250,7 @@ def evaluate_alternative_jobs(
     weights: Optional[Dict] = None,
     thresholds: Optional[Dict[str, float]] = None,
     document_verifications: Optional[List[Dict]] = None,
+    references=None,
 ) -> List[Dict]:
     evaluated = []
     alt_threshold = (thresholds or {}).get("alternative", config.ALT_JOB_SCORE_THRESHOLD)
@@ -237,7 +259,7 @@ def evaluate_alternative_jobs(
     # applied job, so a referral never points at a role the documents contradict.
     evidence = verification_scoring.aggregate_document_verifications(document_verifications)
     for job in open_jobs:
-        requirements = matching.parse_requirements(job)
+        requirements = matching.parse_requirements(job, references)
         # Defensive guard: a job with no criteria at all would trivially score
         # 100% and pollute alternative-job recommendations.
         if not (
@@ -285,6 +307,7 @@ def full_classification(
     open_jobs: List[Dict] | None = None,
     settings: Dict | None = None,
     document_verifications: List[Dict] | None = None,
+    references=None,
 ) -> Dict:
     thresholds = _thresholds(settings)
     applied = classify_applied_job(
@@ -304,6 +327,7 @@ def full_classification(
             weights=(settings or {}).get("weights"),
             thresholds=thresholds,
             document_verifications=document_verifications,
+            references=references,
         )
         if requirements.get("job_post_id") is None or alt["job_post_id"] != requirements.get("job_post_id")
     ]
@@ -324,7 +348,7 @@ def full_classification(
             ),
         }
         applied["reasons"].append(
-            f"Applied-job requirements were not fully satisfied, so other open positions were analysed."
+            "Applied-job requirements were not fully satisfied, so other open positions were analysed."
         )
         applied["reasons"].append(
             f"Best alternative '{best['title']}' scored {best['match_score']}% and satisfied that role's mandatory requirements."

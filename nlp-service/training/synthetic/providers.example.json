@@ -1,0 +1,25 @@
+{
+  "providers": [
+    {
+      "name": "gemini",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "model": "CHECK_DOCS",
+      "api_key_env": "GEMINI_API_KEY",
+      "min_gap_seconds": 6
+    },
+    {
+      "name": "openrouter",
+      "base_url": "https://openrouter.ai/api/v1",
+      "model": "CHECK_DOCS",
+      "api_key_env": "OPENROUTER_API_KEY",
+      "min_gap_seconds": 4
+    },
+    {
+      "name": "groq",
+      "base_url": "https://api.groq.com/openai/v1",
+      "model": "CHECK_DOCS",
+      "api_key_env": "GROQ_API_KEY",
+      "min_gap_seconds": 3
+    }
+  ]
+}

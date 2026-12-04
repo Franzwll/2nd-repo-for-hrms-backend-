@@ -29,6 +29,7 @@ class PositionResource extends JsonResource
             'vacancies' => max(0, (int) $this->headcount - (int) $this->filled_count),
             'requires_assessment' => (bool) ($this->requires_assessment ?? false),
             'requires_practical' => (bool) ($this->requires_practical ?? false),
+            'requires_final_interview' => (bool) ($this->requires_final_interview ?? false),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

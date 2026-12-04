@@ -37,6 +37,7 @@ class OfferService
             ->where('offer_status', 'Pending')
             ->whereNotNull('offer_expires_at')
             ->where('offer_expires_at', '<', now())
+            ->whereDoesntHave('negotiations', fn ($q) => $q->where('status', 'Pending'))
             ->get();
 
         foreach ($overdue as $applicant) {
@@ -60,5 +61,15 @@ class OfferService
         }
 
         return $overdue->count();
+    }
+
+    /** A pending counter ended because the offer itself moved on. */
+    public static function withdrawPending(Applicant $applicant): void
+    {
+        $applicant->negotiations()->where('status', 'Pending')->update([
+            'status' => 'Withdrawn',
+            'decided_at' => now(),
+            'decided_by_user_id' => null,
+        ]);
     }
 }

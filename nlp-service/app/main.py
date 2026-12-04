@@ -18,10 +18,24 @@ Endpoints:
                                      (+ optional reference_data); compares a supporting
                                      document (COE / Certificate / Credential) against the
                                      applicant's resume profile claims
+    POST /debug/preprocess        -> JSON {text}; text cleaning stage only
+    POST /debug/profile           -> JSON {extraction, required_information?, reference_data?};
+                                     profile build + validation stage only
+    POST /debug/match             -> JSON {profile, validation, requirements, reference_data?,
+                                     weights?, required_coverage_min?}; requirement parsing
+                                     and component scoring only
+    POST /debug/credentials       -> JSON {profile, extraction}; automated credential
+                                     verification stage only
+    POST /debug/verification-score -> JSON {document_verifications, match_score?}; supporting-
+                                     document evidence aggregation and score blending only
+    POST /debug/extract           -> JSON {text}; full entity extraction dict (profile-ready)
+    POST /debug/document-verification -> JSON {text, doc_type, profile, reference_data?};
+                                     compares extracted document text against a resume profile
 """
 import json
 import logging
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -30,7 +44,14 @@ from pydantic import BaseModel
 
 from app import config
 from app.services import document_verification, entity_extraction, matching, pipeline, preprocessing, screening
-from app.services import doc_classifier, reference_data, section_detection
+from app.services import (
+    credential_verification,
+    doc_classifier,
+    profile_builder,
+    reference_data,
+    section_detection,
+    verification_scoring,
+)
 from app.services.text_extraction import ExtractionError, extract_text
 
 logger = logging.getLogger("nlp-service")
@@ -39,10 +60,27 @@ logger = logging.getLogger("nlp-service")
 # prove which engine version actually answered (stale-process diagnosis).
 CLASSIFIER_VERSION = "v9-fast-classify+ocr-warmup"
 
+
+def _load_models() -> None:
+    try:
+        info = entity_extraction.get_extractor().model_info
+        logger.info("Models loaded: %s", info)
+    except Exception as exc:
+        logger.error("Model loading failed at startup: %s", exc)
+    _warm_extraction()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    _load_models()
+    yield
+
+
 app = FastAPI(
     title="HRMS NLP Screening Service",
     description="spaCy-based resume processing, NER extraction and role-specific applicant screening.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -52,16 +90,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-
-@app.on_event("startup")
-def load_models() -> None:
-    try:
-        info = entity_extraction.get_extractor().model_info
-        logger.info("Models loaded: %s", info)
-    except Exception as exc:
-        logger.error("Model loading failed at startup: %s", exc)
-    _warm_extraction()
 
 
 def _warm_extraction() -> None:
@@ -261,6 +289,7 @@ class AnalyzeTextRequest(BaseModel):
     requirements: dict | None = None
     open_jobs: list | None = None
     reference_data: dict | None = None
+    screening_settings: dict | None = None
     document_verifications: list | None = None
 
 
@@ -268,6 +297,7 @@ class AnalyzeTextRequest(BaseModel):
 def analyze_text(request: AnalyzeTextRequest):
     result = _safe(lambda: pipeline.analyze_resume_text(
         request.text, request.requirements, request.open_jobs, request.reference_data,
+        screening_settings=request.screening_settings,
         document_verifications=request.document_verifications,
     ))
     if result.get("success"):
@@ -315,6 +345,7 @@ def screening_reclassify(request: ReclassifyRequest):
         request.open_jobs or [],
         request.screening_settings,
         request.document_verifications,
+        references=references,
     ))
 
     if not result.get("screening_status"):
@@ -334,6 +365,146 @@ def screening_reclassify(request: ReclassifyRequest):
         "mandatory_detail": result.get("mandatory_detail"),
         "missing_requirements": result.get("missing_requirements"),
     }
+
+
+class PreprocessRequest(BaseModel):
+    text: str
+
+
+@app.post("/debug/preprocess")
+def debug_preprocess(request: PreprocessRequest):
+    """Runs only the text-cleaning stage, for the preprocessing test page."""
+    return _safe(lambda: {"success": True, **preprocessing.preprocess(request.text)})
+
+
+class ProfileRequest(BaseModel):
+    extraction: dict
+    required_information: list | None = None
+    reference_data: dict | None = None
+
+
+@app.post("/debug/profile")
+def debug_profile(request: ProfileRequest):
+    """Runs only profile building + validation, for the profile builder page."""
+
+    def run():
+        references = reference_data.effective_references(request.reference_data)
+        profile = profile_builder.build_profile(request.extraction or {}, references)
+        validation = profile_builder.validate(profile, request.required_information)
+        return {"success": True, "profile": profile, "validation": validation}
+
+    return _safe(run)
+
+
+class MatchRequest(BaseModel):
+    profile: dict
+    validation: dict
+    requirements: dict
+    reference_data: dict | None = None
+    weights: dict | None = None
+    required_coverage_min: float | None = None
+
+
+@app.post("/debug/match")
+def debug_match(request: MatchRequest):
+    """Runs requirement parsing + component scoring, for the matching page."""
+
+    def run():
+        references = reference_data.effective_references(request.reference_data)
+        # matching reads these two keys directly; default them so a hand-written
+        # validation blob from the test page works without every optional field.
+        validation = dict(request.validation or {})
+        validation.setdefault("skill_analysis", {"recognized": [], "unrecognized": []})
+        validation.setdefault("missing_information", [])
+        parsed = matching.parse_requirements(request.requirements or {}, references)
+        match = matching.match_profile_to_requirements(
+            request.profile or {},
+            validation,
+            parsed,
+            request.weights,
+            request.required_coverage_min,
+        )
+        return {"success": True, "parsed_requirements": parsed, "match": match}
+
+    return _safe(run)
+
+
+class CredentialsRequest(BaseModel):
+    profile: dict
+    extraction: dict
+
+
+@app.post("/debug/credentials")
+def debug_credentials(request: CredentialsRequest):
+    """Runs only automated credential verification, for the credentials page."""
+    return _safe(
+        lambda: {
+            "success": True,
+            "verification": credential_verification.verify_credentials(
+                request.profile or {}, request.extraction or {}
+            ),
+        }
+    )
+
+
+class VerificationScoreRequest(BaseModel):
+    document_verifications: list | None = None
+    match_score: float | None = None
+
+
+@app.post("/debug/verification-score")
+def debug_verification_score(request: VerificationScoreRequest):
+    """Aggregates supporting-document evidence and blends it into a score."""
+
+    def run():
+        # A supplied 0 must stay 0; only None falls back to the default.
+        resume_score = 0.0 if request.match_score is None else float(request.match_score)
+        aggregate = verification_scoring.aggregate_document_verifications(
+            request.document_verifications
+        )
+        final_score = verification_scoring.apply_document_evidence(resume_score, aggregate)
+        summary = verification_scoring.summarize_evidence(aggregate, resume_score, final_score)
+        return {
+            "success": True,
+            "aggregate": aggregate,
+            "resume_score": resume_score,
+            "final_score": final_score,
+            "summary": summary,
+        }
+
+    return _safe(run)
+
+
+class ExtractRequest(BaseModel):
+    text: str
+
+
+@app.post("/debug/extract")
+def debug_extract(request: ExtractRequest):
+    """Returns the full extraction dict, for the guided flow page."""
+    return _safe(
+        lambda: {
+            "success": True,
+            **entity_extraction.get_extractor().extract(request.text),
+        }
+    )
+
+
+class DocumentVerificationRequest(BaseModel):
+    text: str
+    doc_type: str
+    profile: dict
+    reference_data: dict | None = None
+
+
+@app.post("/debug/document-verification")
+def debug_document_verification(request: DocumentVerificationRequest):
+    """Compares already-extracted document text against a resume profile."""
+    return _safe(
+        lambda: document_verification.verify_supporting_document(
+            request.text, request.doc_type, request.profile, request.reference_data
+        )
+    )
 
 
 @app.post("/verification/supporting-document")

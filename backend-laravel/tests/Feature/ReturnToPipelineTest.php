@@ -184,11 +184,12 @@ class ReturnToPipelineTest extends TestCase
             'eval_type'    => 'practical_test',
         ]);
 
-        // Prior stages (Assessment Test, Assessment, Interview) must remain intact
-        $this->assertDatabaseHas('applicant_evaluations', [
+        // Target stage (Assessment Test) is cleared so it can be retaken
+        $this->assertDatabaseMissing('applicant_evaluations', [
             'applicant_id' => $applicant->applicant_id,
             'eval_type'    => 'assessment_test',
         ]);
+        // Prior stages (Assessment, Interview) must remain intact
         $this->assertDatabaseHas('applicant_evaluations', [
             'applicant_id' => $applicant->applicant_id,
             'eval_type'    => 'interview_assessment',

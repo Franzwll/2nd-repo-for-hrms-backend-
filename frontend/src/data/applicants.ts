@@ -97,6 +97,7 @@ export type Applicant = {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"
@@ -119,9 +120,24 @@ export type Applicant = {
   /** Whether this position takes an assessment test — Core HCM position flag
    *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
   requiresAssessment?: boolean;
+  /** Whether this position takes a final interview — Core HCM position flag
+   *  (owner); legacy job-post flag is the fallback. Undefined on mock rows. */
+  requiresFinalInterview?: boolean;
   /** Offer workflow — set when the final evaluation decision emails the
    *  applicant an offer (7-day response window) and HR records their reply. */
   offerStatus?: "Pending" | "Accepted" | "Declined" | null;
+  offerSalary?: number | null;
+  offerSalaryBand?: { min: number; max: number } | null;
+  offerNegotiations?: Array<{
+    offer_negotiation_id: number;
+    round: number;
+    amount: number;
+    note: string | null;
+    status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+    decided_at: string | null;
+    decided_by: string | null;
+    decision_note: string | null;
+  }>;
   offerSentAt?: string | null;
   offerExpiresAt?: string | null;
   /** First working day chosen by HR on acceptance — becomes the new hire's
@@ -553,6 +569,7 @@ export type Interview = {
   mode: "On-site" | "Virtual";
   interviewer: string;
   status: "Scheduled" | "Completed" | "Cancelled" | "No Show";
+  round?: "Initial" | "Final";
   /** Reserved facility for this schedule (request facility feature). */
   facilityName?: string | null;
   facilityStatus?: FacilityStatus;
@@ -636,7 +653,14 @@ export type AssessmentTestRow = {
   name: string;
   position: string;
   title: string;
-  questions: { question: string; points: number }[];
+  questions: {
+    question: string;
+    points: number;
+    title?: string;
+    scenario?: string | null;
+    options?: string[];
+    correct_index?: number;
+  }[];
   scores: Record<string, number>;
   total: number;
   passing: number;
@@ -685,6 +709,9 @@ export type FinalEvaluationRow = {
   screeningStatus: string | null;
   interviewScore: number | null;
   interviewResult: PassFail | null;
+  finalInterviewRequired?: boolean;
+  finalInterviewScore?: number | null;
+  finalInterviewResult?: PassFail | null;
   assessmentTestScore: number | null;
   assessmentTestResult: PassFail | null;
   practicalRequired: boolean;
@@ -714,6 +741,8 @@ export type FinalEvaluationRow = {
 export const FINAL_EVALUATION_WEIGHTS = {
   screening: 20,
   interview: 30,
+  initialInterview: 15,
+  finalInterview: 15,
   assessment: 25,
   practical: 25,
 } as const;
@@ -827,6 +856,16 @@ export const requiresPractical = (
     PRACTICAL_POSITIONS.includes(position) ||
     Boolean(_titleFallback && PRACTICAL_POSITIONS.includes(_titleFallback))
   );
+};
+
+export const requiresFinalInterview = (
+  _position?: string,
+  dbFlag?: boolean | null,
+) => {
+  if (typeof dbFlag === 'boolean') {
+    return dbFlag;
+  }
+  return false;
 };
 
 /** Top-candidate tiers per the ranking rules:

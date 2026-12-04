@@ -1,0 +1,7 @@
+reportlab>=4.0
+python-docx>=1.1
+Pillow>=10.0
+numpy>=1.26
+opencv-python-headless>=4.9
+pypdfium2>=4.0
+pillow-heif>=0.16

@@ -25,6 +25,7 @@ class UpdatePositionRequest extends FormRequest
             'headcount' => ['required', 'integer', 'min:1'],
             'requires_assessment' => ['boolean'],
             'requires_practical' => ['boolean'],
+            'requires_final_interview' => ['sometimes', 'boolean'],
         ];
     }
 }

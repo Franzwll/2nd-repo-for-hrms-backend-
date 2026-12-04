@@ -13,6 +13,16 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as EmployeeRouteImport } from './routes/employee'
 import { Route as SuperadminRouteImport } from './routes/superadmin'
 import { Route as TestDocRecognitionRouteImport } from './routes/test-doc-recognition'
+import { Route as TestNlpCredentialVerificationRouteImport } from './routes/test-nlp-credential-verification'
+import { Route as TestNlpEntityExtractionRouteImport } from './routes/test-nlp-entity-extraction'
+import { Route as TestNlpFlowRouteImport } from './routes/test-nlp-flow'
+import { Route as TestNlpMatchingRouteImport } from './routes/test-nlp-matching'
+import { Route as TestNlpPipelineRouteImport } from './routes/test-nlp-pipeline'
+import { Route as TestNlpPreprocessingRouteImport } from './routes/test-nlp-preprocessing'
+import { Route as TestNlpProfileBuilderRouteImport } from './routes/test-nlp-profile-builder'
+import { Route as TestNlpScreeningRouteImport } from './routes/test-nlp-screening'
+import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
+import { Route as TestNlpVerificationScoringRouteImport } from './routes/test-nlp-verification-scoring'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
 import { Route as LandingAboutRouteImport } from './routes/_landing/about'
 import { Route as LandingContactRouteImport } from './routes/_landing/contact'
@@ -87,6 +97,58 @@ const TestDocRecognitionRoute = TestDocRecognitionRouteImport.update({
   path: '/test-doc-recognition',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TestNlpCredentialVerificationRoute =
+  TestNlpCredentialVerificationRouteImport.update({
+    id: '/test-nlp-credential-verification',
+    path: '/test-nlp-credential-verification',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const TestNlpEntityExtractionRoute = TestNlpEntityExtractionRouteImport.update({
+  id: '/test-nlp-entity-extraction',
+  path: '/test-nlp-entity-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpFlowRoute = TestNlpFlowRouteImport.update({
+  id: '/test-nlp-flow',
+  path: '/test-nlp-flow',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpMatchingRoute = TestNlpMatchingRouteImport.update({
+  id: '/test-nlp-matching',
+  path: '/test-nlp-matching',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpPipelineRoute = TestNlpPipelineRouteImport.update({
+  id: '/test-nlp-pipeline',
+  path: '/test-nlp-pipeline',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpPreprocessingRoute = TestNlpPreprocessingRouteImport.update({
+  id: '/test-nlp-preprocessing',
+  path: '/test-nlp-preprocessing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpProfileBuilderRoute = TestNlpProfileBuilderRouteImport.update({
+  id: '/test-nlp-profile-builder',
+  path: '/test-nlp-profile-builder',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpScreeningRoute = TestNlpScreeningRouteImport.update({
+  id: '/test-nlp-screening',
+  path: '/test-nlp-screening',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpTextExtractionRoute = TestNlpTextExtractionRouteImport.update({
+  id: '/test-nlp-text-extraction',
+  path: '/test-nlp-text-extraction',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TestNlpVerificationScoringRoute =
+  TestNlpVerificationScoringRouteImport.update({
+    id: '/test-nlp-verification-scoring',
+    path: '/test-nlp-verification-scoring',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LandingIndexRoute = LandingIndexRouteImport.update({
   id: '/_landing/',
   path: '/',
@@ -385,6 +447,16 @@ export interface FileRoutesByFullPath {
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -441,6 +513,16 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -501,6 +583,16 @@ export interface FileRoutesById {
   '/employee': typeof EmployeeRouteWithChildren
   '/superadmin': typeof SuperadminRouteWithChildren
   '/test-doc-recognition': typeof TestDocRecognitionRoute
+  '/test-nlp-credential-verification': typeof TestNlpCredentialVerificationRoute
+  '/test-nlp-entity-extraction': typeof TestNlpEntityExtractionRoute
+  '/test-nlp-flow': typeof TestNlpFlowRoute
+  '/test-nlp-matching': typeof TestNlpMatchingRoute
+  '/test-nlp-pipeline': typeof TestNlpPipelineRoute
+  '/test-nlp-preprocessing': typeof TestNlpPreprocessingRoute
+  '/test-nlp-profile-builder': typeof TestNlpProfileBuilderRoute
+  '/test-nlp-screening': typeof TestNlpScreeningRoute
+  '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
+  '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
   '/_landing/about': typeof LandingAboutRoute
   '/_landing/contact': typeof LandingContactRoute
   '/_landing/cookies': typeof LandingCookiesRoute
@@ -562,6 +654,16 @@ export interface FileRouteTypes {
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -618,6 +720,16 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -677,6 +789,16 @@ export interface FileRouteTypes {
     | '/employee'
     | '/superadmin'
     | '/test-doc-recognition'
+    | '/test-nlp-credential-verification'
+    | '/test-nlp-entity-extraction'
+    | '/test-nlp-flow'
+    | '/test-nlp-matching'
+    | '/test-nlp-pipeline'
+    | '/test-nlp-preprocessing'
+    | '/test-nlp-profile-builder'
+    | '/test-nlp-screening'
+    | '/test-nlp-text-extraction'
+    | '/test-nlp-verification-scoring'
     | '/_landing/about'
     | '/_landing/contact'
     | '/_landing/cookies'
@@ -737,6 +859,16 @@ export interface RootRouteChildren {
   EmployeeRoute: typeof EmployeeRouteWithChildren
   SuperadminRoute: typeof SuperadminRouteWithChildren
   TestDocRecognitionRoute: typeof TestDocRecognitionRoute
+  TestNlpCredentialVerificationRoute: typeof TestNlpCredentialVerificationRoute
+  TestNlpEntityExtractionRoute: typeof TestNlpEntityExtractionRoute
+  TestNlpFlowRoute: typeof TestNlpFlowRoute
+  TestNlpMatchingRoute: typeof TestNlpMatchingRoute
+  TestNlpPipelineRoute: typeof TestNlpPipelineRoute
+  TestNlpPreprocessingRoute: typeof TestNlpPreprocessingRoute
+  TestNlpProfileBuilderRoute: typeof TestNlpProfileBuilderRoute
+  TestNlpScreeningRoute: typeof TestNlpScreeningRoute
+  TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
+  TestNlpVerificationScoringRoute: typeof TestNlpVerificationScoringRoute
   LandingAboutRoute: typeof LandingAboutRoute
   LandingContactRoute: typeof LandingContactRoute
   LandingCookiesRoute: typeof LandingCookiesRoute
@@ -782,6 +914,76 @@ declare module '@tanstack/react-router' {
       path: '/test-doc-recognition'
       fullPath: '/test-doc-recognition'
       preLoaderRoute: typeof TestDocRecognitionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-credential-verification': {
+      id: '/test-nlp-credential-verification'
+      path: '/test-nlp-credential-verification'
+      fullPath: '/test-nlp-credential-verification'
+      preLoaderRoute: typeof TestNlpCredentialVerificationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-entity-extraction': {
+      id: '/test-nlp-entity-extraction'
+      path: '/test-nlp-entity-extraction'
+      fullPath: '/test-nlp-entity-extraction'
+      preLoaderRoute: typeof TestNlpEntityExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-flow': {
+      id: '/test-nlp-flow'
+      path: '/test-nlp-flow'
+      fullPath: '/test-nlp-flow'
+      preLoaderRoute: typeof TestNlpFlowRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-matching': {
+      id: '/test-nlp-matching'
+      path: '/test-nlp-matching'
+      fullPath: '/test-nlp-matching'
+      preLoaderRoute: typeof TestNlpMatchingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-pipeline': {
+      id: '/test-nlp-pipeline'
+      path: '/test-nlp-pipeline'
+      fullPath: '/test-nlp-pipeline'
+      preLoaderRoute: typeof TestNlpPipelineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-preprocessing': {
+      id: '/test-nlp-preprocessing'
+      path: '/test-nlp-preprocessing'
+      fullPath: '/test-nlp-preprocessing'
+      preLoaderRoute: typeof TestNlpPreprocessingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-profile-builder': {
+      id: '/test-nlp-profile-builder'
+      path: '/test-nlp-profile-builder'
+      fullPath: '/test-nlp-profile-builder'
+      preLoaderRoute: typeof TestNlpProfileBuilderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-screening': {
+      id: '/test-nlp-screening'
+      path: '/test-nlp-screening'
+      fullPath: '/test-nlp-screening'
+      preLoaderRoute: typeof TestNlpScreeningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-text-extraction': {
+      id: '/test-nlp-text-extraction'
+      path: '/test-nlp-text-extraction'
+      fullPath: '/test-nlp-text-extraction'
+      preLoaderRoute: typeof TestNlpTextExtractionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-nlp-verification-scoring': {
+      id: '/test-nlp-verification-scoring'
+      path: '/test-nlp-verification-scoring'
+      fullPath: '/test-nlp-verification-scoring'
+      preLoaderRoute: typeof TestNlpVerificationScoringRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_landing/': {
@@ -1277,6 +1479,16 @@ const rootRouteChildren: RootRouteChildren = {
   EmployeeRoute: EmployeeRouteWithChildren,
   SuperadminRoute: SuperadminRouteWithChildren,
   TestDocRecognitionRoute: TestDocRecognitionRoute,
+  TestNlpCredentialVerificationRoute: TestNlpCredentialVerificationRoute,
+  TestNlpEntityExtractionRoute: TestNlpEntityExtractionRoute,
+  TestNlpFlowRoute: TestNlpFlowRoute,
+  TestNlpMatchingRoute: TestNlpMatchingRoute,
+  TestNlpPipelineRoute: TestNlpPipelineRoute,
+  TestNlpPreprocessingRoute: TestNlpPreprocessingRoute,
+  TestNlpProfileBuilderRoute: TestNlpProfileBuilderRoute,
+  TestNlpScreeningRoute: TestNlpScreeningRoute,
+  TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
+  TestNlpVerificationScoringRoute: TestNlpVerificationScoringRoute,
   LandingAboutRoute: LandingAboutRoute,
   LandingContactRoute: LandingContactRoute,
   LandingCookiesRoute: LandingCookiesRoute,

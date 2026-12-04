@@ -39,7 +39,7 @@ class StoreApplicantRequest extends FormRequest
             'status'       => ['required', 'string', 'in:fit,other-role,credential,not-fit'],
             // Mirrors the chk_applicants_stage constraint — keep every pipeline
             // stage here so create/update validate identically.
-            'stage'        => ['required', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation,Offer,Hired,Rejected,Accepted'],
+            'stage'        => ['required', 'string', 'in:Screened,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation,Offer,Hired,Rejected,Accepted'],
             'fit_score'    => ['nullable', 'numeric', 'min:0', 'max:100'],
             /* HR early re-application override — skips the failed-applicant
                cooldown for this create (audited in the controller). */

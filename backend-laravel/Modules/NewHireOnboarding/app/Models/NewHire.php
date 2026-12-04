@@ -22,12 +22,14 @@ class NewHire extends Model
         'department_id',
         'stage',
         'start_date',
+        'offer_salary',
         'evaluation_requested_at',
         'completed_at',
     ];
 
     protected $casts = [
         'start_date'               => 'date',
+        'offer_salary'             => 'decimal:2',
         'evaluation_requested_at'  => 'datetime',
         'completed_at'             => 'datetime',
     ];

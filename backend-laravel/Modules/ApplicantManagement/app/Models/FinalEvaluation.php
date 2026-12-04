@@ -30,6 +30,9 @@ class FinalEvaluation extends Model
         'screening_status',
         'interview_score',
         'interview_result',
+        'final_interview_required',
+        'final_interview_score',
+        'final_interview_result',
         'assessment_test_score',
         'assessment_test_result',
         'practical_required',
@@ -45,9 +48,11 @@ class FinalEvaluation extends Model
     ];
 
     protected $casts = [
-        'screening_score'         => 'decimal:2',
-        'interview_score'         => 'decimal:2',
-        'assessment_test_score'   => 'decimal:2',
+        'screening_score'          => 'decimal:2',
+        'interview_score'          => 'decimal:2',
+        'final_interview_required' => 'boolean',
+        'final_interview_score'    => 'decimal:2',
+        'assessment_test_score'    => 'decimal:2',
         'practical_test_score'    => 'decimal:2',
         'overall_score'           => 'decimal:2',
         'score_breakdown_json'    => 'array',

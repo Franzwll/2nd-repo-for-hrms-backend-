@@ -143,6 +143,13 @@ def _validated_weights(override: Optional[Dict]) -> Dict[str, float]:
             value = value / 100.0
         cleaned[key] = min(max(value, 0.0), 1.0)
 
+    # Percentages can arrive already divided (50/30/20/10 -> .5/.3/.2/.1 sums
+    # to 1.1), so rescale to 1.00. Otherwise the maximum score exceeds 100.
+    total = sum(cleaned.values())
+    if total <= 0.0:
+        return cleaned
+    if abs(total - 1.0) > 1e-9:
+        cleaned = {key: value / total for key, value in cleaned.items()}
     return cleaned
 
 
