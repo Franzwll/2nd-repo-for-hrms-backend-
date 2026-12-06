@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { formatDistanceToNow } from "date-fns";
 import { Briefcase, ShieldCheck, UserPlus, Users } from "lucide-react";
 import {
   Bar,
@@ -14,6 +15,7 @@ import {
 import { AnnouncementsCard } from "@/components/portal/AnnouncementsCard";
 import { DashboardList } from "@/components/portal/DashboardList";
 import { PageHeader } from "@/components/portal/PageHeader";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ListSkeleton, Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
 import { Progress } from "@/components/ui/progress";
@@ -39,6 +41,27 @@ export const Route = createFileRoute("/superadmin/")({
 });
 
 type TrendRange = "6m" | "ytd";
+
+function relativeTime(iso: string | null): string {
+  if (!iso) return "—";
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "—";
+  return formatDistanceToNow(then, { addSuffix: true });
+}
+
+function severityDotClass(severity: string): string {
+  if (severity === "Critical") return "bg-destructive";
+  if (severity === "Warning") return "bg-warning";
+  return "bg-muted-foreground/50";
+}
+
+function severityBadgeClass(severity: string): string {
+  if (severity === "Critical")
+    return "border-destructive/30 bg-destructive/15 text-destructive text-[10px]";
+  if (severity === "Warning")
+    return "border-warning/40 bg-warning/20 text-warning-foreground text-[10px]";
+  return "border-border text-muted-foreground text-[10px]";
+}
 
 function SuperAdminDashboard() {
   const [stats, setStats] = useState<ApiDashboardStats | null>(null);
@@ -326,6 +349,64 @@ function SuperAdminDashboard() {
                         value={Math.round((role.count / roleBase) * 100)}
                         className="mt-1.5 h-1.5"
                       />
+                    </li>
+                  ))}
+                </ul>
+              </DashboardList>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card className="border-border/70">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-base font-bold">Audit activity</h2>
+                <p className="text-xs text-muted-foreground">
+                  {(s?.audit.total ?? 0).toLocaleString()} events recorded
+                </p>
+              </div>
+              <Link
+                to="/superadmin/audit"
+                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                Open audit log
+              </Link>
+            </div>
+
+            {loading ? (
+              <ListSkeleton items={5} className="mt-4" />
+            ) : (s?.audit.recent.length ?? 0) === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No audit activity recorded yet.</p>
+            ) : (
+              <DashboardList rowHeight={52} visibleRows={6} className="mt-4">
+                <ul className="space-y-1">
+                  {s?.audit.recent.map((entry) => (
+                    <li key={entry.id} className="flex items-center gap-3">
+                      <span
+                        className={`h-2 w-2 shrink-0 rounded-full ${severityDotClass(entry.severity)}`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-sm font-medium" title={entry.action}>
+                            {entry.action}
+                          </p>
+                          <Badge variant="outline" className={severityBadgeClass(entry.severity)}>
+                            {entry.severity}
+                          </Badge>
+                        </div>
+                        <p className="truncate text-xs text-muted-foreground">{entry.user}</p>
+                      </div>
+                      <span
+                        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+                        title={
+                          entry.timestamp ? new Date(entry.timestamp).toLocaleString() : undefined
+                        }
+                      >
+                        {relativeTime(entry.timestamp)}
+                      </span>
                     </li>
                   ))}
                 </ul>
