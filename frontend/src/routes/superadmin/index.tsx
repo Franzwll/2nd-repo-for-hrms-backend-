@@ -1,9 +1,20 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Briefcase, ShieldCheck, UserPlus, Users } from "lucide-react";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { AnnouncementsCard } from "@/components/portal/AnnouncementsCard";
 import { PageHeader } from "@/components/portal/PageHeader";
-import { StatCardsSkeleton } from "@/components/ui/loading-skeletons";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
 import { dashboardApi } from "@/lib/api";
 import type { ApiDashboardStats } from "@/lib/api";
 
@@ -85,6 +96,16 @@ function SuperAdminDashboard() {
 
   const loading = stats === null && !loadError;
 
+  const trendRows = (range === "6m" ? s?.employees.trend_6m : s?.employees.trend_ytd) ?? [];
+  const periodHires = trendRows.reduce((sum, row) => sum + row.hires, 0);
+  const periodExits = trendRows.reduce((sum, row) => sum + row.exits, 0);
+  const tooltipStyle = {
+    background: "var(--color-card)",
+    border: "1px solid var(--color-border)",
+    borderRadius: 8,
+    fontSize: 12,
+  };
+
   return (
     <div>
       <PageHeader
@@ -125,6 +146,129 @@ function SuperAdminDashboard() {
           ))}
         </div>
       )}
+
+      <div className="mt-4">
+        <Card className="border-border/70">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-bold">Workforce</h2>
+              <div
+                role="group"
+                aria-label="Trend period"
+                className="inline-flex rounded-lg border border-border/70 p-0.5"
+              >
+                {(
+                  [
+                    { id: "6m", label: "6M" },
+                    { id: "ytd", label: "YTD" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    aria-pressed={range === option.id}
+                    onClick={() => setRange(option.id)}
+                    className={
+                      range === option.id
+                        ? "cursor-pointer rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                        : "cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                    }
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {loading ? (
+              <Skeleton
+                className="mt-4 h-64 rounded-xl"
+                aria-busy="true"
+                aria-label="Loading workforce chart"
+              />
+            ) : trendRows.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No workforce history yet.</p>
+            ) : (
+              <>
+                <div
+                  className="mt-4 h-64"
+                  role="img"
+                  aria-label={`Headcount, hires and exits over the last ${range === "6m" ? 6 : 12} months`}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={trendRows}>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="var(--color-border)"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="month"
+                        fontSize={12}
+                        stroke="var(--color-muted-foreground)"
+                        tickLine={false}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        fontSize={12}
+                        stroke="var(--color-muted-foreground)"
+                        tickLine={false}
+                        width={32}
+                      />
+                      <Tooltip contentStyle={tooltipStyle} />
+                      <Bar
+                        dataKey="hires"
+                        name="Hires"
+                        fill="var(--color-gold)"
+                        radius={[3, 3, 0, 0]}
+                        maxBarSize={18}
+                      />
+                      <Bar
+                        dataKey="exits"
+                        name="Exits"
+                        fill="var(--color-destructive)"
+                        radius={[3, 3, 0, 0]}
+                        maxBarSize={18}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="headcount"
+                        name="Headcount"
+                        stroke="var(--color-primary)"
+                        strokeWidth={2}
+                        dot={false}
+                      />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {[
+                    { name: "Headcount", color: "var(--color-primary)" },
+                    { name: "Hires", color: "var(--color-gold)" },
+                    { name: "Exits", color: "var(--color-destructive)" },
+                  ].map((item) => (
+                    <span
+                      key={item.name}
+                      className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                    >
+                      <span className="h-2 w-2 rounded-full" style={{ background: item.color }} />
+                      {item.name}
+                    </span>
+                  ))}
+                </div>
+
+                <p className="mt-2 text-xs text-muted-foreground">
+                  <span className="font-semibold tabular-nums text-foreground">{periodHires}</span>{" "}
+                  hires ·{" "}
+                  <span className="font-semibold tabular-nums text-foreground">{periodExits}</span>{" "}
+                  exits this period
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <div className="mt-4">
         <AnnouncementsCard role="superadmin" />
