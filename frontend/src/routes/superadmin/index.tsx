@@ -180,8 +180,8 @@ function SuperAdminDashboard() {
         </div>
       )}
 
-      <div className="mt-4">
-        <Card className="border-border/70">
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <Card className="border-border/70 xl:col-span-2">
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold">Workforce</h2>
@@ -301,10 +301,8 @@ function SuperAdminDashboard() {
             )}
           </CardContent>
         </Card>
-      </div>
 
-      <div className="mt-4">
-        <Card className="border-border/70">
+        <Card className="border-border/70 xl:col-span-1">
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold">System access</h2>
@@ -361,8 +359,8 @@ function SuperAdminDashboard() {
         </Card>
       </div>
 
-      <div className="mt-4">
-        <Card className="border-border/70">
+      <div className="mt-4 grid gap-4 xl:grid-cols-3">
+        <Card className="border-border/70 xl:col-span-2">
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -417,10 +415,8 @@ function SuperAdminDashboard() {
             )}
           </CardContent>
         </Card>
-      </div>
 
-      <div className="mt-4">
-        <Card className="border-border/70">
+        <Card className="border-border/70 xl:col-span-1">
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-base font-bold">Departments</h2>
