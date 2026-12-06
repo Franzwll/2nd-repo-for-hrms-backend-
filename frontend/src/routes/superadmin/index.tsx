@@ -12,9 +12,11 @@ import {
   YAxis,
 } from "recharts";
 import { AnnouncementsCard } from "@/components/portal/AnnouncementsCard";
+import { DashboardList } from "@/components/portal/DashboardList";
 import { PageHeader } from "@/components/portal/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
+import { ListSkeleton, Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
+import { Progress } from "@/components/ui/progress";
 import { dashboardApi } from "@/lib/api";
 import type { ApiDashboardStats } from "@/lib/api";
 
@@ -105,6 +107,11 @@ function SuperAdminDashboard() {
     borderRadius: 8,
     fontSize: 12,
   };
+
+  const roleRows = Object.entries(s?.system_users.by_role ?? {})
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+  const roleBase = roleRows.reduce((sum, role) => sum + role.count, 0) || 1;
 
   return (
     <div>
@@ -265,6 +272,64 @@ function SuperAdminDashboard() {
                   exits this period
                 </p>
               </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card className="border-border/70">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-bold">System access</h2>
+              <Link
+                to="/superadmin/users"
+                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                Manage users
+              </Link>
+            </div>
+
+            <div className="mt-3 flex items-end gap-6">
+              <div>
+                <p className="font-display text-2xl font-bold tabular-nums">
+                  {(s?.system_users.total ?? 0).toLocaleString()}
+                </p>
+                <p className="text-[11px] text-muted-foreground">Users</p>
+              </div>
+              <div>
+                <p className="font-display text-2xl font-bold tabular-nums text-caution">
+                  {notActiveUsers}
+                </p>
+                <p className="text-[11px] text-muted-foreground">Not active</p>
+              </div>
+            </div>
+
+            {loading ? (
+              <ListSkeleton items={4} className="mt-4" />
+            ) : roleRows.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No system accounts yet.</p>
+            ) : (
+              <DashboardList rowHeight={46} visibleRows={6} className="mt-4">
+                <ul className="space-y-3">
+                  {roleRows.map((role) => (
+                    <li key={role.name}>
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate" title={role.name}>
+                          {role.name}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          {role.count}
+                        </span>
+                      </div>
+                      <Progress
+                        value={Math.round((role.count / roleBase) * 100)}
+                        className="mt-1.5 h-1.5"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </DashboardList>
             )}
           </CardContent>
         </Card>
