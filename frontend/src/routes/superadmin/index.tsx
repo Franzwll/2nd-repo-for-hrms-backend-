@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { Briefcase, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Briefcase, LayoutDashboard, Megaphone, ShieldCheck, UserPlus, Users } from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -14,13 +14,13 @@ import {
 } from "recharts";
 import { AnnouncementsCard } from "@/components/portal/AnnouncementsCard";
 import { DashboardList } from "@/components/portal/DashboardList";
-import { PageHeader } from "@/components/portal/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { ListSkeleton, Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
 import { Progress } from "@/components/ui/progress";
 import { dashboardApi } from "@/lib/api";
 import type { ApiDashboardStats } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/superadmin/")({
   head: () => ({
@@ -41,6 +41,7 @@ export const Route = createFileRoute("/superadmin/")({
 });
 
 type TrendRange = "6m" | "ytd";
+type DashboardView = "dashboard" | "announcement";
 
 function relativeTime(iso: string | null): string {
   if (!iso) return "—";
@@ -73,6 +74,7 @@ function SuperAdminDashboard() {
   const [stats, setStats] = useState<ApiDashboardStats | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [range, setRange] = useState<TrendRange>("6m");
+  const [activeView, setActiveView] = useState<DashboardView>("dashboard");
 
   useEffect(() => {
     let cancelled = false;
@@ -146,358 +148,426 @@ function SuperAdminDashboard() {
   const maxStaff = departments.reduce((max, dept) => Math.max(max, dept.staff), 0);
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Super Admin"
-        title="System Overview"
-        description="Workforce health, system access, and audit activity."
-      />
+    <div className="space-y-4">
+      <div className="-mx-1 mb-2 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-11 w-11 fill-current">
+                <rect x="3" y="3" width="8" height="8" rx="1" />
+                <rect x="13" y="3" width="8" height="8" rx="1" />
+                <rect x="3" y="13" width="8" height="8" rx="1" />
+                <rect x="13" y="13" width="8" height="8" rx="1" />
+              </svg>
+            </span>
+            <div>
+              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                System Dashboard
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Workforce health, system access, and audit activity.
+              </p>
+            </div>
+          </div>
 
-      {loading ? (
-        <StatCardsSkeleton count={4} />
-      ) : loadError ? (
-        <p className="text-sm text-muted-foreground">
-          Couldn't load dashboard data. Refresh to try again.
-        </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {metrics.map((m) => (
-            <Link
-              key={m.label}
-              to={m.to}
-              className="group flex w-full items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          <div
+            role="tablist"
+            aria-label="System Dashboard view"
+            className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl border border-border/70 bg-card p-1 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:mt-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "dashboard"}
+              onClick={() => setActiveView("dashboard")}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                activeView === "dashboard"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <m.icon className="h-6 w-6" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-medium text-muted-foreground">
-                  {m.label}
-                </span>
-                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
-                  {m.value.toLocaleString()}
-                </span>
-                <span className="mt-1 block truncate text-[11px] text-muted-foreground">
-                  {m.hint}
-                </span>
-              </span>
-            </Link>
-          ))}
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              Dashboard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "announcement"}
+              onClick={() => setActiveView("announcement")}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                activeView === "announcement"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              Announcement
+            </button>
+          </div>
         </div>
-      )}
-
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="border-border/70 xl:col-span-2">
-          <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-base font-bold">Workforce</h2>
-              <div
-                role="group"
-                aria-label="Trend period"
-                className="inline-flex rounded-lg border border-border/70 p-0.5"
-              >
-                {(
-                  [
-                    { id: "6m", label: "6M" },
-                    { id: "ytd", label: "12M" },
-                  ] as const
-                ).map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={range === option.id}
-                    onClick={() => setRange(option.id)}
-                    className={
-                      range === option.id
-                        ? "cursor-pointer rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                        : "cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-                    }
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {loadError ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Couldn't load workforce data. Refresh to try again.
-              </p>
-            ) : loading ? (
-              <Skeleton
-                className="mt-4 h-64 rounded-xl"
-                aria-busy="true"
-                aria-label="Loading workforce chart"
-              />
-            ) : trendRows.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No workforce history yet.</p>
-            ) : (
-              <>
-                <div
-                  className="mt-4 h-64"
-                  role="img"
-                  aria-label={`Headcount, hires and exits over the last ${range === "6m" ? 6 : 12} months`}
-                >
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ComposedChart data={trendRows}>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        stroke="var(--color-border)"
-                        vertical={false}
-                      />
-                      <XAxis
-                        dataKey="month"
-                        fontSize={12}
-                        stroke="var(--color-muted-foreground)"
-                        tickLine={false}
-                      />
-                      <YAxis
-                        allowDecimals={false}
-                        domain={[0, (dataMax: number) => Math.max(dataMax, 1)]}
-                        fontSize={12}
-                        stroke="var(--color-muted-foreground)"
-                        tickLine={false}
-                        width={32}
-                      />
-                      <Tooltip contentStyle={tooltipStyle} />
-                      <Bar
-                        dataKey="hires"
-                        name="Hires"
-                        fill="var(--color-gold)"
-                        radius={[3, 3, 0, 0]}
-                        maxBarSize={18}
-                      />
-                      <Bar
-                        dataKey="exits"
-                        name="Exits"
-                        fill="var(--color-destructive)"
-                        radius={[3, 3, 0, 0]}
-                        maxBarSize={18}
-                      />
-                      <Line
-                        type="monotone"
-                        dataKey="headcount"
-                        name="Headcount"
-                        stroke="var(--color-primary)"
-                        strokeWidth={2}
-                        dot={false}
-                      />
-                    </ComposedChart>
-                  </ResponsiveContainer>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
-                  {[
-                    { name: "Headcount", color: "var(--color-primary)" },
-                    { name: "Hires", color: "var(--color-gold)" },
-                    { name: "Exits", color: "var(--color-destructive)" },
-                  ].map((item) => (
-                    <span
-                      key={item.name}
-                      className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
-                    >
-                      <span className="h-2 w-2 rounded-full" style={{ background: item.color }} />
-                      {item.name}
-                    </span>
-                  ))}
-                </div>
-
-                <p className="mt-2 text-xs text-muted-foreground">
-                  <span className="font-semibold tabular-nums text-foreground">{periodHires}</span>{" "}
-                  hires ·{" "}
-                  <span className="font-semibold tabular-nums text-foreground">{periodExits}</span>{" "}
-                  exits this period
-                </p>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/70 xl:col-span-1">
-          <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-base font-bold">System access</h2>
-              <Link
-                to="/superadmin/users"
-                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                Manage users
-              </Link>
-            </div>
-
-            <div className="mt-3 flex items-end gap-6">
-              <div>
-                <p className="font-display text-2xl font-bold tabular-nums">
-                  {(s?.system_users.total ?? 0).toLocaleString()}
-                </p>
-                <p className="text-[11px] text-muted-foreground">Users</p>
-              </div>
-              <div>
-                <p className="font-display text-2xl font-bold tabular-nums text-caution">
-                  {notActiveUsers}
-                </p>
-                <p className="text-[11px] text-muted-foreground">Not active</p>
-              </div>
-            </div>
-
-            {loadError ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Couldn't load system accounts. Refresh to try again.
-              </p>
-            ) : loading ? (
-              <div style={{ height: 276 }} className="mt-4">
-                <ListSkeleton items={4} />
-              </div>
-            ) : roleRows.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No system accounts yet.</p>
-            ) : (
-              <DashboardList rowHeight={46} visibleRows={6} className="mt-4">
-                <ul className="space-y-3">
-                  {roleRows.map((role) => {
-                    const pct = Math.round((role.count / roleBase) * 100);
-                    return (
-                      <li key={role.name}>
-                        <div className="flex items-center justify-between gap-2 text-sm">
-                          <span className="truncate" title={role.name}>
-                            {role.name}
-                          </span>
-                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-                            {role.count} · {pct}%
-                          </span>
-                        </div>
-                        <Progress
-                          value={pct}
-                          aria-label={`${role.name} share`}
-                          className="mt-1.5 h-1.5"
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </DashboardList>
-            )}
-          </CardContent>
-        </Card>
       </div>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-3">
-        <Card className="border-border/70 xl:col-span-2">
-          <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold">Audit activity</h2>
-                <p className="text-xs text-muted-foreground">
-                  {(s?.audit.total ?? 0).toLocaleString()} events recorded
-                </p>
-              </div>
-              <Link
-                to="/superadmin/audit"
-                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                Open audit log
-              </Link>
-            </div>
-
-            {loadError ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Couldn't load audit activity. Refresh to try again.
-              </p>
-            ) : loading ? (
-              <div style={{ height: 312 }} className="mt-4">
-                <ListSkeleton items={5} />
-              </div>
-            ) : (s?.audit.recent.length ?? 0) === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No audit activity recorded yet.</p>
-            ) : (
-              <DashboardList rowHeight={52} visibleRows={6} className="mt-4">
-                <ul className="space-y-1">
-                  {s?.audit.recent.map((entry) => (
-                    <li key={entry.id} className="flex items-center gap-3">
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${severityDotClass(entry.severity)}`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="truncate text-sm font-medium" title={entry.action}>
-                            {entry.action}
-                          </p>
-                          <Badge variant="outline" className={severityBadgeClass(entry.severity)}>
-                            {entry.severity}
-                          </Badge>
-                        </div>
-                        <p className="truncate text-xs text-muted-foreground">{entry.user}</p>
-                      </div>
-                      <span
-                        className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
-                        title={absoluteTime(entry.timestamp)}
-                      >
-                        {relativeTime(entry.timestamp)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </DashboardList>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/70 xl:col-span-1">
-          <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="font-display text-base font-bold">Departments</h2>
-              <Link
-                to="/superadmin/dept-pos"
-                search={{ highlight: undefined }}
-                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-              >
-                Manage
-              </Link>
-            </div>
-
-            {loadError ? (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Couldn't load departments. Refresh to try again.
-              </p>
-            ) : loading ? (
-              <div style={{ height: 260 }} className="mt-4">
-                <ListSkeleton items={4} />
-              </div>
-            ) : departments.length === 0 ? (
-              <p className="mt-4 text-sm text-muted-foreground">No departments yet.</p>
-            ) : (
-              <DashboardList rowHeight={52} visibleRows={5} className="mt-4">
-                <ul className="space-y-2">
-                  {departments.map((dept) => (
-                    <li key={dept.name} className="flex items-center justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium" title={dept.name}>
-                          {dept.name}
-                        </p>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full bg-primary/70"
-                            style={{
-                              width: `${maxStaff > 0 ? Math.round((dept.staff / maxStaff) * 100) : 0}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold tabular-nums">{dept.staff}</p>
-                        <p className="text-[11px] text-muted-foreground">{dept.open} open</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </DashboardList>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-4">
+      {activeView === "announcement" ? (
         <AnnouncementsCard role="superadmin" />
-      </div>
+      ) : (
+        <>
+          {loading ? (
+            <StatCardsSkeleton count={4} />
+          ) : loadError ? (
+            <p className="text-sm text-muted-foreground">
+              Couldn't load dashboard data. Refresh to try again.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {metrics.map((m) => (
+                <Link
+                  key={m.label}
+                  to={m.to}
+                  className="group flex w-full items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <m.icon className="h-6 w-6" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-medium text-muted-foreground">
+                      {m.label}
+                    </span>
+                    <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                      {m.value.toLocaleString()}
+                    </span>
+                    <span className="mt-1 block truncate text-[11px] text-muted-foreground">
+                      {m.hint}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-4 grid gap-4 xl:grid-cols-3">
+            <Card className="border-border/70 xl:col-span-2">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-display text-base font-bold">Workforce</h2>
+                  <div
+                    role="group"
+                    aria-label="Trend period"
+                    className="inline-flex rounded-lg border border-border/70 p-0.5"
+                  >
+                    {(
+                      [
+                        { id: "6m", label: "6M" },
+                        { id: "ytd", label: "12M" },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        aria-pressed={range === option.id}
+                        onClick={() => setRange(option.id)}
+                        className={
+                          range === option.id
+                            ? "cursor-pointer rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                            : "cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                        }
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load workforce data. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <Skeleton
+                    className="mt-4 h-64 rounded-xl"
+                    aria-busy="true"
+                    aria-label="Loading workforce chart"
+                  />
+                ) : trendRows.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">No workforce history yet.</p>
+                ) : (
+                  <>
+                    <div
+                      className="mt-4 h-64"
+                      role="img"
+                      aria-label={`Headcount, hires and exits over the last ${range === "6m" ? 6 : 12} months`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={trendRows}>
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="var(--color-border)"
+                            vertical={false}
+                          />
+                          <XAxis
+                            dataKey="month"
+                            fontSize={12}
+                            stroke="var(--color-muted-foreground)"
+                            tickLine={false}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            domain={[0, (dataMax: number) => Math.max(dataMax, 1)]}
+                            fontSize={12}
+                            stroke="var(--color-muted-foreground)"
+                            tickLine={false}
+                            width={32}
+                          />
+                          <Tooltip contentStyle={tooltipStyle} />
+                          <Bar
+                            dataKey="hires"
+                            name="Hires"
+                            fill="var(--color-gold)"
+                            radius={[3, 3, 0, 0]}
+                            maxBarSize={18}
+                          />
+                          <Bar
+                            dataKey="exits"
+                            name="Exits"
+                            fill="var(--color-destructive)"
+                            radius={[3, 3, 0, 0]}
+                            maxBarSize={18}
+                          />
+                          <Line
+                            type="monotone"
+                            dataKey="headcount"
+                            name="Headcount"
+                            stroke="var(--color-primary)"
+                            strokeWidth={2}
+                            dot={false}
+                          />
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+                      {[
+                        { name: "Headcount", color: "var(--color-primary)" },
+                        { name: "Hires", color: "var(--color-gold)" },
+                        { name: "Exits", color: "var(--color-destructive)" },
+                      ].map((item) => (
+                        <span
+                          key={item.name}
+                          className="inline-flex items-center gap-1.5 text-[11px] text-muted-foreground"
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ background: item.color }}
+                          />
+                          {item.name}
+                        </span>
+                      ))}
+                    </div>
+
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {periodHires}
+                      </span>{" "}
+                      hires ·{" "}
+                      <span className="font-semibold tabular-nums text-foreground">
+                        {periodExits}
+                      </span>{" "}
+                      exits this period
+                    </p>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 xl:col-span-1">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-display text-base font-bold">System access</h2>
+                  <Link
+                    to="/superadmin/users"
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Manage users
+                  </Link>
+                </div>
+
+                <div className="mt-3 flex items-end gap-6">
+                  <div>
+                    <p className="font-display text-2xl font-bold tabular-nums">
+                      {(s?.system_users.total ?? 0).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Users</p>
+                  </div>
+                  <div>
+                    <p className="font-display text-2xl font-bold tabular-nums text-caution">
+                      {notActiveUsers}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Not active</p>
+                  </div>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load system accounts. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 276 }} className="mt-4">
+                    <ListSkeleton items={4} />
+                  </div>
+                ) : roleRows.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">No system accounts yet.</p>
+                ) : (
+                  <DashboardList rowHeight={46} visibleRows={6} className="mt-4">
+                    <ul className="space-y-3">
+                      {roleRows.map((role) => {
+                        const pct = Math.round((role.count / roleBase) * 100);
+                        return (
+                          <li key={role.name}>
+                            <div className="flex items-center justify-between gap-2 text-sm">
+                              <span className="truncate" title={role.name}>
+                                {role.name}
+                              </span>
+                              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                                {role.count} · {pct}%
+                              </span>
+                            </div>
+                            <Progress
+                              value={pct}
+                              aria-label={`${role.name} share`}
+                              className="mt-1.5 h-1.5"
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </DashboardList>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="mt-4 grid gap-4 xl:grid-cols-3">
+            <Card className="border-border/70 xl:col-span-2">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold">Audit activity</h2>
+                    <p className="text-xs text-muted-foreground">
+                      {(s?.audit.total ?? 0).toLocaleString()} events recorded
+                    </p>
+                  </div>
+                  <Link
+                    to="/superadmin/audit"
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Open audit log
+                  </Link>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load audit activity. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 312 }} className="mt-4">
+                    <ListSkeleton items={5} />
+                  </div>
+                ) : (s?.audit.recent.length ?? 0) === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    No audit activity recorded yet.
+                  </p>
+                ) : (
+                  <DashboardList rowHeight={52} visibleRows={6} className="mt-4">
+                    <ul className="space-y-1">
+                      {s?.audit.recent.map((entry) => (
+                        <li key={entry.id} className="flex items-center gap-3">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${severityDotClass(entry.severity)}`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-sm font-medium" title={entry.action}>
+                                {entry.action}
+                              </p>
+                              <Badge
+                                variant="outline"
+                                className={severityBadgeClass(entry.severity)}
+                              >
+                                {entry.severity}
+                              </Badge>
+                            </div>
+                            <p className="truncate text-xs text-muted-foreground">{entry.user}</p>
+                          </div>
+                          <span
+                            className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+                            title={absoluteTime(entry.timestamp)}
+                          >
+                            {relativeTime(entry.timestamp)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </DashboardList>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 xl:col-span-1">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-display text-base font-bold">Departments</h2>
+                  <Link
+                    to="/superadmin/dept-pos"
+                    search={{ highlight: undefined }}
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Manage
+                  </Link>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load departments. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 260 }} className="mt-4">
+                    <ListSkeleton items={4} />
+                  </div>
+                ) : departments.length === 0 ? (
+                  <p className="mt-4 text-sm text-muted-foreground">No departments yet.</p>
+                ) : (
+                  <DashboardList rowHeight={52} visibleRows={5} className="mt-4">
+                    <ul className="space-y-2">
+                      {departments.map((dept) => (
+                        <li key={dept.name} className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium" title={dept.name}>
+                              {dept.name}
+                            </p>
+                            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full bg-primary/70"
+                                style={{
+                                  width: `${maxStaff > 0 ? Math.round((dept.staff / maxStaff) * 100) : 0}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-semibold tabular-nums">{dept.staff}</p>
+                            <p className="text-[11px] text-muted-foreground">{dept.open} open</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </DashboardList>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }
