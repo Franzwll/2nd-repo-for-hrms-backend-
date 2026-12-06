@@ -136,6 +136,9 @@ function SuperAdminDashboard() {
     .sort((a, b) => b.count - a.count);
   const roleBase = roleRows.reduce((sum, role) => sum + role.count, 0) || 1;
 
+  const departments = [...(s?.departments ?? [])].sort((a, b) => b.staff - a.staff);
+  const maxStaff = departments.reduce((max, dept) => Math.max(max, dept.staff), 0);
+
   return (
     <div>
       <PageHeader
@@ -407,6 +410,55 @@ function SuperAdminDashboard() {
                       >
                         {relativeTime(entry.timestamp)}
                       </span>
+                    </li>
+                  ))}
+                </ul>
+              </DashboardList>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-4">
+        <Card className="border-border/70">
+          <CardContent className="p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-base font-bold">Departments</h2>
+              <Link
+                to="/superadmin/dept-pos"
+                search={{ highlight: undefined }}
+                className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                Manage
+              </Link>
+            </div>
+
+            {loading ? (
+              <ListSkeleton items={4} className="mt-4" />
+            ) : departments.length === 0 ? (
+              <p className="mt-4 text-sm text-muted-foreground">No departments yet.</p>
+            ) : (
+              <DashboardList rowHeight={52} visibleRows={5} className="mt-4">
+                <ul className="space-y-2">
+                  {departments.map((dept) => (
+                    <li key={dept.name} className="flex items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium" title={dept.name}>
+                          {dept.name}
+                        </p>
+                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full bg-primary/70"
+                            style={{
+                              width: `${maxStaff > 0 ? Math.round((dept.staff / maxStaff) * 100) : 0}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-semibold tabular-nums">{dept.staff}</p>
+                        <p className="text-[11px] text-muted-foreground">{dept.open} open</p>
+                      </div>
                     </li>
                   ))}
                 </ul>
