@@ -49,6 +49,12 @@ function relativeTime(iso: string | null): string {
   return formatDistanceToNow(then, { addSuffix: true });
 }
 
+function absoluteTime(iso: string | null): string | undefined {
+  if (!iso) return undefined;
+  const then = new Date(iso);
+  return Number.isNaN(then.getTime()) ? undefined : then.toLocaleString();
+}
+
 function severityDotClass(severity: string): string {
   if (severity === "Critical") return "bg-destructive";
   if (severity === "Warning") return "bg-warning";
@@ -193,7 +199,7 @@ function SuperAdminDashboard() {
                 {(
                   [
                     { id: "6m", label: "6M" },
-                    { id: "ytd", label: "YTD" },
+                    { id: "ytd", label: "12M" },
                   ] as const
                 ).map((option) => (
                   <button
@@ -213,7 +219,11 @@ function SuperAdminDashboard() {
               </div>
             </div>
 
-            {loading ? (
+            {loadError ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Couldn't load workforce data. Refresh to try again.
+              </p>
+            ) : loading ? (
               <Skeleton
                 className="mt-4 h-64 rounded-xl"
                 aria-busy="true"
@@ -243,6 +253,7 @@ function SuperAdminDashboard() {
                       />
                       <YAxis
                         allowDecimals={false}
+                        domain={[0, (dataMax: number) => Math.max(dataMax, 1)]}
                         fontSize={12}
                         stroke="var(--color-muted-foreground)"
                         tickLine={false}
@@ -329,29 +340,39 @@ function SuperAdminDashboard() {
               </div>
             </div>
 
-            {loading ? (
-              <ListSkeleton items={4} className="mt-4" />
+            {loadError ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Couldn't load system accounts. Refresh to try again.
+              </p>
+            ) : loading ? (
+              <div style={{ height: 276 }} className="mt-4">
+                <ListSkeleton items={4} />
+              </div>
             ) : roleRows.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No system accounts yet.</p>
             ) : (
               <DashboardList rowHeight={46} visibleRows={6} className="mt-4">
                 <ul className="space-y-3">
-                  {roleRows.map((role) => (
-                    <li key={role.name}>
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span className="truncate" title={role.name}>
-                          {role.name}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          {role.count}
-                        </span>
-                      </div>
-                      <Progress
-                        value={Math.round((role.count / roleBase) * 100)}
-                        className="mt-1.5 h-1.5"
-                      />
-                    </li>
-                  ))}
+                  {roleRows.map((role) => {
+                    const pct = Math.round((role.count / roleBase) * 100);
+                    return (
+                      <li key={role.name}>
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <span className="truncate" title={role.name}>
+                            {role.name}
+                          </span>
+                          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                            {role.count} · {pct}%
+                          </span>
+                        </div>
+                        <Progress
+                          value={pct}
+                          aria-label={`${role.name} share`}
+                          className="mt-1.5 h-1.5"
+                        />
+                      </li>
+                    );
+                  })}
                 </ul>
               </DashboardList>
             )}
@@ -377,8 +398,14 @@ function SuperAdminDashboard() {
               </Link>
             </div>
 
-            {loading ? (
-              <ListSkeleton items={5} className="mt-4" />
+            {loadError ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Couldn't load audit activity. Refresh to try again.
+              </p>
+            ) : loading ? (
+              <div style={{ height: 312 }} className="mt-4">
+                <ListSkeleton items={5} />
+              </div>
             ) : (s?.audit.recent.length ?? 0) === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No audit activity recorded yet.</p>
             ) : (
@@ -402,9 +429,7 @@ function SuperAdminDashboard() {
                       </div>
                       <span
                         className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
-                        title={
-                          entry.timestamp ? new Date(entry.timestamp).toLocaleString() : undefined
-                        }
+                        title={absoluteTime(entry.timestamp)}
                       >
                         {relativeTime(entry.timestamp)}
                       </span>
@@ -429,8 +454,14 @@ function SuperAdminDashboard() {
               </Link>
             </div>
 
-            {loading ? (
-              <ListSkeleton items={4} className="mt-4" />
+            {loadError ? (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Couldn't load departments. Refresh to try again.
+              </p>
+            ) : loading ? (
+              <div style={{ height: 260 }} className="mt-4">
+                <ListSkeleton items={4} />
+              </div>
             ) : departments.length === 0 ? (
               <p className="mt-4 text-sm text-muted-foreground">No departments yet.</p>
             ) : (
