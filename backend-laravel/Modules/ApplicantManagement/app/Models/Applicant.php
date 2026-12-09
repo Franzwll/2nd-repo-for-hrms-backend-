@@ -42,6 +42,7 @@ class Applicant extends Model
         'offer_response_note',
         'offer_responded_at',
         'offer_response_recorded_by',
+        'offer_salary',
         'source',
         'resume_file_path',
         'resume_original_name',
@@ -64,6 +65,7 @@ class Applicant extends Model
         'offer_expires_at'        => 'datetime',
         'offer_start_date'        => 'date',
         'offer_responded_at'      => 'datetime',
+        'offer_salary'            => 'decimal:2',
     ];
 
     /* ------------------------------------------------------------------ */
@@ -216,6 +218,11 @@ class Applicant extends Model
         return $this->hasMany(FinalEvaluation::class, 'applicant_id', 'applicant_id');
     }
 
+    public function negotiations(): HasMany
+    {
+        return $this->hasMany(OfferNegotiation::class, 'applicant_id', 'applicant_id');
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(ApplicantDocument::class, 'applicant_id', 'applicant_id');
@@ -272,6 +279,10 @@ class Applicant extends Model
     /** True when a pending offer passed its 7-day response window. */
     public function offerResponseExpired(): bool
     {
+        if ($this->negotiations()->where('status', 'Pending')->exists()) {
+            return false;
+        }
+
         return $this->offer_status === 'Pending'
             && $this->offer_expires_at !== null
             && $this->offer_expires_at->isPast();
@@ -316,6 +327,13 @@ class Applicant extends Model
             return 'Final Evaluation';
         }
 
+        if ($this->assessments()->where('round', 'Final')->exists()
+            || $this->interviews()->where('round', 'Final')
+                ->whereIn('status', ['Scheduled', 'Completed'])
+                ->exists()) {
+            return 'Final Interview';
+        }
+
         if ($this->practicalTests()->exists()) {
             return 'Practical Test';
         }
@@ -344,12 +362,13 @@ class Applicant extends Model
             'Assessed'            => 3,
             'Assessment Test'     => 4,
             'Practical Test'      => 5,
-            'Final Evaluation'    => 6,
-            'Offer'               => 7,
-            'Hired'               => 8,
+            'Final Interview'     => 6,
+            'Final Evaluation'    => 7,
+            'Offer'               => 8,
+            'Hired'               => 9,
         ];
 
-        $active = ['Screened', 'Accepted', 'Interview Scheduled', 'Assessed', 'Assessment Test', 'Practical Test', 'Final Evaluation'];
+        $active = ['Screened', 'Accepted', 'Interview Scheduled', 'Assessed', 'Assessment Test', 'Practical Test', 'Final Interview', 'Final Evaluation'];
 
         if ($this->stage === 'Rejected') {
             $failedStage = $this->rejectedAtStage();

@@ -27,6 +27,7 @@ class StoreInterviewRequest extends FormRequest
             'zoom_continue_url'       => ['nullable', 'string', 'max:2000'],
             'zoom_password'           => ['nullable', 'string', 'max:64'],
             'status'                  => ['sometimes', 'string', 'in:Scheduled,Completed,No Show'],
+            'round'                   => ['sometimes', 'string', 'in:Initial,Final'],
         ];
     }
 }

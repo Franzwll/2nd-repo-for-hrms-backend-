@@ -140,7 +140,6 @@ def validate(profile: Dict, required_information: List[str] | None = None,
             "note": "Value exists but fails expected format validation.",
         })
 
-    unrecognized_skills = profile.get("job_roles", {}).get("unrecognized", [])
     role_unrecognized = [
         {"type": "UNRECOGNIZED_JOB_ROLE", "detail": r,
          "note": "Not found in system reference data; flagged for manual review only."}
@@ -185,9 +184,9 @@ def analyze_with_certifications(
     issues = list(validation.get("credential_issues", []))
     analysis_rows: List[Dict] = []
 
-    applicant_certs = list(profile.get("certifications", [])) + [
-        c for c in validation.get("skill_analysis", {}).get("unrecognized", [])
-    ]
+    # profile["certifications"] already holds recognized + unrecognized
+    # certifications; skills are not credential evidence.
+    applicant_certs = list(profile.get("certifications", []))
 
     def norm(v: str) -> str:
         return re.sub(r"\s+", " ", v.strip().lower())

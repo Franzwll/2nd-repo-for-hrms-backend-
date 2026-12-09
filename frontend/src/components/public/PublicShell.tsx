@@ -1,6 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail, MapPin, Menu, Phone, X } from "lucide-react";
 
 import { Logo } from "@/components/brand/Logo";
@@ -26,12 +26,38 @@ const legalLinks = [
 
 export function PublicShell({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
   const { company } = useCompany();
-  // Public pages are always light. (Previously this called applyInitialTheme()
-  // in a passive effect, which ran AFTER each page's useLightOnly layout
-  // effect and re-applied the stored/OS dark theme — black nav/sections and
-  // a washed-out hero whenever the OS or stored preference was dark.)
+  // Public pages are always light.
   useLightOnly();
-  const [menuOpen, setMenuOpen] = useState(false);
+
+  const [menuOpen, setMenuOpen] = useState<boolean>(false);
+  const [isScrolled, setIsScrolled] = useState<boolean>(false);
+
+  // Check if the user is on the Home page ("/")
+  const pathname: string = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  const isHome: boolean = pathname === "/";
+
+  // Watch the scrollbar when on the Home page
+  useEffect(() => {
+    setMenuOpen(false);
+
+    if (!isHome) {
+      setIsScrolled(false);
+      return;
+    }
+
+    const handleScroll = (): void => {
+      setIsScrolled(window.scrollY > 60);
+    };
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [isHome, pathname]);
+
+  // Only make the topbar transparent on Home AND at the very top
+  const isTransparent: boolean = isHome && !isScrolled;
 
   // Bare mode: logo + content only (e.g. assessment test link).
   // Hides nav links, Login, footer, and chatbot.
@@ -53,14 +79,26 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
   return (
     <div className="flex min-h-screen w-full min-w-0 flex-col overflow-x-clip bg-background">
-<header className="sticky top-0 z-40 border-b border-border/40 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 md:px-8">
+      <header
+        className={`top-0 inset-x-0 z-40 transition-all duration-300 ease-in-out ${
+          isHome ? "fixed" : "sticky"
+        } ${
+          isTransparent
+            ? "border-none bg-transparent text-white shadow-none"
+            : "border-b bg-background/85 text-foreground backdrop-blur-md"
+        }`}
+      >
+        <div className="mx-auto flex h-22 max-w-7xl items-center justify-between px-4 md:px-8">
           <Link
             to="/"
-            className="shrink-0 transition-opacity hover:opacity-85"
+            className={`shrink-0 transition-opacity hover:opacity-85 ${
+              isTransparent
+                ? "text-white [&_*]:!text-white [&_img]:brightness-0 [&_img]:invert"
+                : ""
+            }`}
             onClick={() => setMenuOpen(false)}
           >
-            <Logo mark="maroon" />
+            <Logo mark={isTransparent ? "white" : "maroon"} />
           </Link>
 
           {/* Clean Typographic Nav */}
@@ -70,8 +108,16 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
                 key={l.to}
                 to={l.to}
                 activeOptions={{ exact: l.to === "/" }}
-                className="text-sm text-muted-foreground transition-colors hover:text-foreground"
-                activeProps={{ className: "font-medium text-foreground" }}
+                className={`text-sm transition-colors ${
+                  isTransparent
+                    ? "text-white/85 hover:text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                activeProps={{
+                  className: isTransparent
+                    ? "font-medium text-white"
+                    : "font-medium text-foreground",
+                }}
               >
                 {l.label}
               </Link>
@@ -87,7 +133,14 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
           {/* Mobile Controls */}
           <div className="flex items-center gap-2 lg:hidden">
-            <Button asChild size="sm" variant="ghost" className="rounded-full text-xs">
+            <Button
+              asChild
+              size="sm"
+              variant="ghost"
+              className={`rounded-full text-xs ${
+                isTransparent ? "text-white hover:bg-white/10 hover:text-white" : ""
+              }`}
+            >
               <Link to="/login">Login</Link>
             </Button>
             <button
@@ -95,7 +148,11 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="grid h-9 w-9 place-items-center rounded-full text-foreground transition-colors hover:bg-muted/60"
+              className={`grid h-9 w-9 place-items-center rounded-full transition-colors ${
+                isTransparent
+                  ? "text-white hover:bg-white/10"
+                  : "text-foreground hover:bg-muted/60"
+              }`}
             >
               {menuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -104,7 +161,13 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
         {/* Minimal Mobile Menu */}
         {menuOpen && (
-          <div className="border-t border-border/40 bg-background/95 px-4 py-4 backdrop-blur-md lg:hidden">
+          <div
+            className={`border-t px-4 py-4 backdrop-blur-md lg:hidden ${
+              isTransparent
+                ? "border-white/15 bg-black/85"
+                : "border-border/40 bg-background/95"
+            }`}
+          >
             <nav aria-label="Mobile navigation" className="flex flex-col space-y-1">
               {links.map((l) => (
                 <Link
@@ -112,8 +175,16 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
                   to={l.to}
                   activeOptions={{ exact: l.to === "/" }}
                   onClick={() => setMenuOpen(false)}
-                  className="rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-                  activeProps={{ className: "font-medium text-foreground" }}
+                  className={`rounded-lg px-3 py-2 text-sm transition-colors ${
+                    isTransparent
+                      ? "text-white/85 hover:text-white"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  activeProps={{
+                    className: isTransparent
+                      ? "font-medium text-white"
+                      : "font-medium text-foreground",
+                  }}
                 >
                   {l.label}
                 </Link>
@@ -124,6 +195,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
       </header>
 
       <main className="flex-1">{children}</main>
+
       <footer className="border-t border-border/70 bg-secondary/35">
         <div className="mx-auto grid max-w-7xl gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
           {/* Brand Column */}

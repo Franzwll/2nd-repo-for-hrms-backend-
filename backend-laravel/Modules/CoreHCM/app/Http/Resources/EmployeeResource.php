@@ -32,6 +32,7 @@ class EmployeeResource extends JsonResource
             'position_id' => $this->position_id,
             'position_title' => $this->position?->title,
             'salary_grade_id' => $this->salary_grade_id,
+            'monthly_rate' => $this->monthly_rate !== null ? (float) $this->monthly_rate : null,
             'salary_step' => $this->salary_step,
             'supervisor_employee_id' => $this->supervisor_employee_id,
             'employment_type' => $this->employment_type,

@@ -60,17 +60,43 @@ def analyze_resume_text(
             "note": "Internal timeline or credential coherence check failed. Requires HR manual review.",
         })
 
-    # Merge verification flags into review_flags
+    # Merge verification flags into review_flags using the same object shape
+    # profile_builder.validate() emits ({type, detail, note}).
+    review_flags = validation.setdefault("review_flags", [])
     for flag in verification.get("flags", []):
-        flag_text = f"[{flag['severity']}] {flag['check'].replace('_', ' ').title()}: {flag['detail']}"
-        if "review_flags" not in validation:
-            validation["review_flags"] = []
-        if flag_text not in validation["review_flags"]:
-            validation["review_flags"].append(flag_text)
+        entry = {
+            "type": "CREDENTIAL_VERIFICATION",
+            "severity": flag.get("severity"),
+            "detail": flag.get("detail"),
+            "note": (
+                f"Automated credential check '{str(flag.get('check', '')).replace('_', ' ')}'; "
+                "flagged for manual review only."
+            ),
+        }
+        duplicate = any(
+            isinstance(existing, dict)
+            and existing.get("type") == entry["type"]
+            and existing.get("detail") == entry["detail"]
+            for existing in review_flags
+        )
+        if not duplicate:
+            review_flags.append(entry)
+
+    # A years-of-experience figure with no dated employment behind it is a
+    # claim, not evidence, so HR sees it flagged instead of trusting it.
+    if extraction.get("experience_source") == "claimed_phrase":
+        review_flags.append({
+            "type": "UNVERIFIED_EXPERIENCE_CLAIM",
+            "detail": (
+                f"{extraction.get('estimated_years_experience')} years of experience claimed in the "
+                "resume text, with no dated employment history to confirm it."
+            ),
+            "note": "Claim kept as-is; flagged for manual review only.",
+        })
 
     classification = screening.full_classification(
         profile, validation, parsed_requirements, open_jobs, screening_settings,
-        document_verifications=document_verifications,
+        document_verifications=document_verifications, references=references,
     )
 
     return {

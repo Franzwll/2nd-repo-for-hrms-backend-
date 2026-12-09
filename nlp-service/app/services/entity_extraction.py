@@ -130,7 +130,10 @@ DEGREE_PATTERNS = [
     re.compile(r"\b(master(?:'s)?(?:\s+of\s+science|\s+of\s+arts)?(?:\s+degree)?|m\.?s\.?|mba)\s+(?:in|of)\s+[^,\n;]{3,60}", re.I),
     re.compile(r"\b(bachelor\s+of\s+[a-z\s&/]{3,60})", re.I),
     re.compile(r"\b(b\.?s\.?\s+in\s+[a-z\s&/]{3,60}|b\.?a\.?\s+in\s+[a-z\s&/]{3,60})", re.I),
-    re.compile(r"\b(vocational(?:\s*(?:course|diploma|training|program))(?:\s+(?:in|of)\s+[a-z\s&/,-]{3,50})?)\b", re.I),
+    re.compile(
+        r"\b(vocational(?:\s*/\s*tesda)?(?:\s+[a-z&/-]+){0,3}\s+(?:course|diploma|training|program|certificate|graduate)(?:\s+(?:in|of)\s+[a-z\s&/,-]{3,50})?|vocational\s*/\s*tesda(?:\s+(?:in|of)\s+[a-z\s&/,-]{3,50})?)\b",
+        re.I,
+    ),
     re.compile(r"\b(college\s+level(?:\s*,\s*[a-z\s&/,-]{3,50})?|college\s+undergraduate)\b", re.I),
     re.compile(r"\b(diploma\s+(?:in|of)\s+[a-z\s,&-]{3,60})", re.I),
     re.compile(r"\b(vocational\s+diploma\s+(?:in|of)\s+[a-z\s,&-]{3,60})", re.I),
@@ -280,6 +283,16 @@ _DEGREE_TAIL_CUT_RE = re.compile(
     r"Food\s+Handler|Training\s+Certificate|Certificate\s+of)\b.*$",
     re.I,
 )
+
+
+def _strip_degree_tail(value: str) -> str:
+    """Strips merged certification tails while preserving 'Vocational / TESDA ...'."""
+    cleaned = value.strip(" ,-–—")
+    voc_match = re.match(r"^\s*vocational\s*/\s*tesda\b", cleaned, re.I)
+    if voc_match:
+        tail = _DEGREE_TAIL_CUT_RE.search(cleaned, pos=voc_match.end())
+        return cleaned[: tail.start()].strip(" ,-–—") if tail else cleaned
+    return _DEGREE_TAIL_CUT_RE.sub("", cleaned).strip(" ,-–—")
 
 # Duty prose merged onto an education row by column interleave
 # ("... Restaurant . Assisted head bartenders with liquor ...").
@@ -463,7 +476,7 @@ class EntityExtractor:
         titles, orgs, work_history = self._extract_titles_and_orgs(
             text, sections, head_text, roles_ref
         )
-        experience = self._estimate_experience(text, sections)
+        experience, experience_source = self._experience_estimate(text, sections)
         skills = self._extract_skills(text, sections, skills_ref)
         certifications = self._extract_certifications(text, sections, certs_ref)
 
@@ -523,6 +536,9 @@ class EntityExtractor:
             "entities": entities,
             "sections_detected": sorted(sections.keys()),
             "estimated_years_experience": experience,
+            # Where the number came from: dated employment history, an
+            # uncorroborated claim in the text, or nowhere.
+            "experience_source": experience_source,
             # Same figure expressed in whole months, so downstream consumers can
             # show "10 years 4 months" without re-deriving it from the decimal.
             "estimated_experience_months": int(round(experience * 12)),
@@ -1355,8 +1371,7 @@ class EntityExtractor:
                 for pattern in DEGREE_PATTERNS:
                     m = pattern.search(line)
                     if m:
-                        clean_deg = m.group(0).strip(" ,-–—")
-                        clean_deg = _DEGREE_TAIL_CUT_RE.sub("", clean_deg).strip(" ,-–—")
+                        clean_deg = _strip_degree_tail(m.group(0))
                         add(clean_deg, "section_rule")
                         matched_deg = True
                         break
@@ -1370,7 +1385,7 @@ class EntityExtractor:
             for pattern in DEGREE_PATTERNS:
                 m = pattern.search(text)
                 if m:
-                    clean_deg = _DEGREE_TAIL_CUT_RE.sub("", m.group(0).strip(" ,-–—")).strip(" ,-–—")
+                    clean_deg = _strip_degree_tail(m.group(0))
                     add(clean_deg, "section_rule")
                     break
 
@@ -1469,7 +1484,7 @@ class EntityExtractor:
         flat_text = re.sub(r"\s+", " ", text)
         for canonical, aliases in skills_ref.items():
             for variant in [canonical] + aliases:
-                pattern = r"\b" + r"\s+".join(re.escape(part) for part in variant.split()) + r"\b"
+                pattern = r"(?<!\w)" + r"\s+".join(re.escape(part) for part in variant.split()) + r"(?!\w)"
                 if re.search(pattern, flat_text, re.I):
                     add(canonical, "reference_scan")
                     break
@@ -1510,7 +1525,7 @@ class EntityExtractor:
         results: List[str] = []
 
         _CERT_KEEP_RE = re.compile(
-            r"\b(certificat|certif(?:ied|ies|ying|y)|licen[cs]e|training|nc\s*(?:i{1,3}|iv|1-4)|tesda|"
+            r"\b(certificat(?:e|ion|ions|es|ing)?|certif(?:ied|ies|ying|y)|licen[cs]e|training|nc\s*(?:i{1,3}|iv|1-4)|tesda|"
             r"specialist|course|diploma|competency|workshop|seminar|accredited)\b",
             re.I,
         )
@@ -1523,6 +1538,28 @@ class EntityExtractor:
             r"(%|revenue|increas|tripadvisor|patrons|months?|accuracy|mentions)",
             re.I,
         )
+        # Employer, place and month words are never part of a credential name.
+        _ORG_OR_DATE_RE = re.compile(
+            r"\b(hotel|resort|restaurant|suites|inn|company|garden|grand|"
+            r"peninsula|primea|manila|january|february|march|april|may|june|"
+            r"july|august|september|october|november|december)\b",
+            re.I,
+        )
+        # Role words are ambiguous: "Assistant Restaurant Manager" is a job
+        # title leaking in from the experience section, but "Food Safety
+        # Manager" is a real credential. Only title shapes are rejected —
+        # a role word leading the line, a seniority/shift modifier in front
+        # of it, or a bare two-word role.
+        _ROLE_WORD_RE = re.compile(
+            r"\b(bartender|mixologist|barback|bar attendant|receptionist|"
+            r"manager|supervisor|clerk|server|cook|chef)\b",
+            re.I,
+        )
+        _TITLE_MODIFIERS = {
+            "assistant", "senior", "junior", "head", "lead", "floor", "shift",
+            "duty", "sous", "executive", "general", "department", "area",
+            "store", "branch", "outlet", "station", "kitchen", "front",
+        }
 
         def add(canonical: str, source: str):
             clean = canonical.strip(" .,-;:|–—✓▸◆►▹●•·")
@@ -1553,17 +1590,15 @@ class EntityExtractor:
                 # Job titles, school names and addresses ("Lead Bartender &
                 # Mixologist Makati City ...", "Centro Escolar University ...")
                 # leak in from adjacent lines — credential names never name
-                # a city, an employer, a month, or a role.
+                # a city, an employer or a month.
                 if any(re.search(rf"\b{re.escape(c)}\b", clean, re.I) for c in _PH_CITIES):
                     return
-                if re.search(
-                    r"\b(bartender|mixologist|barback|bar attendant|receptionist|"
-                    r"manager|supervisor|clerk|server|cook|chef|hotel|resort|"
-                    r"restaurant|suites|inn|company|garden|grand|peninsula|"
-                    r"primea|manila|january|february|march|april|may|june|"
-                    r"july|august|september|october|november|december)\b",
-                    clean,
-                    re.I,
+                if _ORG_OR_DATE_RE.search(clean):
+                    return
+                if _ROLE_WORD_RE.search(clean) and (
+                    len(words) <= 2
+                    or words[0].lower() in _TITLE_MODIFIERS
+                    or bool(_ROLE_WORD_RE.match(words[0]))
                 ):
                     return
                 # Lone fragments ("Graduated", "November") carry no credential
@@ -1668,7 +1703,7 @@ class EntityExtractor:
 
         for canonical, aliases in certs_ref.items():
             for variant in [canonical] + aliases:
-                if re.search(rf"\b{re.escape(variant)}\b", text, re.I):
+                if re.search(rf"(?<!\w){re.escape(variant)}(?!\w)", text, re.I):
                     add(canonical, "reference_scan")
                     break
 
@@ -1700,7 +1735,8 @@ class EntityExtractor:
             "january", "february", "march", "april", "may", "june",
             "july", "august", "september", "october", "november", "december",
             "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-            "present", "current", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025",
+            "present", "current",
+            *(str(y) for y in range(2015, date.today().year + 2)),
         }
         # Verb openings that mark a duty bullet rather than a title line.
         # Covers base / third-person / past / -ing forms seen in hospitality
@@ -1875,7 +1911,6 @@ class EntityExtractor:
                 return False
             if seg.endswith((".", ";", ",")):
                 return False
-            low = seg.lower()
             if _starts_with_bullet_verb(seg):
                 return False
             return is_clean_title(seg)
@@ -2471,7 +2506,7 @@ class EntityExtractor:
         if not titles:
             for canonical, aliases in roles_ref.items():
                 for variant in [canonical] + aliases:
-                    if re.search(rf"\b{re.escape(variant)}\b", text, re.I):
+                    if re.search(rf"(?<!\w){re.escape(variant)}(?!\w)", text, re.I):
                         add_title(canonical, "reference_scan")
                         break
 
@@ -2486,6 +2521,11 @@ class EntityExtractor:
     # ------------------------------------------------------------------
 
     def _estimate_experience(self, text: str, sections: Dict[str, str]) -> float:
+        """Legacy wrapper kept for test compatibility — prefer ``_experience_estimate``."""
+        return self._experience_estimate(text, sections)[0]
+
+    def _experience_estimate(self, text: str, sections: Dict[str, str]) -> Tuple[float, str]:
+        """Returns (years, source) where source is dated_history | claimed_phrase | none."""
         ranges: List[Tuple[date, date]] = []
         today = date.today()
 
@@ -2543,10 +2583,16 @@ class EntityExtractor:
                 if phrase_years > 0
                 else range_years
             )
-        else:
+            source = "dated_history"
+        elif phrase_years > 0:
+            # Nothing dated to confirm the claim, so the number is unverified.
             years = phrase_years
+            source = "claimed_phrase"
+        else:
+            years = 0.0
+            source = "none"
 
-        return min(years, 45.0)
+        return min(years, 45.0), source
 
 
 _extractor: Optional[EntityExtractor] = None

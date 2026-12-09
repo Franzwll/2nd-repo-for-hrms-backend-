@@ -133,6 +133,7 @@ import {
   type ApiPromotionRequest,
   type ApiSalaryGrade,
 } from "@/lib/api";
+import { AssessmentQuestionBank } from "./core-hcm/AssessmentQuestionBank";
 
 const initialsOf = (name: string) =>
   name
@@ -574,6 +575,7 @@ function toUiPosition(p: ApiPosition, sGrades: ApiSalaryGrade[]): Position {
       : p.salary_grade || "",
     requires_assessment: p.requires_assessment ?? false,
     requires_practical: p.requires_practical ?? false,
+    requires_final_interview: p.requires_final_interview ?? false,
   };
 }
 
@@ -4088,6 +4090,7 @@ function DepartmentAndPositionManager({
   const [posSGrade, setPosSGrade] = useState("SG-05");
   const [posRequiresAssessment, setPosRequiresAssessment] = useState(false);
   const [posRequiresPractical, setPosRequiresPractical] = useState(false);
+  const [posRequiresFinalInterview, setPosRequiresFinalInterview] = useState(false);
 
   const [pendingConfirmSave, setPendingConfirmSave] = useState<{ type: "dept" | "pos" } | null>(
     null,
@@ -4108,6 +4111,9 @@ function DepartmentAndPositionManager({
   const [reqUrgency, setReqUrgency] = useState("Normal");
   const [reqJustification, setReqJustification] = useState("");
   const [reqCountEdits, setReqCountEdits] = useState<Record<string, string>>({});
+
+  /* Assessment Question Bank dialog state */
+  const [assessmentBankPosition, setAssessmentBankPosition] = useState<Position | null>(null);
 
   const deptPositions = useMemo(
     () => posList.filter((p) => p.department === reqDialogDept),
@@ -4201,6 +4207,7 @@ function DepartmentAndPositionManager({
   const [origPosSGrade, setOrigPosSGrade] = useState("");
   const [origPosRequiresAssessment, setOrigPosRequiresAssessment] = useState(false);
   const [origPosRequiresPractical, setOrigPosRequiresPractical] = useState(false);
+  const [origPosRequiresFinalInterview, setOrigPosRequiresFinalInterview] = useState(false);
 
   const deptHasChanges =
     deptCode !== origDeptCode || deptName !== origDeptName || deptHead !== origDeptHead;
@@ -4211,7 +4218,8 @@ function DepartmentAndPositionManager({
     posTarget !== origPosTarget ||
     posSGrade !== origPosSGrade ||
     posRequiresAssessment !== origPosRequiresAssessment ||
-    posRequiresPractical !== origPosRequiresPractical;
+    posRequiresPractical !== origPosRequiresPractical ||
+    posRequiresFinalInterview !== origPosRequiresFinalInterview;
 
   const getDerivedStaffCount = (deptName: string) => {
     return posList
@@ -4308,6 +4316,7 @@ function DepartmentAndPositionManager({
           headcount: Number(posTarget) || 1,
           requires_assessment: posRequiresAssessment,
           requires_practical: posRequiresPractical,
+          requires_final_interview: posRequiresFinalInterview,
         });
         toast.success(`Position ${posTitle} added to ${posDept}.`);
       } else if (editingPos) {
@@ -4327,6 +4336,7 @@ function DepartmentAndPositionManager({
           headcount: Number(posTarget),
           requires_assessment: posRequiresAssessment,
           requires_practical: posRequiresPractical,
+          requires_final_interview: posRequiresFinalInterview,
         });
         toast.success(`Position ${posTitle} updated.`);
       }
@@ -4389,28 +4399,6 @@ function DepartmentAndPositionManager({
                       onChange={(e) => setDeptTableSearch(e.target.value)}
                     />
                   </div>
-                  {role === "superadmin" && (
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setDeptCode(`DEP-0${deptList.length + 1}`);
-                        setDeptName("");
-                        setDeptHead("");
-                        setIsNewDept(true);
-                        setEditingDept({
-                          code: "",
-                          name: "",
-                          description: "",
-                          head: "Unassigned",
-                          staff: 0,
-                          openRequisitions: 0,
-                          budget: 0,
-                        });
-                      }}
-                    >
-                      <Plus className="mr-1.5 h-4 w-4" /> Add Department
-                    </Button>
-                  )}
                 </div>
               </div>
             </CardHeader>
@@ -4608,6 +4596,7 @@ function DepartmentAndPositionManager({
                         setPosSGrade("SG-05");
                         setPosRequiresAssessment(false);
                         setPosRequiresPractical(false);
+                        setPosRequiresFinalInterview(false);
                         setIsNewPos(true);
                         setEditingPos({
                           id: "",
@@ -4736,6 +4725,7 @@ function DepartmentAndPositionManager({
                                     setPosSGrade(p.salaryBand.split(" ")[0] || "SG-05");
                                     setPosRequiresAssessment(p.requires_assessment ?? false);
                                     setPosRequiresPractical(p.requires_practical ?? false);
+                                    setPosRequiresFinalInterview(p.requires_final_interview ?? false);
                                     setOrigPosTitle(p.title);
                                     setOrigPosDept(p.department);
                                     setOrigPosLevel(p.level);
@@ -4743,11 +4733,23 @@ function DepartmentAndPositionManager({
                                     setOrigPosSGrade(p.salaryBand.split(" ")[0] || "SG-05");
                                     setOrigPosRequiresAssessment(p.requires_assessment ?? false);
                                     setOrigPosRequiresPractical(p.requires_practical ?? false);
+                                    setOrigPosRequiresFinalInterview(p.requires_final_interview ?? false);
                                     setIsNewPos(false);
                                   }}
                                 >
                                   <Pencil className="mr-1 h-3 w-3" /> Edit
                                 </Button>
+                                {p.requires_assessment && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-8 px-3 text-xs border-primary/40 hover:bg-primary/5"
+                                    onClick={() => setAssessmentBankPosition(p)}
+                                    title="Manage Assessment Question Bank"
+                                  >
+                                    <ClipboardList className="mr-1 h-3 w-3" /> Questions
+                                  </Button>
+                                )}
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -5056,6 +5058,21 @@ function DepartmentAndPositionManager({
                   onCheckedChange={(v) => setPosRequiresPractical(v)}
                 />
               </div>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-primary" />
+                  <div>
+                    <p className="text-xs font-medium">Final Interview</p>
+                    <p className="text-[10px] text-muted-foreground">
+                      Second-round panel for high-level roles.
+                    </p>
+                  </div>
+                </div>
+                <Switch
+                  checked={posRequiresFinalInterview}
+                  onCheckedChange={(v) => setPosRequiresFinalInterview(v)}
+                />
+              </div>
             </div>
 
             <DialogFooter>
@@ -5288,6 +5305,30 @@ function DepartmentAndPositionManager({
                 </div>
               )}
             </div>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* ASSESSMENT QUESTION BANK DIALOG */}
+      {assessmentBankPosition && (
+        <Dialog
+          open={!!assessmentBankPosition}
+          onOpenChange={(open) => !open && setAssessmentBankPosition(null)}
+        >
+          <DialogContent className="sm:max-w-6xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ClipboardList className="h-5 w-5 text-primary" />
+                Assessment Question Bank
+              </DialogTitle>
+              <DialogDescription>
+                Manage assessment questions for {assessmentBankPosition.title}
+              </DialogDescription>
+            </DialogHeader>
+            <AssessmentQuestionBank
+              positionId={posIdByCode.get(assessmentBankPosition.id) || 0}
+              positionTitle={assessmentBankPosition.title}
+            />
           </DialogContent>
         </Dialog>
       )}

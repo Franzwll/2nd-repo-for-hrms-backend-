@@ -34,6 +34,11 @@
               <p style="margin:0 0 16px;font-size:14px;color:#4b5563;line-height:1.6;">
                 We have reviewed your profile and resume at Oxford Suites Makati. We are impressed by your qualifications and would like to offer/refer you to an exciting opening as <strong>{{ $offeredPosition }}</strong>.
               </p>
+              @if(!empty($monthlyWage))
+              <p style="margin:0 0 16px;font-size:14px;color:#4b5563;line-height:1.6;">
+                The offered monthly wage is <strong>PHP {{ $monthlyWage }}</strong>.
+              </p>
+              @endif
               @if(!empty($details))
               <div style="background:#fefce8;border:1px solid #fef08a;border-radius:10px;padding:16px;margin:16px 0;">
                 <p style="margin:0 0 8px;font-size:13px;font-weight:bold;color:#854d0e;text-transform:uppercase;letter-spacing:0.05em;">Opportunity Details</p>

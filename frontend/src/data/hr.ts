@@ -84,6 +84,8 @@ export type Position = {
   requires_assessment?: boolean;
   /** Whether this position requires a practical test. */
   requires_practical?: boolean;
+  /** Whether this position requires a final interview. */
+  requires_final_interview?: boolean;
 };
 
 export const positions: Position[] = [

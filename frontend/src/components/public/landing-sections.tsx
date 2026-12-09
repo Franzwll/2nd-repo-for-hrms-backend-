@@ -51,11 +51,6 @@ export function SectionHeading({
       <p className="eyebrow">{eyebrow}</p>
       <h2 className="mt-1 font-display text-3xl font-semibold md:text-4xl">{title}</h2>
       {body ? <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{body}</p> : null}
-      <div
-        className={
-          align === "center" ? "gold-rule mx-auto my-5 max-w-xs" : "gold-rule my-5 max-w-xs"
-        }
-      />
     </div>
   );
 }

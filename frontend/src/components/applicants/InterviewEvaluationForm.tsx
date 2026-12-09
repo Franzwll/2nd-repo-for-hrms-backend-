@@ -172,8 +172,10 @@ export function InterviewEvaluationForm({
 
       <div className="rounded-md border border-border p-3">
         <div>
-          <p className="eyebrow">Computed score</p>
-          <p className="font-display text-3xl font-semibold text-primary">{computedScore}%</p>
+          <p className="text-xs font-semibold text-muted-foreground">Computed score</p>
+          <p className="font-display text-3xl font-semibold tabular-nums text-primary">
+            {computedScore}%
+          </p>
         </div>
       </div>
 

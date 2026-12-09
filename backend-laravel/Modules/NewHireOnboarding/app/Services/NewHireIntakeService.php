@@ -43,6 +43,11 @@ class NewHireIntakeService
 
         $existing = NewHire::where('applicant_id', $applicant->applicant_id)->first();
         if ($existing) {
+            // Fill null offer_salary from the applicant if available
+            if ($existing->offer_salary === null && $applicant->offer_salary !== null) {
+                $existing->update(['offer_salary' => $applicant->offer_salary]);
+                return $existing->fresh();
+            }
             return $existing;
         }
 
@@ -64,6 +69,7 @@ class NewHireIntakeService
             'department_id' => $overrides['department_id'] ?? $jobPost?->department_id,
             'stage'         => 'Pre-onboarding',
             'start_date'    => $startDate,
+            'offer_salary'  => $applicant->offer_salary,
         ]);
 
         AuditLogger::log(
@@ -98,6 +104,7 @@ class NewHireIntakeService
         if ($newHire->employee_id) {
             $linked = Employee::find($newHire->employee_id);
             if ($linked) {
+                self::applyAgreedWage($linked, $newHire);
                 return self::withDocuments($newHire, $linked);
             }
         }
@@ -111,6 +118,7 @@ class NewHireIntakeService
                 $newHire->update(['employee_id' => $existing->employee_id]);
                 SystemUser::where('email', $email)->update(['employee_id' => $existing->employee_id]);
 
+                self::applyAgreedWage($existing, $newHire);
                 return self::withDocuments($newHire, $existing);
             }
         }
@@ -126,7 +134,9 @@ class NewHireIntakeService
         $middle = count($parts) > 2 ? implode(' ', array_slice($parts, 1, -1)) : null;
 
         try {
-            $employee = DB::transaction(function () use ($newHire, $first, $middle, $last, $employmentType) {
+            $gradeId = $newHire->position_id ? Position::where('position_id', $newHire->position_id)->value('salary_grade_id') : null;
+            
+            $employee = DB::transaction(function () use ($newHire, $first, $middle, $last, $employmentType, $gradeId) {
                 return Employee::create([
                     'employee_code'       => app(EmployeeLifecycleService::class)->generateEmployeeCode(),
                     'first_name'          => $first,
@@ -140,6 +150,8 @@ class NewHireIntakeService
                     'date_hired'          => $newHire->start_date ?? now(),
                     'status'              => 'Active',
                     'onboarding_complete' => false,
+                    'monthly_rate'        => $newHire->offer_salary,
+                    'salary_grade_id'     => $gradeId,
                 ]);
             });
         } catch (\Throwable $e) {
@@ -295,6 +307,30 @@ class NewHireIntakeService
                 'email' => $email,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Applies the agreed wage from the new hire to the employee record.
+     * Only fills null fields — existing values are never overwritten.
+     */
+    public static function applyAgreedWage(Employee $employee, NewHire $newHire): void
+    {
+        $updates = [];
+        
+        if ($employee->monthly_rate === null && $newHire->offer_salary !== null) {
+            $updates['monthly_rate'] = $newHire->offer_salary;
+        }
+        
+        if ($employee->salary_grade_id === null && $newHire->position_id) {
+            $gradeId = Position::where('position_id', $newHire->position_id)->value('salary_grade_id');
+            if ($gradeId !== null) {
+                $updates['salary_grade_id'] = $gradeId;
+            }
+        }
+        
+        if ($updates !== []) {
+            $employee->forceFill($updates)->save();
         }
     }
 }

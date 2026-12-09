@@ -15,9 +15,13 @@ use Modules\ApplicantManagement\Http\Resources\FinalEvaluationResource;
 use Modules\ApplicantManagement\Models\Applicant;
 use Modules\ApplicantManagement\Models\ApplicantDocument;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
+use Modules\ApplicantManagement\Models\OfferNegotiation;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Services\AssessmentRequirement;
 use Modules\ApplicantManagement\Services\FinalEvaluationScoreService;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
+use Modules\ApplicantManagement\Services\OfferWageBand;
 use Modules\ApplicantManagement\Services\PracticalRequirement;
 use Modules\NewHireOnboarding\Services\NewHireIntakeService;
 use Modules\RecruitmentManagement\Models\JobPost;
@@ -79,15 +83,38 @@ class FinalEvaluationController extends Controller
         // are fallbacks for old rows.
         $requiresAssessment = AssessmentRequirement::required($model->jobPost, null, $model->jobPost?->position);
         $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
+        $requiresFinalInterview = FinalInterviewRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
 
         // Workflow gates (mirror the frontend pipeline order):
-        // 1) Interview assessment — Passed
-        $assessment = $model->assessment()->first();
+        // 1) Interview assessment (Initial round) — Passed
+        $assessment = ApplicantAssessment::where('applicant_id', $applicant)
+            ->where(function ($query) {
+                $query->where('round', 'Initial')->orWhereNull('round');
+            })
+            ->latest('evaluation_id')
+            ->first();
         if (! $assessment || $assessment->result !== 'Passed') {
             return response()->json([
                 'message' => 'Complete the interview assessment (Passed) before the final evaluation.',
             ], 422);
         }
+
+        // 1b) Final interview assessment — required when position toggle is on
+        $finalAssessment = null;
+        if ($requiresFinalInterview) {
+            $finalAssessment = ApplicantAssessment::where('applicant_id', $applicant)
+                ->where('round', 'Final')
+                ->latest('evaluation_id')
+                ->first();
+            if (! $finalAssessment || $finalAssessment->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'Complete the final interview assessment (Passed) before the final evaluation.',
+                ], 422);
+            }
+        }
+
+        // The scored assessment drives interview_score: Final when required, else Initial
+        $scoredAssessment = $requiresFinalInterview ? $finalAssessment : $assessment;
 
         // 2) Assessment test — Passed, but only when the Core HCM position
         // requires it. Non-required positions skip straight to practical/final.
@@ -127,6 +154,8 @@ class FinalEvaluationController extends Controller
         // exists but failed to screen still leaves this true → incomplete.
         $screeningApplicable = $model->latestScreening !== null;
         $interviewScore = $assessment->total_score !== null ? (float) $assessment->total_score : null;
+        $finalInterviewScore = ($requiresFinalInterview && $finalAssessment && $finalAssessment->total_score !== null)
+            ? (float) $finalAssessment->total_score : null;
         // Assessment score only counts when the Core HCM position requires it —
         // non-required positions skip the stage (weight normalized, never zero).
         $assessmentScore = ($requiresAssessment && $test && $test->total_score !== null)
@@ -141,7 +170,9 @@ class FinalEvaluationController extends Controller
             $practicalScore,
             $requiresPractical,
             $requiresAssessment,
-            $screeningApplicable
+            $screeningApplicable,
+            $finalInterviewScore,
+            $requiresFinalInterview
         );
 
         $recommendation = $data['recommendation'];
@@ -205,6 +236,9 @@ class FinalEvaluationController extends Controller
             'screening_status' => $model->latestScreening?->screening_result,
             'interview_score' => $interviewScore,
             'interview_result' => $assessment->result,
+            'final_interview_required' => $requiresFinalInterview,
+            'final_interview_score' => $requiresFinalInterview ? $finalInterviewScore : null,
+            'final_interview_result' => $requiresFinalInterview ? ($finalAssessment?->result) : null,
             'assessment_required' => $requiresAssessment,
             'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
             'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
@@ -213,11 +247,12 @@ class FinalEvaluationController extends Controller
             'practical_test_result' => $requiresPractical ? ($practical?->result) : null,
             'overall_score' => $calc['overall_score'],
             'score_breakdown_json' => [
-                'weights' => $calc['weights'],
-                'applicable_weight' => $calc['applicable_weight'],
-                'overall_score' => $calc['overall_score'],
+                'weights'               => $calc['weights'],
+                'applicable_weight'     => $calc['applicable_weight'],
+                'overall_score'         => $calc['overall_score'],
                 'overall_score_rounded' => $calc['overall_score_rounded'],
-                'breakdown' => $calc['breakdown'],
+                'breakdown'             => $calc['breakdown'],
+                'interview_round'       => $requiresFinalInterview ? 'Final' : 'Initial',
             ],
             'recommendation' => $recommendation,
             'recommended_job_post_id' => $recommendedJobPostId,
@@ -235,6 +270,7 @@ class FinalEvaluationController extends Controller
             // Failed in the Pipeline Overview (no offer was accepted). Any
             // stale pending offer is cleared so the record never reads as
             // "awaiting response" after the decline.
+            OfferService::withdrawPending($model);
             $model->update([
                 'stage'            => 'Rejected',
                 'offer_status'     => null,
@@ -246,6 +282,9 @@ class FinalEvaluationController extends Controller
             // Recommending the candidate supersedes any stale pending offer —
             // staff resend the offer email with the new decision.
             $keepOffer = $model->offer_status === 'Pending';
+            if (! $keepOffer) {
+                OfferService::withdrawPending($model);
+            }
             $model->update([
                 'stage' => in_array($model->stage, ['Offer', 'Hired', 'Rejected'], true)
                     ? $model->stage
@@ -296,6 +335,7 @@ class FinalEvaluationController extends Controller
         $model = Applicant::with(['jobPost'])->findOrFail($applicant);
 
         $data = $request->validate([
+            'salary'  => ['required', 'numeric', 'gt:0'],
             'details' => ['nullable', 'string'],
         ]);
 
@@ -340,7 +380,13 @@ class FinalEvaluationController extends Controller
             return response()->json(['message' => 'Applicant does not have an email address.'], 422);
         }
 
+        $violation = OfferWageBand::violation($model, (float) $data['salary'], $request->user());
+        if ($violation !== null) {
+            return response()->json(['message' => $violation], 422);
+        }
+
         $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
+        $monthlyWage = number_format((float) $data['salary'], 2);
 
         try {
             Mail::to($model->email)->send(new OfferNewJobMail(
@@ -351,6 +397,7 @@ class FinalEvaluationController extends Controller
                 responseDeadline: $expiresAt->timezone('Asia/Manila')
                     ->format('F j, Y (g:i A)'),
                 responseWindowDays: OfferService::RESPONSE_WINDOW_DAYS,
+                monthlyWage: $monthlyWage,
             ));
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::warning("Failed to send offer email to {$model->email}: " . $e->getMessage());
@@ -365,6 +412,7 @@ class FinalEvaluationController extends Controller
             'offer_status'     => 'Pending',
             'offer_sent_at'    => now(),
             'offer_expires_at' => $expiresAt,
+            'offer_salary'     => $data['salary'],
         ]);
 
         AuditLogger::log(
@@ -457,6 +505,8 @@ class FinalEvaluationController extends Controller
                     $model->job_post_id = $final->recommended_job_post_id;
                 }
 
+                OfferService::withdrawPending($model);
+
                 $model->stage = 'Hired';
                 $model->offer_status = 'Accepted';
                 $model->offer_start_date = $data['start_date'];
@@ -514,6 +564,8 @@ class FinalEvaluationController extends Controller
 
             // Declined — failed in the pipeline, no onboarding. Decliners are
             // welcome back anytime: no rejected_at, so no cooldown.
+            OfferService::withdrawPending($model);
+            
             $model->update([
                 'stage'        => 'Rejected',
                 'offer_status' => 'Declined',
@@ -557,6 +609,22 @@ class FinalEvaluationController extends Controller
 
         $model->update($data);
 
+        // When changing to Not Recommended, clear any pending offer and counters
+        if (isset($data['recommendation']) && $data['recommendation'] === 'Not Recommended') {
+            $applicant = $model->applicant;
+            if ($applicant && $applicant->stage === 'Offer' && $applicant->offer_status === 'Pending') {
+                OfferService::withdrawPending($applicant);
+                $applicant->update([
+                    'stage'            => 'Rejected',
+                    'offer_status'     => null,
+                    'offer_sent_at'    => null,
+                    'offer_expires_at' => null,
+                    'offer_salary'     => null,
+                    'rejected_at'      => now(),
+                ]);
+            }
+        }
+
         return response()->json(new FinalEvaluationResource($model->load(['applicant.jobPost.department', 'recommendedJobPost'])));
     }
 
@@ -571,8 +639,17 @@ class FinalEvaluationController extends Controller
         // Core HCM position flags (owner) — same rule as store().
         $requiresAssessment = AssessmentRequirement::required($model->jobPost, null, $model->jobPost?->position);
         $requiresPractical = PracticalRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
+        $requiresFinalInterview = FinalInterviewRequirement::required($model->jobPost, $positionTitle, $model->jobPost?->position);
 
-        $assessment = $model->assessment()->first();
+        $assessment = ApplicantAssessment::where('applicant_id', $model->applicant_id)
+            ->whereIn('round', ['Initial', null])
+            ->latest('evaluation_id')
+            ->first();
+        $finalAssessment = ApplicantAssessment::where('applicant_id', $model->applicant_id)
+            ->where('round', 'Final')
+            ->latest('evaluation_id')
+            ->first();
+        $scoredAssessment = $requiresFinalInterview ? $finalAssessment : $assessment;
         $test = $model->latestAssessmentTest()->first();
         $practical = $model->latestPracticalTest()->first();
 
@@ -582,6 +659,8 @@ class FinalEvaluationController extends Controller
         // the calculation (walk-in / phone applicants are never screened).
         $screeningApplicable = $model->latestScreening !== null;
         $interviewScore = $assessment?->total_score !== null ? (float) $assessment->total_score : null;
+        $finalInterviewScore = ($requiresFinalInterview && $finalAssessment?->total_score !== null)
+            ? (float) $finalAssessment->total_score : null;
         $assessmentScore = ($requiresAssessment && $test?->total_score !== null) ? (float) $test->total_score : null;
         $practicalScore = ($requiresPractical && $practical && $practical->total_score !== null)
             ? (float) $practical->total_score : null;
@@ -593,7 +672,9 @@ class FinalEvaluationController extends Controller
             $practicalScore,
             $requiresPractical,
             $requiresAssessment,
-            $screeningApplicable
+            $screeningApplicable,
+            $finalInterviewScore,
+            $requiresFinalInterview
         );
 
         $blockingDiscrepancies = ApplicantDocument::where('applicant_id', $model->applicant_id)
@@ -601,6 +682,7 @@ class FinalEvaluationController extends Controller
             ->count();
 
         $interviewPassed = $assessment && $assessment->result === 'Passed';
+        $finalInterviewPassed = $finalAssessment && $finalAssessment->result === 'Passed';
         $assessmentPassed = $requiresAssessment ? ($test && $test->result === 'Passed') : true;
         $practicalPassed = $requiresPractical ? ($practical && $practical->result === 'Passed') : null;
 
@@ -609,12 +691,15 @@ class FinalEvaluationController extends Controller
             'position' => $positionTitle,
             'assessment_required' => $requiresAssessment,
             'practical_required' => $requiresPractical,
+            'final_interview_required' => $requiresFinalInterview,
             'screening_applicable' => $screeningApplicable,
             'scores' => [
                 'screening_score' => $screeningScore,
                 'screening_status' => $model->latestScreening?->screening_result,
-                'interview_score' => $interviewScore,
-                'interview_result' => $assessment?->result,
+                'interview_score'        => $interviewScore,
+                'interview_result'       => $assessment?->result,
+                'final_interview_score'  => $requiresFinalInterview ? $finalInterviewScore : null,
+                'final_interview_result' => $requiresFinalInterview ? ($finalAssessment?->result) : null,
                 'assessment_test_score' => $requiresAssessment ? $assessmentScore : null,
                 'assessment_test_result' => $requiresAssessment ? ($test?->result) : null,
                 'practical_test_score' => $requiresPractical ? $practicalScore : null,
@@ -626,12 +711,172 @@ class FinalEvaluationController extends Controller
             'weights' => $calc['weights'],
             'calculation_complete' => $calc['complete'],
             'requirements' => [
-                'interview_passed' => (bool) $interviewPassed,
-                'assessment_passed' => (bool) $assessmentPassed,
-                'practical' => ! $requiresPractical ? 'not_required' : ((bool) $practicalPassed ? 'passed' : 'missing_or_failed'),
-                'all_passed' => (bool) ($interviewPassed && $assessmentPassed && (! $requiresPractical || $practicalPassed)),
+                'interview_passed'          => (bool) $interviewPassed,
+                'final_interview_required'  => $requiresFinalInterview,
+                'final_interview_passed'    => $requiresFinalInterview ? (bool) $finalInterviewPassed : null,
+                'interview_round'           => $requiresFinalInterview ? 'Final' : 'Initial',
+                'assessment_passed'         => (bool) $assessmentPassed,
+                'practical'                 => ! $requiresPractical ? 'not_required' : ((bool) $practicalPassed ? 'passed' : 'missing_or_failed'),
+                'all_passed'                => (bool) ($interviewPassed
+                    && (! $requiresFinalInterview || $finalInterviewPassed)
+                    && $assessmentPassed
+                    && (! $requiresPractical || $practicalPassed)),
             ],
             'blocking_verification_issues' => (int) $blockingDiscrepancies,
         ];
+    }
+
+    /* POST /api/v1/applicants/{applicant}/offer/counter */
+    public function counter(Request $request, int $applicant): JsonResponse
+    {
+        OfferService::expireOverdue();
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'note'   => ['nullable', 'string'],
+        ]);
+
+        $result = DB::transaction(function () use ($applicant, $data) {
+            $model = Applicant::lockForUpdate()->findOrFail($applicant);
+
+            if ($model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+                return ['error' => 'A counter can only be recorded while an offer is awaiting a response.'];
+            }
+
+            if ($model->negotiations()->where('status', 'Pending')->exists()) {
+                return ['error' => 'A counter is already awaiting a decision.'];
+            }
+
+            $round = ((int) $model->negotiations()->max('round')) + 1;
+            $model->negotiations()->create([
+                'round'  => $round,
+                'amount' => $data['amount'],
+                'note'   => $data['note'] ?? null,
+                'status' => 'Pending',
+            ]);
+
+            return ['model' => $model, 'round' => $round];
+        });
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], 422);
+        }
+
+        ['model' => $model, 'round' => $round] = $result;
+
+        AuditLogger::log(
+            action: 'Counter-offer recorded',
+            module: 'Applicant Management',
+            targetType: 'Applicant',
+            targetId: (string) $model->applicant_id,
+            details: "Round {$round} counter of PHP " . number_format((float) $data['amount'], 2) . " recorded for {$model->name}.",
+        );
+
+        return $this->offerResource($model);
+    }
+
+    /* POST /api/v1/applicants/{applicant}/offer/counter/{negotiation}/decision */
+    public function decideCounter(Request $request, int $applicant, int $negotiation): JsonResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', 'string', 'in:accepted,rejected'],
+            'note'     => ['nullable', 'string'],
+        ]);
+
+        $result = DB::transaction(function () use ($applicant, $negotiation, $request, $data) {
+            $model = Applicant::with(['jobPost'])->lockForUpdate()->findOrFail($applicant);
+            $round = OfferNegotiation::where('applicant_id', $model->applicant_id)
+                ->where('offer_negotiation_id', $negotiation)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($round->status !== 'Pending' || $model->stage !== 'Offer' || $model->offer_status !== 'Pending') {
+                return ['error' => 'Only a pending counter on an open offer can be decided.'];
+            }
+
+            if ($data['decision'] === 'rejected') {
+                $round->update([
+                    'status'              => 'Rejected',
+                    'decided_at'          => now(),
+                    'decided_by_user_id'  => $request->user()?->system_user_id,
+                    'decision_note'       => $data['note'] ?? null,
+                ]);
+
+                return ['model' => $model, 'round' => $round];
+            }
+
+            $violation = OfferWageBand::violation($model, (float) $round->amount, $request->user());
+            if ($violation !== null) {
+                return ['error' => $violation];
+            }
+
+            $expiresAt = now()->addDays(OfferService::RESPONSE_WINDOW_DAYS);
+            $model->update([
+                'offer_salary'     => $round->amount,
+                'offer_sent_at'    => now(),
+                'offer_expires_at' => $expiresAt,
+            ]);
+            $round->update([
+                'status'             => 'Accepted',
+                'decided_at'         => now(),
+                'decided_by_user_id' => $request->user()?->system_user_id,
+                'decision_note'      => $data['note'] ?? null,
+            ]);
+
+            return ['model' => $model, 'round' => $round, 'expiresAt' => $expiresAt];
+        });
+
+        if (isset($result['error'])) {
+            return response()->json(['message' => $result['error']], 422);
+        }
+
+        ['model' => $model, 'round' => $round] = $result;
+
+        if ($data['decision'] === 'rejected') {
+            return $this->offerResource($model);
+        }
+
+        $expiresAt = $result['expiresAt'];
+
+        $offeredPosition = $model->jobPost?->title ?? 'Position';
+        $final = $model->finalEvaluation()->latest('evaluation_id')->first();
+        if ($final?->recommendation === 'For Another Position' && $final->recommendedJobPost) {
+            $offeredPosition = $final->recommendedJobPost->title;
+        }
+
+        try {
+            Mail::to($model->email)->send(new OfferNewJobMail(
+                recipientEmail: $model->email,
+                applicantName: $model->name,
+                offeredPosition: $offeredPosition,
+                responseDeadline: $expiresAt->timezone('Asia/Manila')->format('F j, Y (g:i A)'),
+                responseWindowDays: OfferService::RESPONSE_WINDOW_DAYS,
+                monthlyWage: number_format((float) $round->amount, 2),
+            ));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning("Accepted counter email failed for {$model->email}: " . $e->getMessage());
+            AuditLogger::log(
+                action: 'Counter-offer accepted',
+                module: 'Applicant Management',
+                severity: 'Warning',
+                targetType: 'Applicant',
+                targetId: (string) $model->applicant_id,
+                details: "Accepted round {$round->round} at PHP " . number_format((float) $round->amount, 2) . " but the offer email could not be sent.",
+            );
+
+            $payload = (new ApplicantResource($model->fresh()->load(['jobPost.department', 'negotiations.decidedBy'])))->resolve();
+            $payload['mail_warning'] = 'The wage was updated, but the offer email could not be sent.';
+
+            return response()->json($payload);
+        }
+
+        return $this->offerResource($model);
+    }
+
+    private function offerResource(Applicant $model): JsonResponse
+    {
+        return response()->json(new ApplicantResource(
+            $model->fresh()->load(['jobPost.department', 'negotiations.decidedBy'])
+        ));
     }
 }
