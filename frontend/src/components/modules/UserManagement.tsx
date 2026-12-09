@@ -813,7 +813,7 @@ export function UserManagement() {
                       <SortHead sortKey="role" sort={sort} onSort={toggleSort}>
                         Role
                       </SortHead>
-                      <SortHead sortKey="department_name" sort={sort} onSort={toggleSort}>
+                      <SortHead sortKey="department_name" sort={sort} onSort={toggleSort} className="hidden md:table-cell">
                         Department
                       </SortHead>
                       <SortHead sortKey="last_login_at" sort={sort} onSort={toggleSort}>
@@ -839,7 +839,7 @@ export function UserManagement() {
                           <p className="text-xs text-muted-foreground">{u.email}</p>
                         </TableCell>
                         <TableCell className="text-sm">{roleLabel(u.role)}</TableCell>
-                        <TableCell className="text-sm">{u.department}</TableCell>
+                        <TableCell className="text-sm hidden md:table-cell">{u.department}</TableCell>
                         <TableCell className="text-xs">{u.lastLogin}</TableCell>
                         <TableCell className="text-xs font-mono">{u.ipAddress}</TableCell>
                         <TableCell>

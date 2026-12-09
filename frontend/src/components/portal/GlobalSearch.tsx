@@ -125,7 +125,7 @@ export function GlobalSearch({ base }: { base: string }) {
   const total = groups.reduce((n, g) => n + g.items.length, 0);
 
   return (
-    <div ref={boxRef} className="relative hidden w-64 md:block lg:w-80">
+    <div ref={boxRef} className="relative hidden w-64 lg:block lg:w-80">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={q}

@@ -1139,6 +1139,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                           sortKey="type"
                           sort={employeeSort.sort}
                           onSort={employeeSort.toggle}
+                          className="hidden md:table-cell"
                         >
                           Type
                         </SortHead>
@@ -1146,6 +1147,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                           sortKey="dateHired"
                           sort={employeeSort.sort}
                           onSort={employeeSort.toggle}
+                          className="hidden md:table-cell"
                         >
                           Date Hired
                         </SortHead>
@@ -1190,8 +1192,8 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                             </TableCell>
                             <TableCell className="text-sm">{e.position}</TableCell>
                             <TableCell className="text-sm">{e.department}</TableCell>
-                            <TableCell className="text-xs">{e.employmentType}</TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
+                            <TableCell className="text-xs hidden md:table-cell">{e.employmentType}</TableCell>
+                            <TableCell className="text-xs text-muted-foreground hidden md:table-cell">
                               {e.dateHired}
                             </TableCell>
                             <TableCell>

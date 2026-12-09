@@ -6287,7 +6287,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
   /* Position / Status / Salary / Filled / Posted / Actions — the "Published to"
      column went away with the channel badges (Website is the only channel). */
-  const listGridCols = "md:grid-cols-[minmax(220px,2fr)_90px_150px_180px_130px_minmax(240px,auto)]";
+  const listGridCols = "xl:grid-cols-[minmax(220px,2fr)_90px_150px_180px_130px_minmax(240px,auto)]";
 
   // Metric cards jump to the postings list with the matching filter applied.
   const focusPostings = (status: "all" | "Open" | "Closed", sortBy?: "filled" | "applicants") => {
@@ -7306,7 +7306,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     <div className="space-y-2 overflow-x-auto pb-1">
                       <div
                         className={cn(
-                          "hidden min-w-[1240px] items-center gap-3 rounded-md border border-transparent px-3 py-1.5 md:grid",
+                          "hidden min-w-[1240px] items-center gap-3 rounded-md border border-transparent px-3 py-1.5 xl:grid",
                           listGridCols,
                         )}
                       >
@@ -7328,12 +7328,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                           <Card
                             key={j.id}
                             className={cn(
-                              "md:min-w-[1240px]",
+                              "xl:min-w-[1240px]",
                               j.active ? "border-success/40" : "border-border/70 opacity-80",
                             )}
                           >
                             <CardContent
-                              className={cn("grid items-center gap-3 p-3 md:grid", listGridCols)}
+                              className={cn("grid items-center gap-3 p-3 xl:grid", listGridCols)}
                             >
                               <div className="min-w-0">
                                 <p className="eyebrow truncate">{j.department}</p>

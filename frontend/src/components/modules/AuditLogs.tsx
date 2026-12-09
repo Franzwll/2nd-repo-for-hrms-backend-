@@ -452,8 +452,8 @@ export function AuditLogs() {
                   <SortHead sortKey="module_name" sort={sort} onSort={toggleSort}>
                     Module
                   </SortHead>
-                  <TableHead>Device &amp; IP</TableHead>
-                  <TableHead>URL</TableHead>
+                  <TableHead className="hidden md:table-cell">Device &amp; IP</TableHead>
+                  <TableHead className="hidden md:table-cell">URL</TableHead>
                   <SortHead sortKey="severity" sort={sort} onSort={toggleSort}>
                     Severity
                   </SortHead>
@@ -496,13 +496,13 @@ export function AuditLogs() {
                       </TableCell>
                       <TableCell className="text-xs font-medium max-w-sm">{a.action}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{a.module}</TableCell>
-                      <TableCell className="text-xs">
+                      <TableCell className="text-xs hidden md:table-cell">
                         <div>{display(a.device)}</div>
                         <div className="font-mono text-[11px] text-muted-foreground">
                           {display(a.ip_address)}
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[18rem]">
+                      <TableCell className="max-w-[18rem] hidden md:table-cell">
                         {a.url ? (
                           <div
                             className="block max-w-[18rem] truncate font-mono text-[11px] text-muted-foreground"

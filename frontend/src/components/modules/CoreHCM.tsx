@@ -790,6 +790,14 @@ function OrgChartVisualizer({ onViewEmployee }: { onViewEmployee: (name: string)
     offsetY: number;
     moved: boolean;
   } | null>(null);
+  const orgChartRef = useRef<HTMLDivElement>(null);
+
+  // Fit the 980px chart into narrow containers (phones) once loaded; desktop keeps 0.58.
+  useEffect(() => {
+    if (hcmLoading) return;
+    const w = orgChartRef.current?.clientWidth ?? 0;
+    if (w > 0 && w < 980) setScale(Math.max(0.35, Math.min(0.58, (w - 16) / 980)));
+  }, [hcmLoading]);
 
   const employees = useMemo(
     () => hcm.employees.map((e) => toUiEmployee(e, hcm.employees, hcm.salaryGrades)),
@@ -951,12 +959,12 @@ function OrgChartVisualizer({ onViewEmployee }: { onViewEmployee: (name: string)
                 >
                   <div className="mx-auto max-w-md space-y-3 pt-16">
                     <Skeleton className="mx-auto h-16 w-48 rounded-xl" />
-                    <div className="flex justify-center gap-3 pt-4">
+                    <div className="flex flex-wrap justify-center gap-3 pt-4">
                       <Skeleton className="h-16 w-40 rounded-xl" />
                       <Skeleton className="h-16 w-40 rounded-xl" />
                       <Skeleton className="h-16 w-40 rounded-xl" />
                     </div>
-                    <div className="flex justify-center gap-3 pt-2">
+                    <div className="flex flex-wrap justify-center gap-3 pt-2">
                       <Skeleton className="h-14 w-32 rounded-xl" />
                       <Skeleton className="h-14 w-32 rounded-xl" />
                       <Skeleton className="h-14 w-32 rounded-xl" />
@@ -975,6 +983,7 @@ function OrgChartVisualizer({ onViewEmployee }: { onViewEmployee: (name: string)
             ) : (
               <>
                 <div
+                  ref={orgChartRef}
                   className="relative min-h-[35rem] touch-none overflow-hidden rounded-xl border border-border bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-[size:16px_16px] cursor-grab active:cursor-grabbing"
                   onPointerDown={beginDrag}
                   onPointerMove={drag}

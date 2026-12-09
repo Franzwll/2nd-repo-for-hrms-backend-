@@ -69,3 +69,6 @@ TRASH/
 nlp-service/data/synthetic/
 nlp-service/fixtures_out/
 
+
+docs/responsive-audit/shots/
+docs/responsive-audit/.chrome-profile*/
