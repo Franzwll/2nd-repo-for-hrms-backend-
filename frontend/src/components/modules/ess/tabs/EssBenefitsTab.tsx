@@ -30,16 +30,6 @@ export function EssBenefitsTab() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h3 className="text-xl font-bold font-display text-foreground">
-          Government &amp; Company Benefits
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          Statutory employee identifications, healthcare coverage, insurance policies, and active
-          loans assigned to your employee record.
-        </p>
-      </div>
-
       {loading ? (
         <StatCardsSkeleton count={3} />
       ) : benefits.length > 0 ? (
@@ -56,7 +46,7 @@ export function EssBenefitsTab() {
                   </span>
                   <Badge
                     variant="outline"
-                    className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[10px]"
+                    className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-[11px]"
                   >
                     {b.status || "Active"}
                   </Badge>

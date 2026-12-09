@@ -55,28 +55,28 @@ export function PayrollBenefitsPane({ onOpenRequests }: PayrollBenefitsPaneProps
           {/* ── Stat cards ── */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Provider
               </p>
               <p className="mt-1 text-lg font-semibold">{hmo.provider}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Plan
               </p>
               <p className="mt-1 text-lg font-semibold">{hmo.plan}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Yearly limit
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{money(hmo.yearlyLimit)}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Premium paid by
               </p>
               <p className="mt-1 text-lg font-semibold">{hmo.premiumPaidBy}</p>

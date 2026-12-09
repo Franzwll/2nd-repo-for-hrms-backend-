@@ -200,7 +200,7 @@ export function RequestTimelineModal({
                     }`}
                   />
                   <p
-                    className={`text-[10px] font-medium ${
+                    className={`text-[11px] font-medium ${
                       active
                         ? "text-primary"
                         : done
@@ -239,11 +239,11 @@ export function RequestTimelineModal({
         )}
 
         {["For Dispatch", "With Module", "For Fulfillment"].includes(request.status) && (
-          <div className="rounded-lg border border-indigo-500/40 dark:border-indigo-400/25 bg-indigo-500/10 dark:bg-indigo-400/10 p-3.5 text-sm">
-            <p className="font-semibold text-indigo-700 dark:text-indigo-300">
+          <div className="rounded-lg border border-primary/40 dark:border-primary/25 bg-primary/10 dark:bg-primary/15 p-3.5 text-sm">
+            <p className="font-semibold text-primary">
               Approved — being processed by the responsible team
             </p>
-            <p className="mt-1 text-xs text-indigo-800/90 dark:text-indigo-200/90">
+            <p className="mt-1 text-xs text-muted-foreground">
               {request.moduleLabel
                 ? `With ${request.moduleLabel}. You will be notified here once the result is ready.`
                 : "You will be notified here once the result is ready."}
@@ -252,11 +252,11 @@ export function RequestTimelineModal({
         )}
 
         {request.status === "For Release" && (
-          <div className="rounded-lg border border-teal-500/40 dark:border-teal-400/25 bg-teal-500/10 dark:bg-teal-400/10 p-3.5 text-sm">
-            <p className="font-semibold text-teal-700 dark:text-teal-300">
+          <div className="rounded-lg border border-sky-500/40 dark:border-sky-400/25 bg-sky-500/10 dark:bg-sky-400/10 p-3.5 text-sm">
+            <p className="font-semibold text-sky-700 dark:text-sky-300">
               Approved — waiting for final release
             </p>
-            <p className="mt-1 text-xs text-teal-800/90 dark:text-teal-200/90">
+            <p className="mt-1 text-xs text-sky-800/90 dark:text-sky-200/90">
               HR is reviewing the result. Any file appears here once it is released to you.
             </p>
           </div>

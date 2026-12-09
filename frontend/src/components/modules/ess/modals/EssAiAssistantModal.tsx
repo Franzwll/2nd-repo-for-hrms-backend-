@@ -203,7 +203,7 @@ export function EssAiAssistantModal({
       return {
         id: `bot-${Date.now()}`,
         sender: "bot",
-        text: `**Oxford Suites Social Recognition:**\n\nCelebrate your colleagues by sending kudos on the **Public Wall of Fame** tied to our 5 Service Values:\n1. ⭐ **Guest Delight** (Exceeding guest expectations)\n2. 🤝 **Teamwork & Malasakit** (Cross-department care)\n3. 🚀 **Going the Extra Mile** (Initiative & urgency)\n4. ⚙️ **Operational Excellence** (Safety & quality)\n5. 🛡️ **Integrity & Trust** (Accountability)\n\nRecognitions directly count toward monthly **Employee of the Month** awards!`,
+        text: `**Oxford Suites Social Recognition:**\n\nCelebrate your colleagues by sending kudos on the **Public Wall of Fame** tied to our 5 Service Values:\n1. **Guest Delight** (Exceeding guest expectations)\n2. **Teamwork & Malasakit** (Cross-department care)\n3. **Going the Extra Mile** (Initiative & urgency)\n4. **Operational Excellence** (Safety & quality)\n5. **Integrity & Trust** (Accountability)\n\nRecognitions count toward the monthly **Employee of the Month** awards.`,
         timestamp: timeStr,
         actionCard: {
           title: "Social Recognition Wall of Fame",
@@ -229,7 +229,7 @@ export function EssAiAssistantModal({
       return {
         id: `bot-${Date.now()}`,
         sender: "bot",
-        text: `Hello ${firstName}! 👋 I am your Oxford Suites Makati HR AI Assistant.\n\nI can help you with:\n• Leave requests & remaining balances\n• Payroll cut-offs & payslip copies\n• Official COE & BIR 2316 requests\n• HMO insurance & government statutory benefits\n• Hotel policies, shifts & biometrics timekeeping\n\nWhat would you like to know today?`,
+        text: `Hello ${firstName}. I am your Oxford Suites Makati HR AI Assistant.\n\nI can help you with:\n• Leave requests & remaining balances\n• Payroll cut-offs & payslip copies\n• Official COE & BIR 2316 requests\n• HMO insurance & government statutory benefits\n• Hotel policies, shifts & biometrics timekeeping\n\nWhat would you like to know today?`,
         timestamp: timeStr,
       };
     }
@@ -238,7 +238,7 @@ export function EssAiAssistantModal({
     return {
       id: `bot-${Date.now()}`,
       sender: "bot",
-      text: `I understand you are asking about *"query"*. \n\nHere are some of the most common topics I can help with:\n• **Leaves & Balances**: Check VL/SL credits or file a leave.\n• **Payroll & Payslips**: Payout dates, net pay, and salary queries.\n• **Certificates & COE**: Certificate of Employment requests.\n• **Benefits & HMO**: Medical insurance and SSS/Pag-IBIG loan filing.\n\nFeel free to select one of the suggested buttons below or ask a specific question!`.replace("query", query),
+      text: `I understand you are asking about *"query"*. \n\nHere are some of the most common topics I can help with:\n• **Leaves & Balances**: Check VL/SL credits or file a leave.\n• **Payroll & Payslips**: Payout dates, net pay, and salary queries.\n• **Certificates & COE**: Certificate of Employment requests.\n• **Benefits & HMO**: Medical insurance and SSS/Pag-IBIG loan filing.\n\nFeel free to select one of the suggested buttons below or ask a specific question.`.replace("query", query),
       timestamp: timeStr,
     };
   };
@@ -279,7 +279,7 @@ export function EssAiAssistantModal({
       icon: Calendar,
       title: "Leave Credits",
       desc: "How many leave days do I have left?",
-      color: "text-emerald-600 bg-emerald-500/10",
+      color: "text-primary bg-primary/10",
       query: "What is my remaining leave balance?",
     },
     {
@@ -293,14 +293,14 @@ export function EssAiAssistantModal({
       icon: Building2,
       title: "Request a COE",
       desc: "How to request an employment certificate?",
-      color: "text-blue-600 bg-blue-500/10",
+      color: "text-primary bg-primary/10",
       query: "How do I request a Certificate of Employment (COE)?",
     },
     {
       icon: ShieldCheck,
       title: "HMO & Medical",
       desc: "What does my iCare HMO cover?",
-      color: "text-purple-600 bg-purple-500/10",
+      color: "text-primary bg-primary/10",
       query: "What does my HMO healthcare cover?",
     },
   ];
@@ -312,7 +312,7 @@ export function EssAiAssistantModal({
       >
         <DialogTitle className="sr-only">Oxford Suites HR AI Assistant</DialogTitle>
         {/* Top Minimalist Header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-border/60 bg-card/60 backdrop-blur-md shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-border/60 bg-card shrink-0">
           <div className="flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
             <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[11px] font-semibold flex items-center gap-1 py-0.5">
@@ -351,7 +351,7 @@ export function EssAiAssistantModal({
             <div className="h-full flex flex-col justify-center items-center max-w-xl mx-auto text-center space-y-6 py-6">
               {/* Badge & Star Icon */}
               <div className="space-y-3">
-                <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-gradient-to-tr from-primary/20 via-amber-500/20 to-primary/10 text-primary shadow-xs border border-primary/20">
+                <div className="inline-flex items-center justify-center h-12 w-12 rounded-2xl bg-primary/10 text-primary shadow-xs border border-primary/20">
                   <Sparkles className="h-6 w-6 text-primary" />
                 </div>
                 <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -471,7 +471,7 @@ export function EssAiAssistantModal({
                               <Sparkles className="h-3.5 w-3.5 text-primary" />
                               {msg.actionCard.title}
                             </span>
-                            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[10px]">
+                            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 text-[11px]">
                               Quick Action
                             </Badge>
                           </div>
@@ -488,7 +488,7 @@ export function EssAiAssistantModal({
                         </div>
                       )}
 
-                      <p className={`text-[10px] text-muted-foreground ${isUser ? "text-right" : "text-left"} px-1`}>
+                      <p className={`text-[11px] text-muted-foreground ${isUser ? "text-right" : "text-left"} px-1`}>
                         {msg.timestamp}
                       </p>
                     </div>
@@ -518,7 +518,7 @@ export function EssAiAssistantModal({
 
         {/* Fixed Bottom Input Bar (when chat is active) */}
         {messages.length > 0 && (
-          <div className="p-4 border-t border-border/60 bg-card/60 backdrop-blur-md shrink-0">
+          <div className="p-4 border-t border-border/60 bg-card shrink-0">
             <div className="max-w-2xl mx-auto flex items-center gap-2">
               <div className="relative flex-1">
                 <Input
