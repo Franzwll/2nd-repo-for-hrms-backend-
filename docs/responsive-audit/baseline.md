@@ -3,16 +3,26 @@
 Date: 2026-12-10
 Method: `frontend/scripts/responsive-audit.mjs` — system Chrome via CDP, fake
 localStorage auth per role, viewports 375/768/1024/1440, every role module.
-119 checks: superadmin 48 (run1), admin 47 (run1+admin2), employee 24.
-Raw data: `audit-run1.log` (79 ok), `report-admin2.json` (16), `report-employee.json` (24).
+Final audit (after fixes, harness asserts final URL): 116 checks —
+superadmin 48, admin 44, employee 24. Raw data committed:
+`report-superadmin.json`, `report-admin.json`, `report-employee-final.json`.
 Screenshots in `shots/` (not committed).
 
-## Result
+## Result (final audit)
 
-- Page-level horizontal overflow: **0 of 119**.
-- 1 false positive: admin/my-ess @375 measured `textLen=16`, but its screenshot
-  shows shell + skeleton rendering normally (measurement raced route transition).
-- Shell, headers, tab bars, filter toolbars, stat-card grids already stack/wrap
+- Page-level horizontal overflow: **0 among reached pages**.
+- Reached and ok: 107 of 116.
+- Unreachable (redirected to /login with fake auth; timing-dependent session
+  validation, not a layout defect): 8 — employee/onboarding@1440,
+  employee/profile@768/1024/1440, employee/my-requests@375/768/1024/1440.
+  These routes render in other roles/widths; treat their employee-role
+  layout as static-audit only.
+- 1 measurement race: admin/my-ess @375 `textLen=16`, but its screenshot
+  shows shell + skeleton rendering normally.
+- Correction to the first baseline draft: it claimed "0 of 119" from a
+  harness that did not assert the final URL and counted 3 login redirects
+  as ok. The harness now asserts pathname; counts above are the corrected ones.
+- Shell, headers, tab bars, filter toolbars, stat-card grids stack/wrap
   correctly at 375px in all roles (see shots).
 
 ## Known limitations of this audit
@@ -53,17 +63,28 @@ Screenshots in `shots/` (not committed).
 - Org chart: fit-to-width scale applied when loading finishes (container
   `clientWidth`); skeleton rows wrap on phones. Skeleton verified visually at
   375px; real canvas fit is logic-verified only (no backend in audit env).
-- GlobalSearch: `lg:block` only — fixed the 768px header overlap seen in
-  `superadmin-recruitment-768.png` (before/after screenshots in `shots/`).
+- Dialog close button: content now scrolls in an inner wrapper; the close
+  button stays fixed (previously it scrolled away on tall dialogs).
+- Header at tablet: GlobalSearch is `w-48` at `md` and the portal title is
+  hidden at `md` only (sidebar brand shows there) — fixed the 768px overlap
+  seen in `superadmin-recruitment-768.png` (before/after in `shots/`).
+  Org-chart Reset button now reuses the fit-to-width scale.
 - Recruitment vacancy list: 1240px row layout now starts at `xl`; below that
   stacked cards (tablet included).
 - Tables: Department hidden <md on User roster; Type + Date Hired hidden <md
   on Employee Records (data in View Records/201 file); Device/IP + URL hidden
   <md on Audit Logs (data in the row detail dialog).
-- Re-audit after fixes: 16/16 + spot 8/8 checks `ok`, zero page overflow.
-- `npm run build` in `frontend/`: exit 0 (`build.log`).
+- Final re-audit: 116 checks, 107 reached ok, 8 login-redirect unreachable
+  (listed above), 1 measurement race, 0 page overflow among reached.
+- `npm run check:responsive`: 19 checks PASS.
+- `npm run build` in `frontend/` after all fixes: exit 0.
 
-## Verified not broken (no churn)
+## Verified at shell level only (no churn)
+
+Skeleton/empty renders prove shell, header, toolbar, and grid behavior.
+Content-level layout with real rows (long names/emails, full tables, opened
+dialogs) was NOT runtime-verified — no backend in the audit environment.
+Those areas are covered by static inspection only (see defects list).
 
 - PortalShell mobile drawer, header, GlobalSearch trigger, avatar menu.
 - PageHeader actions wrap; StatCard grids `sm:2 lg:4` at dashboard call sites.
