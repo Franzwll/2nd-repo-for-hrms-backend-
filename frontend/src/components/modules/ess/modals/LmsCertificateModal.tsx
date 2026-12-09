@@ -118,7 +118,7 @@ export function LmsCertificateModal({
         {/* Certificate Frame */}
         <div
           id="lms-certificate"
-          className="rounded-xl border-4 border-double border-primary/40 bg-gradient-to-b from-card via-muted/30 to-card p-6 text-center shadow-sm space-y-4"
+          className="rounded-xl border-4 border-double border-primary/40 bg-card p-6 text-center shadow-sm space-y-4"
         >
           <div className="flex items-center justify-center gap-2 text-primary font-display font-bold text-xs uppercase tracking-widest">
             <ShieldCheck className="h-4 w-4" /> Oxford Suites Makati · Learning &amp; Development
@@ -148,7 +148,7 @@ export function LmsCertificateModal({
             </div>
             <div className="flex flex-col items-center">
               <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400 mb-0.5" />
-              <p className="font-mono text-[9px]">
+              <p className="font-mono text-[11px]">
                 ID: {verifying ? "VERIFYING…" : (verificationCode ?? "UNVERIFIED")}
               </p>
             </div>

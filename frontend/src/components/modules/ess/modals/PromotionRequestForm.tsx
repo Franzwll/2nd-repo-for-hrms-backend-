@@ -285,7 +285,7 @@ export function PromotionRequestForm({
                 <div className="flex items-center justify-between w-full gap-3">
                   <span>{p.title}</span>
                   {p.level && (
-                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded ml-2">
+                    <span className="text-[11px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded ml-2">
                       {p.level}
                     </span>
                   )}
@@ -337,7 +337,7 @@ export function PromotionRequestForm({
             <span className="text-muted-foreground font-normal text-[11px]">(Optional)</span>
           </Label>
           {attachedFiles.length > 0 && (
-            <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+            <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
               {attachedFiles.length} file{attachedFiles.length > 1 ? "s" : ""} attached
             </span>
           )}
@@ -378,7 +378,7 @@ export function PromotionRequestForm({
             <div className="text-xs font-medium text-foreground">
               Click to upload or drag &amp; drop media files
             </div>
-            <div className="text-[10px] text-muted-foreground">
+            <div className="text-[11px] text-muted-foreground">
               Images (JPG, PNG, WEBP) or Documents (PDF, DOCX) up to 10MB
             </div>
           </div>
@@ -407,7 +407,7 @@ export function PromotionRequestForm({
                   <p className="text-xs font-medium text-foreground truncate" title={item.name}>
                     {item.name}
                   </p>
-                  <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                  <p className="text-[11px] text-muted-foreground flex items-center gap-1">
                     <span>{item.size}</span>
                     <span>•</span>
                     <span className="capitalize">{item.type}</span>

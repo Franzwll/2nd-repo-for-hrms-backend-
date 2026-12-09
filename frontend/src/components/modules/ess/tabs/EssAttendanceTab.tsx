@@ -60,12 +60,11 @@ function getShiftVisual(shift: string, time: string) {
       type: "rest" as const,
       label: "Rest Day",
       tag: "Off Duty",
-      themeBorder: "border-slate-500/25",
+      themeBorder: "border-border",
       themeBg: "bg-muted/30",
-      themeAccent: "from-slate-500/10 to-transparent",
       badgeColor: "bg-muted text-muted-foreground border-border/80",
       iconSvg: (
-        <div className="p-3 rounded-2xl bg-muted/60 text-muted-foreground border border-border/70 shadow-2xs">
+        <div className="p-3 rounded-xl bg-muted/60 text-muted-foreground border border-border/70 shadow-2xs">
           <svg
             className="h-8 w-8 text-muted-foreground/70"
             viewBox="0 0 24 24"
@@ -100,14 +99,13 @@ function getShiftVisual(shift: string, time: string) {
       type: "night" as const,
       label: "Night Shift",
       tag: "Evening / Night",
-      themeBorder: "border-indigo-500/35",
-      themeBg: "bg-indigo-500/5",
-      themeAccent: "from-indigo-500/15 via-purple-500/5 to-transparent",
-      badgeColor: "bg-indigo-500/10 text-indigo-400 border-indigo-500/30",
+      themeBorder: "border-slate-500/25",
+      themeBg: "bg-muted/30",
+      badgeColor: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30",
       iconSvg: (
-        <div className="p-3 rounded-2xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 shadow-xs">
+        <div className="p-3 rounded-xl bg-slate-500/10 text-slate-600 dark:text-slate-400 border border-slate-500/25 shadow-2xs">
           <svg
-            className="h-8 w-8 text-indigo-400 drop-shadow-sm"
+            className="h-8 w-8 text-slate-600 dark:text-slate-400"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -134,14 +132,13 @@ function getShiftVisual(shift: string, time: string) {
       type: "mid" as const,
       label: "Mid Shift",
       tag: "Afternoon",
-      themeBorder: "border-orange-500/35",
-      themeBg: "bg-orange-500/5",
-      themeAccent: "from-orange-500/15 via-amber-500/5 to-transparent",
-      badgeColor: "bg-orange-500/10 text-orange-500 border-orange-500/30",
+      themeBorder: "border-amber-500/25",
+      themeBg: "bg-amber-500/5",
+      badgeColor: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30",
       iconSvg: (
-        <div className="p-3 rounded-2xl bg-orange-500/10 text-orange-500 border border-orange-500/30 shadow-xs">
+        <div className="p-3 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 shadow-2xs">
           <svg
-            className="h-8 w-8 text-orange-500 drop-shadow-sm"
+            className="h-8 w-8 text-amber-600 dark:text-amber-400"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -168,14 +165,13 @@ function getShiftVisual(shift: string, time: string) {
     type: "day" as const,
     label: "Day Shift",
     tag: "Morning / AM",
-    themeBorder: "border-amber-500/35",
-    themeBg: "bg-amber-500/5",
-    themeAccent: "from-amber-500/15 via-primary/5 to-transparent",
-    badgeColor: "bg-amber-500/10 text-amber-500 border-amber-500/30",
+    themeBorder: "border-gold/30",
+    themeBg: "bg-gold/5",
+    badgeColor: "bg-gold/10 text-gold-foreground dark:text-gold border-gold/30",
     iconSvg: (
-      <div className="p-3 rounded-2xl bg-amber-500/10 text-amber-500 border border-amber-500/30 shadow-xs">
+      <div className="p-3 rounded-xl bg-gold/10 text-gold border border-gold/30 shadow-2xs">
         <svg
-          className="h-8 w-8 text-amber-500 drop-shadow-sm"
+          className="h-8 w-8 text-gold"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -318,7 +314,7 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
               <StatCardsSkeleton count={4} />
             ) : (
               /* 7 Vertical Cards Layout with Sun/Moon SVGs based on Shift */
-              <div className="grid gap-3.5 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7">
+              <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7">
                 {roster.map((s) => {
                   const visual = getShiftVisual(s.shift, s.time);
                   const isToday = s.day.toLowerCase() === todayDayName.toLowerCase();
@@ -327,21 +323,21 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
                   return (
                     <div
                       key={s.day}
-                      className={`group relative flex flex-col items-center text-center justify-between p-4 rounded-2xl border transition-all duration-200 shadow-xs min-h-[260px] bg-gradient-to-b ${visual.themeAccent} bg-card ${visual.themeBorder} ${
+                      className={`group relative flex flex-col items-center text-center justify-between p-4 rounded-xl border transition-all duration-200 shadow-xs min-h-[260px] bg-card ${visual.themeBorder} ${
                         isToday ? "ring-2 ring-primary/40 shadow-sm" : ""
                       }`}
                     >
                       {/* Card Top: Day & Date Indicator */}
                       <div className="w-full flex items-center justify-between pb-2 border-b border-border/50">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                        <span className="text-xs font-bold uppercase tracking-wider text-foreground">
                           {s.day.slice(0, 3)}
                         </span>
                         {isToday ? (
-                          <Badge className="bg-primary text-primary-foreground text-[9px] px-2 py-0.5 rounded-full font-bold shadow-2xs">
+                          <Badge className="bg-primary text-primary-foreground text-[11px] px-2 py-0.5 rounded-full font-bold shadow-2xs">
                             Today
                           </Badge>
                         ) : (
-                          <span className="text-[10px] text-muted-foreground font-mono">
+                          <span className="text-[11px] text-muted-foreground font-mono">
                             {s.day}
                           </span>
                         )}
@@ -353,7 +349,7 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
                         <span className="text-[11px] font-bold text-foreground tracking-wide">
                           {visual.label}
                         </span>
-                        <span className="text-[10px] text-muted-foreground font-medium">
+                        <span className="text-[11px] text-muted-foreground font-medium">
                           {visual.tag}
                         </span>
                       </div>
@@ -365,7 +361,7 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
                           <span className="truncate">{s.time}</span>
                         </div>
 
-                        <div className="flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
+                        <div className="flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
                           <MapPin className="h-3 w-3 text-muted-foreground shrink-0" />
                           <span className="truncate max-w-[110px]" title={s.location}>
                             {s.location}
@@ -375,7 +371,7 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
                         <div className="pt-1">
                           <Badge
                             variant="outline"
-                            className={`text-[9px] px-2 py-0.5 w-full justify-center font-medium ${visual.badgeColor}`}
+                            className={`text-[11px] px-2 py-0.5 w-full justify-center font-medium ${visual.badgeColor}`}
                           >
                             {isRestDay ? "Rest Day" : "Confirmed"}
                           </Badge>

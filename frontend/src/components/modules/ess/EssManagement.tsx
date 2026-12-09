@@ -108,16 +108,16 @@ type Row = Omit<ESSRequest, "status" | "note"> & {
 
 const statusClass: Record<Status, string> = {
   Pending: "bg-amber-500/10 text-amber-600 border-amber-500/30",
-  "Under Review": "bg-blue-500/10 text-blue-600 border-blue-500/30",
+  "Under Review": "bg-sky-500/10 text-sky-600 border-sky-500/30",
   "For Dispatch": "bg-sky-500/10 text-sky-600 border-sky-500/30",
-  "With Module": "bg-indigo-500/10 text-indigo-600 border-indigo-500/30",
-  "For Release": "bg-teal-500/10 text-teal-600 border-teal-500/30",
+  "With Module": "bg-primary/10 text-primary border-primary/30",
+  "For Release": "bg-primary/10 text-primary border-primary/30",
   Approved: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
-  "For Fulfillment": "bg-indigo-500/10 text-indigo-600 border-indigo-500/30",
+  "For Fulfillment": "bg-primary/10 text-primary border-primary/30",
   Rejected: "bg-rose-500/10 text-rose-600 border-rose-500/30",
   Completed: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
   Cancelled: "bg-slate-500/10 text-slate-600 border-slate-500/30",
-  "Returned for Clarification": "bg-orange-500/10 text-orange-600 border-orange-500/30",
+  "Returned for Clarification": "bg-amber-500/10 text-amber-600 border-amber-500/30",
 };
 
 /** Mirrors EssRequestWorkflow::requiresFulfillment for row-level UI choices. */
@@ -826,7 +826,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
               key={m.label}
               type="button"
               onClick={m.onClick}
-              className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
+              className="group flex w-full cursor-pointer items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
             >
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
                 <m.icon className="h-6 w-6" />
@@ -865,7 +865,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
         </TabsList>
 
         <TabsContent value="requests" className="mt-4">
-          <Card className="rounded-xl border-border/60 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <Card className="rounded-xl border-border/60 shadow-xs">
             <CardContent className="p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="flex items-center gap-2 font-display text-base font-bold">

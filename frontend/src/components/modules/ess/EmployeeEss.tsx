@@ -2,8 +2,8 @@ import { useState, Suspense, lazy } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { FileQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/portal/PageHeader";
 import { EssHeroBanner } from "@/components/modules/ess/EssHeroBanner";
+import { EssBrandMark } from "@/components/modules/ess/shared/EssBrandMark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QuickClockModal } from "@/components/modules/ess/modals/QuickClockModal";
 import { EssAiAssistantModal } from "@/components/modules/ess/modals/EssAiAssistantModal";
@@ -164,34 +164,49 @@ export function EmployeeEss() {
   const isDocumentsPage = categoryParam === "Documents" || categoryParam === "RequestDoc";
   const isPayrollPage = categoryParam === "Payroll" || categoryParam === "Payslip";
 
+  const headerActions = isDocumentsPage ? (
+    <Suspense fallback={null}>
+      <EssDocumentsExport />
+    </Suspense>
+  ) : isPayrollPage ? (
+    <Button
+      variant="outline"
+      size="sm"
+      className="cursor-pointer gap-1.5 shadow-xs"
+      onClick={() =>
+        navigate({ to: "/employee/my-requests/$module", params: { module: "payroll" } })
+      }
+    >
+      <FileQuestion className="h-4 w-4 text-primary" /> File inquiry
+    </Button>
+  ) : undefined;
+
   return (
     <div className="space-y-6">
-      {/* Personalized greeting for Overview; standard PageHeader for category pages */}
+      {/* Personalized greeting for Overview; module header for category pages */}
       {!categoryParam ? (
         <EssHeroBanner />
       ) : (
-        <PageHeader
-          title={getPageTitle()}
-          description={getPageDescription()}
-          actions={
-            isDocumentsPage ? (
-              <Suspense fallback={null}>
-                <EssDocumentsExport />
-              </Suspense>
-            ) : isPayrollPage ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="cursor-pointer gap-1.5 shadow-xs"
-                onClick={() =>
-                  navigate({ to: "/employee/my-requests/$module", params: { module: "payroll" } })
-                }
-              >
-                <FileQuestion className="h-4 w-4 text-primary" /> File inquiry
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className="-mx-1 mb-4 space-y-3 px-1 pb-1 pt-1">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+                <EssBrandMark className="h-11 w-11" />
+              </span>
+              <div>
+                <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                  {getPageTitle()}
+                </h1>
+                <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
+                  {getPageDescription()}
+                </p>
+              </div>
+            </div>
+            {headerActions && (
+              <div className="flex items-center gap-2 self-start">{headerActions}</div>
+            )}
+          </div>
+        </div>
       )}
 
       {/* ── Module Content with Skeleton Loading ── */}

@@ -59,7 +59,7 @@ export function PayslipViewerModal({
         deductions: deductionsWithYtd,
         netPay: netPay,
       });
-      toast.success(`Payslip (${period}) downloaded successfully!`);
+      toast.success(`Payslip (${period}) downloaded successfully.`);
     } catch {
       toast.error("Failed to generate PDF.");
     }

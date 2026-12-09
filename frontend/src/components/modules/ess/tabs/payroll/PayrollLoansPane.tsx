@@ -59,28 +59,28 @@ export function PayrollLoansPane({
           {/* ── Stat cards ── */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Outstanding balance
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{money(loan.outstanding)}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Per cutoff
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{money(loan.perCutoff)}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Monthly total
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums">{money(loan.monthlyTotal)}</p>
             </div>
 
             <div className="rounded-lg border border-border/60 bg-muted/30 p-3">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
                 Months paid
               </p>
               <p className="mt-1 text-lg font-semibold">

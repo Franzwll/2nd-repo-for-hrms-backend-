@@ -172,7 +172,7 @@ export function DocumentRequestModal({ open, onOpenChange, onRequestSuccess }: D
                   <Sparkles className="h-4 w-4 text-primary" />
                   <span className="text-xs font-semibold">Digital PDF (Fast)</span>
                 </div>
-                <p className="text-[10px] text-muted-foreground pl-6">
+                <p className="text-[11px] text-muted-foreground pl-6">
                   QR-verified e-signature, released in 24 hrs.
                 </p>
               </Label>
@@ -188,7 +188,7 @@ export function DocumentRequestModal({ open, onOpenChange, onRequestSuccess }: D
                   <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                   <span className="text-xs font-semibold">Physical Hardcopy</span>
                 </div>
-                <p className="text-[10px] text-muted-foreground pl-6">
+                <p className="text-[11px] text-muted-foreground pl-6">
                   With HR dry seal, pickup at HR office.
                 </p>
               </Label>
