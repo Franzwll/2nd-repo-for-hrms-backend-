@@ -56,8 +56,8 @@ const EMPTY_COUNTS: QueueCounts = {
 
 function statusClass(status: string): string {
   if (status === "For Dispatch") return "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-400";
-  if (status === "With Module") return "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:border-indigo-400/20 dark:bg-indigo-400/10 dark:text-indigo-400";
-  if (status === "For Release") return "border-teal-500/30 bg-teal-500/10 text-teal-700 dark:border-teal-400/20 dark:bg-teal-400/10 dark:text-teal-400";
+  if (status === "With Module") return "border-primary/30 bg-primary/10 text-primary dark:border-primary/25 dark:bg-primary/15 dark:text-primary";
+  if (status === "For Release") return "border-primary/30 bg-primary/10 text-primary dark:border-primary/25 dark:bg-primary/15 dark:text-primary";
   if (status === "Completed") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/20 dark:bg-emerald-400/10 dark:text-emerald-400";
   return "border-border bg-muted text-muted-foreground";
 }

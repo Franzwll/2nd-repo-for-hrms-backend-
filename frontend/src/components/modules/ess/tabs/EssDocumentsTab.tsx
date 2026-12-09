@@ -204,11 +204,10 @@ export function EssDocumentsTab() {
       <Card className="border-border/70 shadow-xs">
             <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 gap-3">
               <div>
-                <CardTitle className="font-display text-xl font-semibold flex items-center gap-2">
+                <CardTitle className="font-display text-lg font-semibold flex items-center gap-2">
                   <FileCheck className="h-5 w-5 text-primary" />
                   My Employment Documents
                 </CardTitle>
-                <p className="text-xs text-muted-foreground">Compliance documents, statutory IDs, and official company clearances.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {/* TRY: view toggle — remove to revert */}
@@ -319,8 +318,8 @@ export function EssDocumentsTab() {
                             <div className="mt-3">
                               <p className="text-xs font-bold text-foreground leading-snug line-clamp-2 min-h-[2rem]">{doc.title}</p>
                               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">{doc.category}</span>
-                                <span className="rounded-full border border-border/60 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+                                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{doc.category}</span>
+                                <span className="rounded-full border border-border/60 px-2 py-0.5 font-mono text-[11px] font-medium text-muted-foreground">
                                   {String((doc as any).fileType ?? "PDF Document").split(" ")[0]}
                                 </span>
                               </div>

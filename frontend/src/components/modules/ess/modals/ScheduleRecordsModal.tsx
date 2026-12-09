@@ -61,7 +61,7 @@ const DOT_CLASS: Record<DayStatus, string> = {
   present: "bg-emerald-500",
   late: "bg-amber-500",
   absent: "bg-rose-500",
-  leave: "bg-violet-500",
+  leave: "bg-primary",
   rest: "bg-slate-400",
 };
 
@@ -72,7 +72,7 @@ const TINT_CLASS: Record<DayStatus, string> = {
   absent:
     "bg-rose-500/15 dark:bg-rose-400/10 text-rose-700 dark:text-rose-300 ring-1 ring-inset ring-rose-500/25 dark:ring-rose-400/20 hover:bg-rose-500/25 dark:hover:bg-rose-400/15",
   leave:
-    "bg-violet-500/10 dark:bg-violet-400/10 text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20 dark:ring-violet-400/20 hover:bg-violet-500/20 dark:hover:bg-violet-400/15",
+    "bg-primary/10 dark:bg-primary/15 text-primary ring-1 ring-inset ring-primary/20 dark:ring-primary/25 hover:bg-primary/15 dark:hover:bg-primary/20",
   rest: "bg-slate-500/10 dark:bg-slate-400/10 text-slate-600 dark:text-slate-300 ring-1 ring-inset ring-slate-400/20 dark:ring-border hover:bg-slate-500/15 dark:hover:bg-slate-400/10",
 };
 
@@ -439,7 +439,7 @@ export function ScheduleRecordsModal({
                       caption_label: "text-base font-display font-bold",
                       weekdays: "",
                       weekday: yearView
-                        ? "p-0.5 text-center text-[9px] font-bold uppercase tracking-wider text-muted-foreground"
+                        ? "p-0.5 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground"
                         : "p-1 text-center text-[11px] font-bold uppercase tracking-wider text-muted-foreground",
                       week: "",
                       day: "p-0 text-center align-top",
@@ -450,7 +450,7 @@ export function ScheduleRecordsModal({
                 </div>
               </div>
             </div>
-            <div className="sticky bottom-0 z-20 mt-3 w-full shrink-0 rounded-xl border border-border/70 bg-gradient-to-r from-primary/[0.07] via-card to-card p-3 text-xs shadow-xs backdrop-blur supports-[backdrop-filter]:bg-card/95">
+            <div className="sticky bottom-0 z-20 mt-3 w-full shrink-0 rounded-xl border border-border/70 bg-card p-3 text-xs shadow-xs">
               {selected ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3">

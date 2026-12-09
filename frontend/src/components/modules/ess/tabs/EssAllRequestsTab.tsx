@@ -307,13 +307,10 @@ export function EssAllRequestsTab() {
       <Card className="border-border/70 shadow-xs">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 gap-3">
           <div>
-            <CardTitle className="font-display text-xl font-semibold flex items-center gap-2">
+            <CardTitle className="font-display text-lg font-semibold flex items-center gap-2">
               <Clock className="h-5 w-5 text-primary" />
               All Filed Requests Tracker
             </CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Click any record to inspect live multi-stage review audit trail.
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -432,17 +429,30 @@ export function EssAllRequestsTab() {
                       </TableCell>
                       <TableCell className="whitespace-nowrap px-4 py-3 text-right">
                         {canWithdraw ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 cursor-pointer px-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 hover:text-rose-600"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleWithdraw(r);
-                            }}
-                          >
-                            Withdraw
-                          </Button>
+                          <div className="flex items-center justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 cursor-pointer px-2 text-xs font-medium text-primary hover:bg-primary/10"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRowClick(r);
+                              }}
+                            >
+                              View
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 cursor-pointer px-2 text-xs font-medium text-rose-600 hover:bg-rose-500/10 hover:text-rose-600"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleWithdraw(r);
+                              }}
+                            >
+                              Withdraw
+                            </Button>
+                          </div>
                         ) : (
                           <Button
                             variant="ghost"
@@ -479,7 +489,7 @@ export function EssAllRequestsTab() {
       {/* SECTION 2: SUBMIT GENERAL SELF-SERVICE REQUEST FORM */}
       <Card className="border-border/70 shadow-xs">
         <CardHeader className="pb-3 border-b border-border/60">
-          <CardTitle className="font-display text-xl font-semibold flex items-center gap-2">
+          <CardTitle className="font-display text-lg font-semibold flex items-center gap-2">
             <Plus className="h-5 w-5 text-primary" />
             Submit General Self-Service Request
           </CardTitle>

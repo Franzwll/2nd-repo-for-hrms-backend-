@@ -29,18 +29,6 @@ import { LmsCertificateModal } from "@/components/modules/ess/modals/LmsCertific
 import { LmsActivityPlayer } from "@/components/modules/ess/modals/LmsActivityPlayer";
 import { essApi } from "@/lib/api";
 
-// Card visuals: soft tinted tiles in light mode, dark geometric tiles in dark mode.
-const COURSE_THEMES = [
-  "border-amber-200/80 from-amber-50 via-orange-50 to-yellow-100 dark:border-amber-400/25 dark:from-gold/20 dark:via-gold-soft dark:to-card", // gold/brown
-  "border-slate-200/80 from-slate-50 via-slate-100 to-slate-200 dark:border-slate-400/25 dark:from-slate-400/20 dark:via-slate-500/10 dark:to-card", // graphite
-  "border-rose-200/80 from-rose-50 via-pink-50 to-fuchsia-100 dark:border-rose-400/25 dark:from-rose-400/20 dark:via-rose-500/10 dark:to-card", // magenta/maroon
-  "border-teal-200/80 from-teal-50 via-emerald-50 to-cyan-100 dark:border-teal-400/25 dark:from-teal-400/20 dark:via-teal-500/10 dark:to-card", // teal
-];
-
-function courseTheme(index: number) {
-  return COURSE_THEMES[index % COURSE_THEMES.length];
-}
-
 // Stable, human-readable category IDs for the LMS cards.
 const CATEGORY_IDS: Record<string, string> = {
   "culinary & safety": "cul101",
@@ -337,9 +325,9 @@ export function EssPerformanceTab() {
           </div>
 
           <div>
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            <h2 className="font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
               Learning Modules
-            </h1>
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {detailModules.length} {detailModules.length === 1 ? "module" : "modules"} in{" "}
               <span className="font-medium text-foreground">{detailCourse.category}</span>. Select a
@@ -443,7 +431,7 @@ export function EssPerformanceTab() {
                             title={!read && !done ? "Read the handbook first" : undefined}
                             className="group flex w-full cursor-pointer items-start gap-4 py-4 text-left transition-colors hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-teal-600 dark:text-teal-400" />
+                            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
                             <div className="min-w-0 flex-1">
                               <p className="text-sm font-medium text-foreground group-hover:text-primary">
                                 Quiz
@@ -553,58 +541,48 @@ export function EssPerformanceTab() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {filteredCourses.map((c) => {
-                  const i = courses.indexOf(c);
                   const pct = courseProgress(c);
                   return (
                     <div
                       key={c.id}
-                      className={`group relative flex min-h-[260px] flex-col justify-between rounded-xl border bg-gradient-to-br ${courseTheme(i)} p-5 text-foreground shadow-xs transition-all hover:-translate-y-0.5 hover:shadow-md dark:text-white`}
+                      className="group relative flex min-h-[260px] flex-col justify-between rounded-xl border border-border/70 bg-card p-5 text-foreground shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md"
                     >
-                      {/* geometric overlay */}
-                      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl opacity-50 dark:opacity-25">
-                        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full border-[10px] border-foreground/10 dark:border-white/15" />
-                        <div className="absolute right-10 top-16 h-16 w-16 rotate-45 border-[6px] border-foreground/[0.08] dark:border-white/10" />
-                        <div
-                          className="absolute -left-6 bottom-10 h-24 w-24 rotate-12 bg-foreground/[0.04] dark:bg-white/[0.06]"
-                          style={{ clipPath: "polygon(50% 0%, 100% 100%, 0% 100%)" }}
-                        />
-                      </div>
                       <div className="relative">
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground dark:text-white/60">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           {c.status}
                         </p>
                       </div>
                       <div className="relative">
                         <p
-                          className="text-xl font-extrabold leading-tight tracking-tight text-foreground dark:text-white"
+                          className="text-xl font-semibold leading-tight tracking-tight text-foreground"
                           title={c.title}
                         >
                           {c.category || "General"}
                         </p>
-                        <p className="mt-1 text-xs font-medium text-muted-foreground dark:text-white/75">
+                        <p className="mt-1 text-xs font-medium text-muted-foreground">
                           Category ID: <span className="font-mono">{categoryId(c.category)}</span>
                         </p>
                       </div>
                       <div className="relative space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground/80 dark:text-white/90">
+                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-foreground/80">
                           <span className="inline-flex items-center gap-1.5">
                             <TrendingUp className="h-3.5 w-3.5 shrink-0" />
                             <span>{pct}% complete</span>
                           </span>
-                          <span className="font-mono text-muted-foreground dark:text-white/80">
+                          <span className="font-mono text-muted-foreground">
                             {c.score}
                           </span>
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10 dark:bg-black/50">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                           <div
-                            className="h-full rounded-full bg-primary transition-all dark:bg-white/90"
+                            className="h-full rounded-full bg-primary transition-all"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => openModuleDetail(c)}
-                          className="mt-1 w-full cursor-pointer rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 dark:bg-white/15 dark:text-white dark:hover:bg-white/25"
+                          className="mt-1 w-full cursor-pointer rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90"
                         >
                           Open Module →
                         </button>

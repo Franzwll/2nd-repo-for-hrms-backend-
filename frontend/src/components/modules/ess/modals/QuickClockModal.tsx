@@ -115,19 +115,19 @@ export function QuickClockModal({ open, onOpenChange }: QuickClockModalProps) {
         {/* Today's Punch Summary */}
         <div className="grid grid-cols-4 gap-2 text-center text-xs">
           <div className="rounded-lg border border-border p-2 bg-background">
-            <p className="text-muted-foreground text-[10px] uppercase font-semibold">Time In</p>
+            <p className="text-muted-foreground text-[11px] uppercase font-semibold">Time In</p>
             <p className="font-bold text-foreground mt-1">{punchLog.timeIn}</p>
           </div>
           <div className="rounded-lg border border-border p-2 bg-background">
-            <p className="text-muted-foreground text-[10px] uppercase font-semibold">Break Out</p>
+            <p className="text-muted-foreground text-[11px] uppercase font-semibold">Break Out</p>
             <p className="font-bold text-foreground mt-1">{punchLog.breakIn}</p>
           </div>
           <div className="rounded-lg border border-border p-2 bg-background">
-            <p className="text-muted-foreground text-[10px] uppercase font-semibold">Break In</p>
+            <p className="text-muted-foreground text-[11px] uppercase font-semibold">Break In</p>
             <p className="font-bold text-foreground mt-1">{punchLog.breakOut}</p>
           </div>
           <div className="rounded-lg border border-border p-2 bg-background">
-            <p className="text-muted-foreground text-[10px] uppercase font-semibold">Time Out</p>
+            <p className="text-muted-foreground text-[11px] uppercase font-semibold">Time Out</p>
             <p className="font-bold text-foreground mt-1">{punchLog.timeOut}</p>
           </div>
         </div>

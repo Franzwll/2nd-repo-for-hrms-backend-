@@ -555,6 +555,16 @@
   .hero-progress {
     animation-duration: 3s;
   }
+
+  /* ESS: disable decorative pulses and card lifts for motion-sensitive users. */
+  .animate-ping,
+  .animate-bounce,
+  .animate-pulse {
+    animation: none !important;
+  }
+  [class*="hover:-translate-y"]:hover {
+    transform: none !important;
+  }
 }
 
 /* Print Optimization for Official Payslip Receipts */
