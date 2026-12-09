@@ -165,7 +165,11 @@ try {
             await gotoPage(sessionId, base + path);
             rec.finalUrl = await evalJs(sessionId, "location.href");
             Object.assign(rec, await evalJs(sessionId, OVERFLOW_JS));
-            if (rec.bodyTextLen < 80) rec.status = "blank-or-redirect";
+            let finalPath = "";
+            try { finalPath = new URL(rec.finalUrl).pathname; } catch {}
+            rec.reached = finalPath === path || finalPath === path + "/";
+            if (!rec.reached) rec.status = "unreachable-redirect";
+            else if (rec.bodyTextLen < 80) rec.status = "blank-or-redirect";
             const shot = await send("Page.captureScreenshot", { format: "png" }, sessionId);
             writeFileSync(resolve(outDir, `${role}-${page || "dashboard"}-${width}.png`), Buffer.from(shot.data, "base64"));
           } catch (e) {

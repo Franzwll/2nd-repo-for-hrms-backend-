@@ -15,6 +15,8 @@ function has(file, needle, label) {
 has("components/ui/dialog.tsx", "w-[calc(100vw-2rem)]", "DialogContent viewport width");
 has("components/ui/dialog.tsx", "max-h-[90dvh]", "DialogContent max height");
 has("components/ui/dialog.tsx", "overflow-y-auto", "DialogContent internal scroll");
+has("components/ui/dialog.tsx", "overflow-hidden", "DialogContent non-scroll shell (close stays fixed)");
+has("components/ui/dialog.tsx", "min-h-0 flex-1 flex-col gap-4 overflow-y-auto", "DialogContent inner scroll wrapper");
 has("components/ui/alert-dialog.tsx", "max-h-[90dvh]", "AlertDialogContent max height");
 has("components/ui/sheet.tsx", "max-h-[90dvh]", "Sheet top/bottom max height");
 has("components/ui/drawer.tsx", "max-h-[90dvh]", "DrawerContent max height");
@@ -45,8 +47,18 @@ countAtLeast("components/modules/UserManagement.tsx", "hidden md:table-cell", 2,
 countAtLeast("components/modules/EmployeeRecords.tsx", "hidden md:table-cell", 4, "Employee list hides Type+Date Hired on phone");
 countAtLeast("components/modules/AuditLogs.tsx", "hidden md:table-cell", 4, "Audit log hides Device/IP+URL on phone");
 
-// Task 4 (after-state find): GlobalSearch fixed w-64 at md overlaps portal title at 768px.
-has("components/portal/GlobalSearch.tsx", "hidden w-64 lg:block", "GlobalSearch desktop-only (lg+)");
+// Task 4 (after-state find): at md the fixed-width search overlapped the portal
+// title. Fix: narrower search at md + title hidden at md (sidebar brand shows there).
+has("components/portal/GlobalSearch.tsx", "hidden w-48 md:block lg:w-80", "GlobalSearch fluid at md");
+has("components/portal/PortalShell.tsx", "shrink-0 md:hidden lg:block", "Portal title hidden at md only");
+countAtLeast("components/modules/CoreHCM.tsx", "setScale(fitScale())", 2, "Org chart fit used by effect + reset");
+countAtLeast("components/modules/UserManagement.tsx", "md:hidden", 1, "User roster department subtext on phone");
+{
+  const pkg = JSON.parse(readFileSync(resolve(root, "../package.json"), "utf8"));
+  const ok = Boolean(pkg.scripts?.["check:responsive"]);
+  console.log(`${ok ? "PASS" : "FAIL"} check:responsive npm script wired`);
+  if (!ok) failures++;
+}
 
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

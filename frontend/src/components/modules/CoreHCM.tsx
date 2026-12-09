@@ -792,11 +792,14 @@ function OrgChartVisualizer({ onViewEmployee }: { onViewEmployee: (name: string)
   } | null>(null);
   const orgChartRef = useRef<HTMLDivElement>(null);
 
-  // Fit the 980px chart into narrow containers (phones) once loaded; desktop keeps 0.58.
+  // Fit the 980px chart into narrow containers (phones); desktop keeps 0.58.
+  const fitScale = () => {
+    const w = orgChartRef.current?.clientWidth ?? 0;
+    return w > 0 && w < 980 ? Math.max(0.35, Math.min(0.58, (w - 16) / 980)) : 0.58;
+  };
   useEffect(() => {
     if (hcmLoading) return;
-    const w = orgChartRef.current?.clientWidth ?? 0;
-    if (w > 0 && w < 980) setScale(Math.max(0.35, Math.min(0.58, (w - 16) / 980)));
+    setScale(fitScale());
   }, [hcmLoading]);
 
   const employees = useMemo(
@@ -1022,7 +1025,7 @@ function OrgChartVisualizer({ onViewEmployee }: { onViewEmployee: (name: string)
                       variant="ghost"
                       className="h-7 px-2 text-xs font-semibold cursor-pointer"
                       onClick={() => {
-                        setScale(0.58);
+                        setScale(fitScale());
                         setOffset({ x: 0, y: 0 });
                       }}
                     >

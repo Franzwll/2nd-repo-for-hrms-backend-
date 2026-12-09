@@ -10,7 +10,8 @@
     "build:zoom-embed": "node scripts/build-zoom-embed.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "check:responsive": "node scripts/check-responsive-primitives.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",

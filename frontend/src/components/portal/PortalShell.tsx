@@ -976,7 +976,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
             </Button>
 
-            <div className="shrink-0">
+            <div className="shrink-0 md:hidden lg:block">
 
               <p className="text-sm font-medium">{t(`${meta.label} Portal`)}</p>
 

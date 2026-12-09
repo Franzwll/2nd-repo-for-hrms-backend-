@@ -837,6 +837,7 @@ export function UserManagement() {
                         <TableCell>
                           <p className="text-sm font-medium">{u.name}</p>
                           <p className="text-xs text-muted-foreground">{u.email}</p>
+                          <p className="text-xs text-muted-foreground md:hidden">{u.department}</p>
                         </TableCell>
                         <TableCell className="text-sm">{roleLabel(u.role)}</TableCell>
                         <TableCell className="text-sm hidden md:table-cell">{u.department}</TableCell>
