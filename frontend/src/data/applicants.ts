@@ -7,6 +7,14 @@ export type ScreeningDetail = {
   match_score?: number | null;
   /** Resume-only score before the supporting-document evidence was blended in. */
   resume_match_score?: number | null;
+  /** Real per-stage timings/outcomes of the screening run (mirrors StageEvent in lib/api). */
+  stage_events?: {
+    stage: string;
+    status: string;
+    duration_ms: number;
+    detail?: Record<string, unknown>;
+  }[];
+  stage_recompute_count?: number;
   /** Supporting-document evidence behind the ranking score (documents score,
    *  verified / discrepancy / unable counts, applied penalty and flags). */
   document_verification?: {

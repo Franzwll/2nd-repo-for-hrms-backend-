@@ -248,6 +248,7 @@ import {
 } from "@/lib/report-export";
 import { SecureExportDialog } from "@/components/ui/secure-export-dialog";
 import { ReportMenu, usePasswordGate, useSecuredPrint } from "@/components/ui/report-menu";
+import { ScreeningStageStepper } from "@/components/ScreeningStageStepper";
 import {
   ZoomEmbeddedMeeting,
   type ZoomChatEntry,
@@ -17695,6 +17696,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         yearsExperience={vm.yearsExperience}
                         educationLabel={vm.educationLabel}
                       />
+                      <ScreeningStageStepper events={detail?.stage_events} autoplay />
                       <Tabs
                         defaultValue="extraction"
                         value={reviewTab}

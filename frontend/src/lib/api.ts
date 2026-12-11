@@ -361,9 +361,23 @@ export interface ApiScreening {
     matched_skills?: string[];
     reason?: string;
   } | null;
+  /** Real per-stage timings/outcomes of the run that produced this result. */
+  stage_events?: StageEvent[];
+  /** How many times document evidence recomputed this screening (0 = original run). */
+  stage_recompute_count?: number;
   reasons?: string[];
   model_info?: { base_model?: string; custom_ner_loaded?: boolean } | null;
   error_message?: string | null;
+}
+
+/** One real pipeline stage of a screening run, emitted by the NLP service
+ *  and merged by Laravel (extract/preprocess/entities kept from the original
+ *  run; verify from supporting documents; match/score replaced on recompute). */
+export interface StageEvent {
+  stage: string;
+  status: string;
+  duration_ms: number;
+  detail?: Record<string, unknown>;
 }
 
 export interface ApiScreeningPreview extends ApiScreening {

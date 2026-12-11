@@ -165,6 +165,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { type ReportData } from "@/lib/report-export";
 import { ReportMenu } from "@/components/ui/report-menu";
+import { ScreeningStageStepper } from "@/components/ScreeningStageStepper";
 import {
   RequirementMatchPanel,
   ResumeInfoPanel,
@@ -9457,6 +9458,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                           yearsExperience={yearsExperience}
                           educationLabel={educationLabel}
                         />
+
+                        <ScreeningStageStepper events={detail?.stage_events} autoplay />
 
                         <Tabs
                           value={addStageTab}
