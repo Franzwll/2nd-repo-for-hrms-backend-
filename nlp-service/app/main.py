@@ -203,6 +203,10 @@ def _safe(fn):
             "processing_status": config.STATUS_FAILED,
             "error": f"Internal processing error: {exc}",
             "file": {},
+            "stage_events": [{
+                "stage": "extract", "status": "failed", "duration_ms": 0,
+                "detail": {"error": f"Internal processing error: {exc}"},
+            }],
         }
 
 
@@ -553,7 +557,7 @@ async def verification_supporting_document(
         _t_extract = time.perf_counter()
         try:
             extracted_meta = extract_text(tmp_path, file.filename or "")
-        except ExtractionError as exc:
+        except Exception as exc:  # ExtractionError or any decoder failure -> UNABLE, never 500
             logger.warning("Supporting document extraction failed: %s", exc)
             return {
                 "success": True,

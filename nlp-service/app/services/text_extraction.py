@@ -1038,6 +1038,11 @@ def extract_text(path: Path, filename: str, fast: bool = False) -> Dict:
             )
     except ExtractionError:
         raise
+    except Exception as exc:  # corrupt/undecodable file bytes (PIL, zip, pdf parsers)
+        raise ExtractionError(
+            f"Could not read '{filename}': the file appears corrupt or in an unsupported encoding ({exc}).",
+            config.STATUS_PARTIALLY_PROCESSED,
+        ) from exc
 
     if not result.get("text"):
         raise ExtractionError(
