@@ -62,8 +62,9 @@ reports token recall vs the `.gt.txt` plus name/email/phone survival checks.
 Image and scanned-PDF files need Tesseract available to the service
 (same requirement as production OCR); digital PDF/DOCX work without it.
 
-Baseline on all 72 files (local run, `fixtures/evaluate_dataset_v2.py`):
-overall token recall 0.989, name 1.000, email 0.958, phone 0.854.
+Final baseline on all 72 files (local run, `fixtures/evaluate_dataset_v2.py`,
+after OCR contact-consensus hardening): overall token recall 0.992,
+name 1.000, email 1.000, phone 1.000.
 
 Per-format token recall (identical content, different rendering):
 
@@ -74,11 +75,29 @@ Per-format token recall (identical content, different rendering):
 | PNG | 10 | 0.986 | — |
 | JPG | 10 | 0.986 | — |
 | HEIC | 10 | 0.986 | — |
-| JPG blurred | 6 | 0.981 | 1 email misread |
-| PDF scanned (image-only) | 6 | 0.967 | phone digits fail on all 6; 1 email misread |
+| JPG blurred | 6 | 0.982 | — |
+| PDF scanned (image-only) | 6 | 0.996 | — |
 
-Primary-file baseline (first 10) was recall 0.991 / email 1.000 /
-phone 0.833 — scanned-PDF phone digits are the main accuracy gap to close.
+Pre-hardening baseline was recall 0.989 / email 0.958 / phone 0.854, with
+scanned-PDF phone digits failing 6/6. Scanned variants are aspect-preserved
+200dpi page images (realistic scan fidelity); extraction uses a multi-variant
+OCR candidate pool with per-field contact consensus (email plurality, phone
+digit majority) plus a conservative name-derived email repair for single
+OCR-confusable edits (rn<->m etc.).
+
+## Scoring/verification evaluation
+
+`python fixtures/evaluate_screening_v2.py --mode both` scores the 6 base
+resumes against evaluator-authored job requirements (bundled + DB reference
+modes) and verifies the 4 base supporting documents. Final result: PASS in
+both modes — strong resumes PERFECT_FOR_THE_JOB (100 bundled / 90-100 db),
+the weak OJT resume below all strong scores, 3 documents VERIFIED, and the
+Ricardo COE correctly DISCREPANCY_FOUND.
+
+HEIC works end-to-end: extractor (`pillow-heif`), Laravel upload rules
+(screen preview + employee-document/ESS document uploads), and frontend
+accept lists all accept `.heic`/`.heif` (photo/picture uploads excluded —
+browsers cannot render HEIC).
 
 ## Use against the live API
 
