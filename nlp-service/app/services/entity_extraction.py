@@ -143,6 +143,10 @@ DEGREE_PATTERNS = [
     re.compile(r"\b(bachelor(?:'s)?\s+degree|master(?:'s)?\s+degree|college\s+graduate)\b", re.I),
     # Standalone honours-degree acronyms common in PH hospitality resumes.
     re.compile(r"\b(BSHM|BSITM|BSBA|BSCS|BSA|BSN|AB|BS)\b(?=\s*[-–,(]|\s+(?:in|major|degree)\b)"),
+    # Bare "BS <Field>" without "in/of" ("BS Hotel and Restaurant Management,
+    # Lyceum Philippines, 2018") — case-sensitive so lowercase prose "bs" in
+    # other contexts never matches.
+    re.compile(r"\b(BS|BA|BBA|BSC|B\.S\.|B\.A\.)\s+[A-Z][A-Za-z&]+(?:\s+(?:and|of|in|&)?\s*[A-Z][A-Za-z&]+){0,5}"),
     re.compile(r"\b(?:graduated|graduate)\s+(?:of|with\s+a?)\s*((?:bachelor|diploma|certificate)[^,\n;]{3,60})", re.I),
 ]
 

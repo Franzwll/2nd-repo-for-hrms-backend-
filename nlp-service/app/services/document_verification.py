@@ -1127,7 +1127,17 @@ def _extract_issuer(
     )
 
 
-def _cert_line_fallback(text: str) -> Optional[str]:
+def _cert_line_fallback(text: str, certs_ref: Optional[Dict[str, List[str]]] = None) -> Optional[str]:
+    # Labeled title lines first ("Course: Cookery NC II"): the tail after the
+    # label is the claim when it canonicalizes to a known certification.
+    if certs_ref:
+        for line in (text or "").split("\n"):
+            cleaned = _clean_value(line)
+            if not cleaned or len(cleaned) > 90 or ":" not in cleaned:
+                continue
+            tail = cleaned.split(":", 1)[1].strip(" .,-;")
+            if tail and refdata.canonicalize(tail, certs_ref):
+                return tail
     for line in (text or "").split("\n"):
         line = _clean_value(line)
         if not line or len(line) > 90:
@@ -1160,9 +1170,16 @@ def _select_document_cert(
             continue
         if _is_boilerplate(value):
             continue
-        # ID/serial fragments ("Id: Cred", "Registration Id: Ws") and
-        # signatory names are never credential titles.
-        if ":" in value or _looks_like_person(value):
+        # Labeled lines ("Course: Cookery NC II") are titles when the part
+        # after the label canonicalizes to a known certification; other
+        # colon lines (IDs, signatories) are metadata, never titles.
+        if ":" in value:
+            tail = value.split(":", 1)[1].strip(" .,-;")
+            if tail and refdata.canonicalize(tail, certs_ref):
+                value = tail
+            else:
+                continue
+        if _looks_like_person(value):
             continue
         # "Conducted On March 2019" and friends are the paper's metadata, not
         # the name of the credential it certifies.
@@ -1170,7 +1187,7 @@ def _select_document_cert(
             continue
         low = value.lower()
         if low.startswith((
-            "of ", "the ", "this is to", "this certifies",
+            "of ", "the ", "this is to", "this certifies", "this certificate",
             "to officially certify", "hereby",
             "issued", "given", "has met", "requirements",
         )):
@@ -1444,7 +1461,7 @@ def _verify_certification(
     certs_ref = refs[2]
     resume_certs = [c for c in (profile.get("certifications") or []) if isinstance(c, str) and c.strip()]
     doc_certs = [c for c in (extraction.get("certifications_raw") or []) if isinstance(c, str) and c.strip()]
-    doc_cert = _select_document_cert(doc_certs, certs_ref, resume_certs) or _cert_line_fallback(text)
+    doc_cert = _select_document_cert(doc_certs, certs_ref, resume_certs) or _cert_line_fallback(text, certs_ref)
     doc_issuer = _extract_issuer(text, extraction, resume_certs)
 
     claims: Dict[str, Any] = {"certification": doc_cert, "issuer": doc_issuer}

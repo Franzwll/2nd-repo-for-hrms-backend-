@@ -238,7 +238,8 @@ RESUMES = [
          skills=["Luggage Handling", "Guest Assistance", "Driving"],
          employer="Hotel Escolta Manila", job_title="Bellman",
          education="High School Diploma", intended_job="Bellman",
-         expected_match="weak", render="docx_table"),
+         # Mar 2023-present is ~3y by 2026: fully meets Bellman requirements.
+         expected_match="strong", render="docx_table"),
     dict(file="resume_png_joy_bernardo_frontdesk.png", kind="resume", doc_type="Resume",
          text=JOY, name="Joy Bernardo", email="joy.bernardo@example.com", phone="+63 955 555 0129",
          skills=["Guest Relations", "Encoding", "Microsoft Office"],
