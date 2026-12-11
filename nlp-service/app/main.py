@@ -35,6 +35,7 @@ Endpoints:
 import json
 import logging
 import tempfile
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -351,8 +352,26 @@ def screening_reclassify(request: ReclassifyRequest):
     if not result.get("screening_status"):
         raise HTTPException(status_code=422, detail=result)
 
+    _timings = result.pop("_stage_timings", {"match_ms": 0, "score_ms": 0})
+    stage_events = [
+        {
+            "stage": "match", "status": "ok",
+            "duration_ms": int(_timings.get("match_ms", 0)),
+            "detail": {"title": (request.requirements or {}).get("title")},
+        },
+        {
+            "stage": "score", "status": "ok",
+            "duration_ms": int(_timings.get("score_ms", 0)),
+            "detail": {
+                "score": result["match_score"],
+                "screening_status": result["screening_status"],
+            },
+        },
+    ]
+
     return {
         "success": True,
+        "stage_events": stage_events,
         "match_score": result["match_score"],
         "resume_match_score": result.get("resume_match_score", result["match_score"]),
         "document_verification": result.get("document_verification"),
@@ -531,6 +550,7 @@ async def verification_supporting_document(
         tmp.write(await file.read())
         tmp_path = Path(tmp.name)
     try:
+        _t_extract = time.perf_counter()
         try:
             extracted_meta = extract_text(tmp_path, file.filename or "")
         except ExtractionError as exc:
@@ -543,8 +563,15 @@ async def verification_supporting_document(
                 "summary": f"The document could not be read: {exc}",
                 "error": str(exc),
                 "extracted_document_profile": {},
+                "stage_events": [{
+                    "stage": "extract", "status": "failed",
+                    "duration_ms": int((time.perf_counter() - _t_extract) * 1000),
+                    "detail": {"error": str(exc)},
+                }],
             }
+        _extract_ms = int((time.perf_counter() - _t_extract) * 1000)
 
+        _t_verify = time.perf_counter()
         cleaned = preprocessing.preprocess(extracted_meta["text"])
         try:
             result = document_verification.verify_supporting_document(
@@ -568,6 +595,24 @@ async def verification_supporting_document(
             "extension": extracted_meta.get("extension"),
             "character_count": len(extracted_meta.get("text") or ""),
         }
+        result["stage_events"] = [
+            {
+                "stage": "extract", "status": "ok", "duration_ms": _extract_ms,
+                "detail": {
+                    "method": extracted_meta.get("method"),
+                    "pages": extracted_meta.get("pages"),
+                    "extension": extracted_meta.get("extension"),
+                },
+            },
+            {
+                "stage": "verify", "status": "ok",
+                "duration_ms": int((time.perf_counter() - _t_verify) * 1000),
+                "detail": {
+                    "doc_type": (doc_type or "").strip(),
+                    "verification_status": result.get("verification_status"),
+                },
+            },
+        ]
         return result
     finally:
         tmp_path.unlink(missing_ok=True)

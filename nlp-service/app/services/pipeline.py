@@ -24,9 +24,19 @@ def analyze_resume_text(
     document_verifications: Optional[List[Dict]] = None,
 ) -> Dict:
     started = time.perf_counter()
+    stage_events: List[Dict] = [
+        {"stage": "extract", "status": "ok", "duration_ms": 0, "detail": {"method": "text"}},
+    ]
     extractor = entity_extraction.get_extractor()
+    _t = time.perf_counter()
     cleaned = preprocessing.preprocess(raw_text)
     text = cleaned["cleaned_text"]
+    stage_events.append({
+        "stage": "preprocess", "status": "ok",
+        "duration_ms": int((time.perf_counter() - _t) * 1000),
+        "detail": {"original_length": len(raw_text or ""), "cleaned_length": len(text or "")},
+    })
+    _t = time.perf_counter()
 
     references = reference_data.effective_references(reference_override)
     extraction = extractor.extract(text, reference_override)
@@ -94,12 +104,38 @@ def analyze_resume_text(
             "note": "Claim kept as-is; flagged for manual review only.",
         })
 
+    from collections import Counter
+
+    stage_events.append({
+        "stage": "entities", "status": "ok",
+        "duration_ms": int((time.perf_counter() - _t) * 1000),
+        "detail": {
+            "entity_counts": dict(Counter(e.get("label") for e in extraction.get("entities", []))),
+            "sections_detected": extraction.get("sections_detected") or [],
+        },
+    })
+
     classification = screening.full_classification(
         profile, validation, parsed_requirements, open_jobs, screening_settings,
         document_verifications=document_verifications, references=references,
     )
+    _timings = classification.pop("_stage_timings", {"match_ms": 0, "score_ms": 0})
+    stage_events.append({
+        "stage": "match", "status": "ok",
+        "duration_ms": int(_timings.get("match_ms", 0)),
+        "detail": {"title": parsed_requirements.get("title")},
+    })
+    stage_events.append({
+        "stage": "score", "status": "ok",
+        "duration_ms": int(_timings.get("score_ms", 0)),
+        "detail": {
+            "score": classification["match_score"],
+            "screening_status": classification["screening_status"],
+        },
+    })
 
     return {
+        "stage_events": stage_events,
         "success": True,
         "profile": profile,
         "entities": extraction["entities"],
@@ -141,6 +177,7 @@ def analyze_resume_file(
     screening_settings: Optional[Dict] = None,
     document_verifications: Optional[List[Dict]] = None,
 ) -> Dict:
+    _t_extract = time.perf_counter()
     try:
         extraction_meta = extract_text(path, filename)
     except ExtractionError as exc:
@@ -149,7 +186,13 @@ def analyze_resume_file(
             "processing_status": exc.status,
             "error": str(exc),
             "file": {"name": filename},
+            "stage_events": [{
+                "stage": "extract", "status": "failed",
+                "duration_ms": int((time.perf_counter() - _t_extract) * 1000),
+                "detail": {"error": str(exc)},
+            }],
         }
+    _extract_ms = int((time.perf_counter() - _t_extract) * 1000)
 
     result = analyze_resume_text(
         extraction_meta["text"], requirements, open_jobs, reference_override,
@@ -169,6 +212,20 @@ def analyze_resume_file(
         processing_status = config.STATUS_PROCESSED
     else:
         processing_status = config.STATUS_PARTIALLY_PROCESSED
+
+    # Replace the placeholder text-mode extract event with the real one.
+    for _event in result.get("stage_events", []):
+        if _event.get("stage") == "extract":
+            _event.update({
+                "duration_ms": _extract_ms,
+                "detail": {
+                    "method": extraction_meta.get("method"),
+                    "pages": extraction_meta.get("pages"),
+                    "extension": extraction_meta.get("extension"),
+                    "character_count": len(extraction_meta["text"]),
+                },
+            })
+            break
 
     result.update({
         "processing_status": processing_status,

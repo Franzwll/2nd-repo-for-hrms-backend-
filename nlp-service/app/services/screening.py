@@ -22,6 +22,7 @@ score, so this feature never silently penalises them.
 Unrecognized skills/roles NEVER trigger rejection by themselves; they are only
 flagged for review.
 """
+import time
 from typing import Dict, List, Optional
 
 from app import config
@@ -309,18 +310,30 @@ def full_classification(
     document_verifications: List[Dict] | None = None,
     references=None,
 ) -> Dict:
+    _t_total = time.perf_counter()
+    _match_seconds = 0.0
+
+    def _timings() -> Dict[str, int]:
+        match_ms = int(_match_seconds * 1000)
+        total_ms = int((time.perf_counter() - _t_total) * 1000)
+        return {"match_ms": match_ms, "score_ms": max(0, total_ms - match_ms)}
+
     thresholds = _thresholds(settings)
+    _t = time.perf_counter()
     applied = classify_applied_job(
         profile, validation, requirements,
         weights=(settings or {}).get("weights"),
         thresholds=thresholds,
         document_verifications=document_verifications,
     )
+    _match_seconds += time.perf_counter() - _t
 
     if applied["screening_status"] is not None:
+        applied["_stage_timings"] = _timings()
         return applied
 
     open_jobs = open_jobs or []
+    _t = time.perf_counter()
     alternatives = [
         alt for alt in evaluate_alternative_jobs(
             profile, validation, open_jobs,
@@ -331,6 +344,7 @@ def full_classification(
         )
         if requirements.get("job_post_id") is None or alt["job_post_id"] != requirements.get("job_post_id")
     ]
+    _match_seconds += time.perf_counter() - _t
 
     best = next((alt for alt in alternatives if alt["eligible"]), None)
     if best and best["match_score"] > applied["match_score"]:
@@ -353,6 +367,7 @@ def full_classification(
         applied["reasons"].append(
             f"Best alternative '{best['title']}' scored {best['match_score']}% and satisfied that role's mandatory requirements."
         )
+        applied["_stage_timings"] = _timings()
         return applied
 
     if alternatives:
@@ -367,4 +382,5 @@ def full_classification(
         applied["reasons"].append("No other open positions were supplied for alternative analysis.")
 
     applied["screening_status"] = config.CLASS_NOT_FITTED
+    applied["_stage_timings"] = _timings()
     return applied
