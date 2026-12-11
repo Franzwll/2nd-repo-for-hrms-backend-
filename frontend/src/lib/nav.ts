@@ -4,15 +4,20 @@ import {
   Megaphone,
   UserCheck,
   UserCog,
+  UserPlus,
+  Briefcase,
+  Network,
+  Building,
   Building2,
   FolderOpen,
   Headset,
   ScrollText,
   Settings,
-  ClipboardCheck,
   createLucideIcon,
   type LucideIcon,
 } from "lucide-react";
+
+import { essPageIcons } from "@/components/modules/ess/shared/essPageIcons";
 
 export type Role = "superadmin" | "admin" | "employee";
 
@@ -20,7 +25,7 @@ export type NavItem = {
   label: string;
   to: string;
   icon: LucideIcon;
-  children?: { label: string; to: string }[];
+  children?: { label: string; to: string; icon?: LucideIcon }[];
 };
 
 export const roleMeta: Record<
@@ -38,33 +43,33 @@ export const roleMeta: Record<
 };
 
 const recruitmentChildren = (base: string) => [
-  { label: "Applicant Management", to: `${base}/applicants` },
-  { label: "Recruitment Management", to: `${base}/recruitment` },
-  { label: "New Hire Onboarding", to: `${base}/onboarding` },
+  { label: "Applicant Management", to: `${base}/applicants`, icon: Users },
+  { label: "Recruitment Management", to: `${base}/recruitment`, icon: Briefcase },
+  { label: "New Hire Onboarding", to: `${base}/onboarding`, icon: UserPlus },
 ];
 
 const essChildren = (base: string) => [
-  { label: "My Attendance", to: `${base}/ess?category=Attendance` },
-  { label: "My Payroll", to: `${base}/ess?category=Payroll` },
-  { label: "My Performance", to: `${base}/ess?category=Promotion` },
-  { label: "My Documents", to: `${base}/ess?category=Documents` },
-  { label: "My Request", to: `${base}/my-requests` },
-  { label: "My Feed", to: `${base}/ess?category=Recognition` },
-  { label: "HR AI Assistant", to: `${base}/ai` },
+  { label: "My Attendance", to: `${base}/ess?category=Attendance`, icon: essPageIcons.attendance },
+  { label: "My Payroll", to: `${base}/ess?category=Payroll`, icon: essPageIcons.payroll },
+  { label: "My Performance", to: `${base}/ess?category=Promotion`, icon: essPageIcons.performance },
+  { label: "My Documents", to: `${base}/ess?category=Documents`, icon: essPageIcons.documents },
+  { label: "My Request", to: `${base}/my-requests`, icon: essPageIcons.request },
+  { label: "My Feed", to: `${base}/ess?category=Recognition`, icon: essPageIcons.feed },
+  { label: "HR AI Assistant", to: `${base}/ai`, icon: essPageIcons.ai },
 ];
 
 const myEssChildren = (base: string) => [
-  { label: "My Attendance", to: `${base}/my-ess?category=Attendance` },
-  { label: "My Payroll", to: `${base}/my-ess?category=Payroll` },
-  { label: "My Performance", to: `${base}/my-ess?category=Promotion` },
-  { label: "My Documents", to: `${base}/my-ess?category=Documents` },
-  { label: "My Request", to: `${base}/my-requests` },
-  { label: "My Feed", to: `${base}/my-ess?category=Recognition` },
+  { label: "My Attendance", to: `${base}/my-ess?category=Attendance`, icon: essPageIcons.attendance },
+  { label: "My Payroll", to: `${base}/my-ess?category=Payroll`, icon: essPageIcons.payroll },
+  { label: "My Performance", to: `${base}/my-ess?category=Promotion`, icon: essPageIcons.performance },
+  { label: "My Documents", to: `${base}/my-ess?category=Documents`, icon: essPageIcons.documents },
+  { label: "My Request", to: `${base}/my-requests`, icon: essPageIcons.request },
+  { label: "My Feed", to: `${base}/my-ess?category=Recognition`, icon: essPageIcons.feed },
 ];
 
 const hcmChildren = (base: string) => [
-  { label: "Organizational Chart", to: `${base}/org-chart` },
-  { label: "Department & Position", to: `${base}/dept-pos` },
+  { label: "Organizational Chart", to: `${base}/org-chart`, icon: Network },
+  { label: "Department & Position", to: `${base}/dept-pos`, icon: Building },
 ];
 
 export function navForRole(role: Role): NavItem[] {
@@ -79,7 +84,7 @@ export function navForRole(role: Role): NavItem[] {
         icon: Headset,
         children: essChildren(base),
       },
-      { label: "Onboarding", to: `${base}/onboarding`, icon: ClipboardCheck },
+      { label: "Onboarding", to: `${base}/onboarding`, icon: essPageIcons.onboarding },
       { label: "Settings", to: `${base}/settings`, icon: Settings },
     ];
   }

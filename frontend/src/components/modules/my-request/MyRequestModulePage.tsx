@@ -2,16 +2,17 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/portal/PageHeader";
+import {
+  EssPageHeaderIcon,
+  type EssPageIconKey,
+} from "@/components/modules/ess/shared/essPageIcons";
 import { MyRequestHistoryTable } from "./MyRequestHistoryTable";
 import { AttendanceRequestModal } from "./modals/AttendanceRequestModal";
 import { DocumentRequestModal } from "./modals/DocumentRequestModal";
 import { PayrollRequestModal } from "./modals/PayrollRequestModal";
 import { PromotionRequestModal } from "./modals/PromotionRequestModal";
 import { MY_REQUEST_MODULES, type MyRequestModuleId } from "./myRequestModules";
-import {
-  myRequestsPath,
-  type EssBasePath,
-} from "@/components/modules/ess/EssPortalContext";
+import { myRequestsPath, type EssBasePath } from "@/components/modules/ess/EssPortalContext";
 
 interface MyRequestModulePageProps {
   moduleId: MyRequestModuleId;
@@ -39,7 +40,23 @@ export function MyRequestModulePage({
         All requests
       </Link>
 
-      <PageHeader eyebrow="My Request" title={config.label} description={config.description} />
+      <PageHeader
+        eyebrow="My Request"
+        icon={
+          <EssPageHeaderIcon
+            page={
+              {
+                payroll: "payroll",
+                attendance: "attendance",
+                promotion: "performance",
+                documents: "documents",
+              }[moduleId] as EssPageIconKey
+            }
+          />
+        }
+        title={config.label}
+        description={config.description}
+      />
 
       <MyRequestHistoryTable
         categories={config.categories}

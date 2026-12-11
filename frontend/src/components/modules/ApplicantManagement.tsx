@@ -4364,6 +4364,7 @@ export function ScreeningReferenceManager() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | ScreeningRefType>("all");
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ApiScreeningReference | null>(null);
@@ -4612,8 +4613,11 @@ export function ScreeningReferenceManager() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+    <div className="space-y-5">
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Words screening recognizes in resumes — grouped by type. Tap a type to filter the list.
+      </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -4623,34 +4627,100 @@ export function ScreeningReferenceManager() {
             className="h-9 pl-8"
           />
         </div>
-        <Button size="sm" className="shrink-0 cursor-pointer" onClick={openCreate}>
+        <Button size="sm" className="h-9 shrink-0 cursor-pointer" onClick={openCreate}>
           <Plus className="mr-1.5 h-3.5 w-3.5" /> Add entry
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-[0.7rem] text-muted-foreground">
-        <Badge variant="secondary">Education: {counts.education}</Badge>
-        <Badge variant="secondary">Certificates: {counts.certification}</Badge>
-        <Badge variant="secondary">Skills: {counts.skill}</Badge>
-        <Badge variant="secondary">Job Roles: {counts.job_role}</Badge>
-        <Badge variant="secondary">Experience: {counts.experience}</Badge>
-        <Badge variant="outline">{counts.active} active</Badge>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {(
+          [
+            { value: "all", label: "All", count: rows.length },
+            { value: "education", label: "Education", count: counts.education },
+            { value: "certification", label: "Certificates", count: counts.certification },
+            { value: "skill", label: "Skills", count: counts.skill },
+            { value: "job_role", label: "Job Roles", count: counts.job_role },
+            { value: "experience", label: "Experience", count: counts.experience },
+          ] as const
+        ).map((chip) => (
+          <button
+            key={chip.value}
+            type="button"
+            onClick={() => setTypeFilter(chip.value)}
+            aria-pressed={typeFilter === chip.value}
+            className={cn(
+              "cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+              typeFilter === chip.value
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {chip.label}: {chip.count}
+          </button>
+        ))}
+        <span className="text-xs text-muted-foreground">{counts.active} active</span>
       </div>
+      <details
+          className="rounded-xl border border-dashed bg-muted/30 px-4 py-3 transition-colors"
+          onDragOver={(e) => {
+            e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            void handleBulkUpload(e.dataTransfer.files?.[0]);
+          }}
+        >
+          <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
+            <Upload className="h-3.5 w-3.5" /> Bulk upload entries
+            {bulkSaving && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+            )}
+          </summary>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Input
+              type="file"
+              accept=".csv,.txt"
+              disabled={bulkSaving}
+              className="h-9 w-full cursor-pointer text-xs sm:w-52"
+              onChange={(e) => {
+                void handleBulkUpload(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-9 cursor-pointer"
+              disabled={bulkSaving}
+              onClick={downloadBulkSample}
+            >
+              <Download className="mr-1.5 h-3.5 w-3.5" /> Download sample
+            </Button>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            One entry per line:{" "}
+            <code className="rounded bg-muted px-1">
+              data_type,canonical_value,alias1|alias2
+            </code>
+            . Types: education, certification, skill, job_role, experience.
+          </p>
+        </details>
 
       {loadError ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
+        <div className="rounded-xl border border-destructive/40 bg-destructive/10 p-5 text-sm text-destructive">
           {loadError}
           <Button size="sm" variant="outline" className="ml-3" onClick={load}>
             Retry
           </Button>
         </div>
       ) : (
-        <div className="max-h-[22rem] overflow-y-auto rounded-lg border border-border">
-          <Table className="text-xs">
+        <div className="max-h-[24rem] overflow-y-auto rounded-xl border border-border">
+          <Table className="text-[13px] [&_td]:py-3 [&_th]:py-3">
             <TableHeader className="sticky top-0 bg-card">
               <TableRow>
-                <TableHead>Canonical value</TableHead>
-                <TableHead>Aliases</TableHead>
+                <TableHead>Main term</TableHead>
+                <TableHead>Also called (aliases)</TableHead>
                 <TableHead className="w-16">Active</TableHead>
                 <TableHead className="w-24 text-right">Actions</TableHead>
               </TableRow>
@@ -4666,24 +4736,25 @@ export function ScreeningReferenceManager() {
                 </TableRow>
               ) : (
                 SCREENING_TYPE_ORDER.flatMap((type) => {
+                  if (typeFilter !== "all" && type !== typeFilter) return [];
                   const meta = SCREENING_TYPE_META[type];
                   const entries = grouped[type] ?? [];
                   if (entries.length === 0 && search.trim()) return [];
                   return [
                     <TableRow key={`section-${type}`} className="bg-muted/50 hover:bg-muted/50">
-                      <TableCell colSpan={4} className="py-1.5">
+                      <TableCell colSpan={4} className="py-2.5">
                         <span className="flex flex-wrap items-center justify-between gap-2">
                           <span className="flex items-center gap-2">
                             <Badge variant="outline" className={meta.className}>
                               {meta.label}
                             </Badge>
-                            <span className="text-[0.65rem] text-muted-foreground">
+                            <span className="text-xs text-muted-foreground">
                               {entries.length} entr{entries.length === 1 ? "y" : "ies"}
                             </span>
                           </span>
                           <button
                             type="button"
-                            className="cursor-pointer text-[0.65rem] font-semibold text-primary hover:underline"
+                            className="cursor-pointer text-xs font-semibold text-primary hover:underline"
                             onClick={() => openCreateFor(type)}
                           >
                             + Add {meta.label}
@@ -4693,7 +4764,7 @@ export function ScreeningReferenceManager() {
                     </TableRow>,
                     ...entries.map((row) => (
                       <TableRow key={row.ref_id}>
-                        <TableCell className="font-medium">{row.canonical_value}</TableCell>
+                        <TableCell className="text-sm font-medium">{row.canonical_value}</TableCell>
                         <TableCell>
                           <div className="flex max-w-md flex-wrap gap-1">
                             {(row.aliases_json ?? []).length > 0 ? (
@@ -4720,7 +4791,7 @@ export function ScreeningReferenceManager() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7"
+                              className="h-8 w-8"
                               onClick={() => openEdit(row)}
                               aria-label={`Edit ${row.canonical_value}`}
                             >
@@ -4729,7 +4800,7 @@ export function ScreeningReferenceManager() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-7 w-7 text-destructive"
+                              className="h-8 w-8 text-destructive"
                               onClick={() => setDeleteTarget(row)}
                               aria-label={`Delete ${row.canonical_value}`}
                             >
@@ -4756,8 +4827,8 @@ export function ScreeningReferenceManager() {
               What screening reads in a resume. Aliases map other spellings to the same entry.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3 py-1">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-4 py-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label className="text-xs">Type</Label>
                 <Select
@@ -4779,7 +4850,7 @@ export function ScreeningReferenceManager() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs">Canonical value</Label>
+                <Label className="text-xs">Main term</Label>
                 <Input
                   placeholder={
                     form.data_type === "job_role" ? "e.g. Front Desk Officer" : "e.g. POS Systems"
@@ -4790,7 +4861,10 @@ export function ScreeningReferenceManager() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs">Aliases (comma separated)</Label>
+              <Label className="text-xs">Also called (aliases)</Label>
+              <p className="text-[0.65rem] text-muted-foreground">
+                Other spellings of the same term, comma separated.
+              </p>
               <Textarea
                 rows={2}
                 placeholder={
@@ -4802,54 +4876,7 @@ export function ScreeningReferenceManager() {
                 onChange={(e) => setForm((f) => ({ ...f, aliases: e.target.value }))}
               />
             </div>
-            {!editing && (
-              <details
-                className="rounded-md border border-dashed bg-muted/30 px-3 py-2 transition-colors"
-                onDragOver={(e) => {
-                  e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  void handleBulkUpload(e.dataTransfer.files?.[0]);
-                }}
-              >
-                <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-medium">
-                  <Upload className="h-3.5 w-3.5" /> Bulk upload entries
-                  {bulkSaving && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  )}
-                </summary>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Input
-                    type="file"
-                    accept=".csv,.txt"
-                    disabled={bulkSaving}
-                    className="h-9 w-full cursor-pointer text-xs sm:w-52"
-                    onChange={(e) => {
-                      void handleBulkUpload(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-9 cursor-pointer"
-                    disabled={bulkSaving}
-                    onClick={downloadBulkSample}
-                  >
-                    <Download className="mr-1.5 h-3.5 w-3.5" /> Download sample
-                  </Button>
-                </div>
-                <p className="mt-1.5 text-[0.7rem] leading-relaxed text-muted-foreground">
-                  One entry per line:{" "}
-                  <code className="rounded bg-muted px-1">
-                    data_type,canonical_value,alias1|alias2
-                  </code>
-                  . Types: education, certification, skill, job_role, experience.
-                </p>
-              </details>
-            )}
+
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditorOpen(false)} disabled={saving}>
@@ -12210,6 +12237,22 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       "Request Facility",
   ].filter(Boolean) as string[];
 
+  /** Book an Interview summary — display only, derived from the same
+   *  `schedule` state the confirm action already validates. */
+  const selectedBookingApplicant = rows.find((a) =>
+    schedule.applicantDbId != null
+      ? a.dbId === schedule.applicantDbId
+      : schedule.applicantId
+        ? a.id === schedule.applicantId
+        : schedule.applicant
+          ? a.name === schedule.applicant
+          : false,
+  );
+  const bookingDateObj = schedule.date ? new Date(`${schedule.date}T00:00:00`) : null;
+  const bookingDateValid = !!bookingDateObj && !Number.isNaN(bookingDateObj.getTime());
+  const bookingFacility = facilities.find((f) => f.id === schedule.facilityId);
+  const bookingTotalFields = 4 + (schedule.mode === "On-site" ? 1 : 0);
+
   const monthCells = useMemo(() => {
     const first = new Date(viewMonth.getFullYear(), viewMonth.getMonth(), 1);
     const start = new Date(first);
@@ -12245,6 +12288,19 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
   const slotsForSelected = useMemo(
     () => dailySchedule.filter((s) => !s.isBreak).map((s) => s.label),
     [dailySchedule],
+  );
+
+  /** Slots shown in the booking modal — working hours only (7 AM–6 PM).
+   *  The full day still exists in the calendar; anything outside this
+   *  window is bookable via the modal's custom time inputs. Showing all
+   *  46 slots made the modal a long scroll. */
+  const bookingSlots = useMemo(
+    () =>
+      slotsForSelected.filter((label) => {
+        const m = parseInterviewTimeToMinutes(label);
+        return m == null || (m >= 7 * 60 && m < 18 * 60);
+      }),
+    [slotsForSelected],
   );
 
   /** Maximum concurrent interviews per slot — limited by whichever is scarcer, interviewers or rooms. */
@@ -12687,10 +12743,21 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     const booked = interviews.filter(
       (i) => i.status !== "Cancelled" && interviewWeek.some((d) => d.iso === i.date),
     );
-    // Full day: 12:00 AM through 11:59 PM, so early and late interviews
-    // stay visible without stretching the frame per booking.
-    const startHour = 0;
-    const endHour = 24;
+    // Frame only the hours that hold bookings (default 7 AM–6 PM), growing
+    // automatically for earlier/later interviews — a fixed 24-hour grid
+    // buried every booking under ~19 empty rows of scrolling.
+    const rangeStart = booked.map((i) => minutesOf(i.time));
+    const rangeEnd = booked.map((i) => {
+      const s = minutesOf(i.time);
+      const e = i.endTime ? minutesOf(i.endTime) : s + DEFAULT_DURATION;
+      return e > s ? e : s + DEFAULT_DURATION;
+    });
+    const startHour = booked.length
+      ? Math.max(0, Math.min(7, Math.floor(Math.min(...rangeStart) / 60)))
+      : 7;
+    const endHour = booked.length
+      ? Math.min(24, Math.max(18, Math.ceil(Math.max(...rangeEnd) / 60)))
+      : 18;
     return {
       startHour,
       endHour,
@@ -12761,9 +12828,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     const firstTop = interviewWeekGrid.days
       .flatMap((d) => d.items.map((item) => item.top))
       .sort((a, b) => a - b)[0];
+    // Offset past the sticky day header (~56px) plus breathing room, so the
+    // first booking sits fully below the header instead of sliding under it.
     const target = focusedItem
-      ? Math.max(0, focusedItem.top - 24)
-      : (firstTop ?? Math.max(0, (new Date().getHours() - 1) * interviewWeekGrid.hourHeight));
+      ? Math.max(0, focusedItem.top - 64)
+      : firstTop != null
+        ? Math.max(0, firstTop - 64)
+        : Math.max(0, (new Date().getHours() - 1) * interviewWeekGrid.hourHeight);
     el.scrollTop = Math.max(0, Math.min(target, el.scrollHeight - el.clientHeight));
   }, [focusedInterviewId, interviewWeekAnchor, interviewWeekGrid, scheduleView]);
 
@@ -14234,30 +14305,66 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   if (!open) setBookingReadOnly(null);
                 }}
               >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2 font-display text-2xl">
-                      <CalendarClock className="h-5 w-5 text-primary" /> Book an Interview
-                    </DialogTitle>
-                    <DialogDescription className="sr-only">
-                      Choose the applicant, date, time slot and interviewer for the interview.
-                    </DialogDescription>
+                <DialogContent className="max-h-[92vh] sm:max-w-3xl [&>div]:overflow-x-hidden">
+                  <DialogHeader className="gap-3">
+                    <div className="flex items-start gap-3 pr-8">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                        <CalendarClock className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <DialogTitle className="font-display text-xl font-bold leading-tight sm:text-2xl">
+                          {rescheduling && !bookingReadOnly
+                            ? "Reschedule interview"
+                            : "Book an Interview"}
+                        </DialogTitle>
+                        <DialogDescription className="mt-1 text-sm leading-relaxed">
+                          {bookingReadOnly
+                            ? "Locked — view only."
+                            : rescheduling
+                              ? "Pick a new date and time."
+                              : "Fill in who, when, and how."}
+                        </DialogDescription>
+                      </div>
+                    </div>
                   </DialogHeader>
 
+                  {/* Summary — one line, updates as fields are picked */}
+                  <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      {selectedBookingApplicant?.name || schedule.applicant || "No applicant"}
+                    </span>
+                    {selectedBookingApplicant ? ` · ${selectedBookingApplicant.position}` : ""}
+                    {bookingDateValid
+                      ? ` · ${bookingDateObj.toLocaleDateString("en-US", {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                        })}`
+                      : " · No date"}
+                    {schedule.time
+                      ? ` · ${schedule.time}${schedule.endTime ? `–${schedule.endTime}` : ""}`
+                      : " · No time"}
+                    {" · "}
+                    {schedule.mode === "Virtual"
+                      ? "Virtual (Zoom)"
+                      : (bookingFacility?.name ?? "On-site")}
+                    {schedule.interviewer ? ` · with ${schedule.interviewer}` : ""}
+                  </p>
+
                   {bookingReadOnly && (
-                    <div className="flex items-start gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs text-foreground">
+                    <div className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 p-3 text-xs leading-relaxed text-foreground">
                       <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       <span>
                         Viewing <b>{bookingReadOnly.applicant}</b> ({bookingReadOnly.date} ·{" "}
                         {bookingReadOnly.time}). This interview is{" "}
-                        <span className="font-semibold lowercase">{bookingReadOnly.status}</span> and
-                        locked for editing.
+                        <span className="font-semibold lowercase">{bookingReadOnly.status}</span>{" "}
+                        and locked for editing.
                       </span>
                     </div>
                   )}
 
                   {rescheduling && !bookingReadOnly && (
-                    <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning-foreground">
+                    <div className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs leading-relaxed text-warning-foreground">
                       <Repeat2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
                         Rescheduling <b>{rescheduling.applicant}</b> from {rescheduling.date} ·{" "}
@@ -14266,11 +14373,15 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     </div>
                   )}
 
-                  <div className="grid gap-x-6 gap-y-4 py-1 sm:grid-cols-2">
-                    <div className="space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label className="text-sm">Filter by Department</Label>
+                  <fieldset disabled={!!bookingReadOnly} className="w-full min-w-0 space-y-5">
+                    <legend className="sr-only">Interview booking details</legend>
+
+                    {/* Step 1 — Applicant */}
+                    <section aria-label="Step 1: Applicant" className="min-w-0 space-y-3">
+                      <h3 className="font-display text-sm font-bold">1. Who is coming?</h3>
+                      <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold">Department</Label>
                           <Select
                             value={scheduleDept}
                             onValueChange={(v) => {
@@ -14305,8 +14416,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             </SelectContent>
                           </Select>
                         </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">Position</Label>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold">Position</Label>
                           <Select
                             value={schedulePosition}
                             onValueChange={(v) => {
@@ -14346,8 +14457,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         </div>
                       </div>
 
-                      <div className="space-y-2">
-                        <Label className="text-sm">Select Applicant</Label>
+                      <div className="space-y-1.5">
+                        <Label className="text-xs font-semibold">Select Applicant</Label>
                         <Select
                           value={
                             schedule.applicantId ||
@@ -14369,7 +14480,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             if (picked?.name !== rescheduling?.applicant) setRescheduling(null);
                           }}
                         >
-                          <SelectTrigger ref={bookSelectRef}>
+                          <SelectTrigger ref={bookSelectRef} className="h-10">
                             <SelectValue placeholder="Select applicant" />
                           </SelectTrigger>
                           <SelectContent>
@@ -14386,10 +14497,15 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           </SelectContent>
                         </Select>
                       </div>
+                    </section>
+
+                    {/* Step 2 — Date & time */}
+                    <section aria-label="Step 2: Date and time" className="min-w-0 space-y-3">
+                      <h3 className="font-display text-sm font-bold">2. When?</h3>
 
                       <div className="space-y-2">
-                        <Label className="text-sm">Interview date</Label>
-                        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                          <Label className="text-xs font-semibold">Interview date</Label>
+                        <div className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 pb-1">
                           {Array.from({ length: 14 }, (_, i) => {
                             const d = new Date();
                             d.setDate(d.getDate() + i);
@@ -14400,42 +14516,47 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 key={iso}
                                 type="button"
                                 aria-pressed={selected}
+                                aria-label={d.toLocaleDateString("en-US", {
+                                  weekday: "long",
+                                  month: "long",
+                                  day: "numeric",
+                                })}
                                 onClick={() => {
                                   setSchedule((p) => ({ ...p, date: iso }));
                                   setViewMonth(new Date(d.getFullYear(), d.getMonth(), 1));
                                 }}
                                 className={cn(
-                                  "flex w-11 shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 transition-colors",
+                                  "flex shrink-0 cursor-pointer items-baseline gap-1 rounded-full border px-2.5 py-1.5 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-50",
                                   selected
-                                    ? "border-primary bg-primary text-primary-foreground"
+                                    ? "border-primary bg-primary font-semibold text-primary-foreground shadow-sm"
                                     : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5",
+                                  i === 0 && !selected && "border-primary/30",
                                 )}
                               >
                                 <span
                                   className={cn(
-                                    "text-[0.58rem] font-semibold uppercase leading-none tracking-wide",
-                                    selected
-                                      ? "text-primary-foreground/80"
-                                      : "text-muted-foreground",
+                                    "font-medium",
+                                    !selected && (i === 0 ? "text-primary" : "text-muted-foreground"),
                                   )}
                                 >
                                   {i === 0
                                     ? "Today"
                                     : d.toLocaleDateString("en-US", { weekday: "short" })}
                                 </span>
-                                <span className="text-sm font-bold leading-none tabular-nums">
-                                  {d.getDate()}
-                                </span>
+                                <span className="font-bold tabular-nums">{d.getDate()}</span>
                               </button>
                             );
                           })}
                         </div>
                         <details className="group">
-                          <summary className="w-fit cursor-pointer list-none text-[0.7rem] font-semibold text-primary hover:underline">
+                          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-[0.72rem] font-semibold text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                            <CalendarDays className="h-3.5 w-3.5" />
                             Pick another date
+                            <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                           </summary>
                           <Input
                             type="date"
+                            aria-label="Interview date"
                             className="mt-2 w-full sm:w-56"
                             value={schedule.date}
                             onChange={(e) => {
@@ -14450,19 +14571,18 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           />
                         </details>
                       </div>
-                    </div>
 
-                    <div className="space-y-3">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Label className="text-sm">Time slot</Label>
+                          <Label className="text-xs font-semibold">Time slot</Label>
                           <span className="text-[0.68rem] text-muted-foreground">
-                            {capacityPerSlot} per slot
+                            7 AM – 6 PM · use custom time for other hours
                           </span>
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                          {slotsForSelected.map((label) => {
+                        <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                          {bookingSlots.map((label) => {
                             const taken = bookingsInSlot(schedule.date, label);
+                            const open = Math.max(0, capacityPerSlot - taken);
                             const full = taken >= capacityPerSlot;
                             const selected = schedule.time === label;
                             return (
@@ -14471,58 +14591,58 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 type="button"
                                 disabled={full}
                                 aria-pressed={selected}
+                                aria-label={`${label}, ${full ? "full" : `${open} open`}`}
                                 onClick={() => {
                                   const startMins = parseInterviewTimeToMinutes(label);
                                   if (startMins == null) return;
                                   applyCustomRange("start", minutesToInputTime(startMins));
                                 }}
                                 className={cn(
-                                  "flex cursor-pointer flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                                  "flex min-w-0 cursor-pointer items-center justify-between gap-1 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
                                   selected
-                                    ? "border-primary bg-primary text-primary-foreground"
+                                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
                                     : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5",
                                 )}
                               >
-                                <span className="text-[0.72rem] font-semibold tabular-nums">
+                                <span className="text-xs font-semibold tabular-nums">
                                   {label}
                                 </span>
-                                <span
-                                  className={cn(
-                                    "text-[0.6rem] leading-tight",
-                                    selected
-                                      ? "text-primary-foreground/75"
-                                      : full
-                                        ? "text-destructive"
-                                        : "text-muted-foreground",
-                                  )}
-                                >
-                                  {full ? "Full" : `${Math.max(0, capacityPerSlot - taken)} open`}
-                                </span>
+                                {full && (
+                                  <span
+                                    className={cn(
+                                      "text-[0.6rem] font-semibold leading-none",
+                                      selected ? "text-primary-foreground/80" : "text-destructive",
+                                    )}
+                                  >
+                                    Full
+                                  </span>
+                                )}
                               </button>
                             );
                           })}
                         </div>
-                        <details className="group">
-                          <summary className="w-fit cursor-pointer list-none text-[0.7rem] font-semibold text-primary hover:underline">
-                            Use a custom time
-                          </summary>
-                          <div className="mt-2 grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
-                            <Input
-                              type="time"
-                              aria-label="Custom start time"
-                              className="h-9 w-full"
-                              value={customTime}
-                              onChange={(e) => applyCustomRange("start", e.target.value)}
-                            />
-                            <span className="text-center text-xs text-muted-foreground">to</span>
-                            <Input
-                              type="time"
-                              aria-label="Custom end time"
-                              className="h-9 w-full"
-                              value={customEnd}
-                              onChange={(e) => applyCustomRange("end", e.target.value)}
-                            />
-                          </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                            Custom
+                          </span>
+                          <Input
+                            type="time"
+                            aria-label="Custom start time"
+                            className="h-8 w-32"
+                            value={customTime}
+                            onChange={(e) => applyCustomRange("start", e.target.value)}
+                          />
+                          <span className="text-xs text-muted-foreground">to</span>
+                          <Input
+                            type="time"
+                            aria-label="Custom end time"
+                            className="h-8 w-32"
+                            value={customEnd}
+                            onChange={(e) => applyCustomRange("end", e.target.value)}
+                          />
+                        </div>
                           {((customEnd && !schedule.endTime) ||
                             (customTime && schedule.endTime) ||
                             !customTime) && (
@@ -14536,40 +14656,84 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   : ""}
                             </p>
                           )}
-                        </details>
+                      </div>
+                    </section>
+
+                    {/* Step 3 — Mode, interviewer & room */}
+                    <section aria-label="Step 3: Mode and people" className="min-w-0 space-y-3">
+                      <h3 className="font-display text-sm font-bold">3. How & with whom?</h3>
+
+                      <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0" role="group" aria-label="Interview mode">
+                        {[
+                          {
+                            value: "On-site",
+                            title: "On-site",
+                            sub: "Interview room",
+                            Icon: Building2,
+                          },
+                          {
+                            value: "Virtual",
+                            title: "Virtual",
+                            sub: "Zoom meeting",
+                            Icon: Video,
+                          },
+                        ].map(({ value, title, sub, Icon }) => {
+                          const selected = schedule.mode === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setSchedule((prev) => ({
+                                  ...prev,
+                                  mode: value,
+                                  facilityId: value === "Virtual" ? "" : prev.facilityId,
+                                }))
+                              }
+                              className={cn(
+                                "relative flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
+                                selected
+                                  ? "border-primary bg-primary/5 ring-1 ring-primary"
+                                  : "border-border bg-card hover:border-primary/40 hover:bg-primary/5",
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                                  selected
+                                    ? "bg-primary text-primary-foreground"
+                                    : "bg-muted text-muted-foreground",
+                                )}
+                              >
+                                <Icon className="h-4 w-4" />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold leading-tight">
+                                  {title}
+                                </span>
+                                <span className="block truncate text-[0.68rem] text-muted-foreground">
+                                  {sub}
+                                </span>
+                              </span>
+                              {selected && (
+                                <CheckCircle2 className="absolute right-2 top-2 h-4 w-4 text-primary" />
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
 
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label className="text-sm">Interview mode</Label>
-                          <Select
-                            value={schedule.mode}
-                            onValueChange={(v) =>
-                              setSchedule((prev) => ({
-                                ...prev,
-                                mode: v,
-                                facilityId: v === "Virtual" ? "" : prev.facilityId,
-                              }))
-                            }
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="On-site">On-site</SelectItem>
-                              <SelectItem value="Virtual">Virtual</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-sm">Interviewer</Label>
+                      <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold">Interviewer</Label>
                           <Select
                             value={schedule.interviewer}
                             onValueChange={(v) =>
                               setSchedule((prev) => ({ ...prev, interviewer: v }))
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger className="h-10">
                               <SelectValue placeholder="Select interviewer" />
                             </SelectTrigger>
                             <SelectContent>
@@ -14581,83 +14745,102 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             </SelectContent>
                           </Select>
                         </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-sm">
-                          {schedule.mode === "On-site" ? "Interview room" : "Facility"}
-                        </Label>
-                        {schedule.mode === "On-site" ? (
-                          <>
-                            <Select
-                              value={schedule.facilityId}
-                              onValueChange={(v) =>
-                                setSchedule((prev) => ({ ...prev, facilityId: v }))
-                              }
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select facility" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {facilities
-                                  .filter((f) => f.type === schedule.mode)
-                                  .map((f) => {
-                                    const booked = facilityBookedInSlot(
-                                      f.id,
-                                      schedule.date,
-                                      schedule.time,
-                                    );
-                                    return (
-                                      <SelectItem key={f.id} value={f.id} disabled={booked}>
-                                        <span className="flex items-center gap-2">
-                                          {f.name}
-                                          <span className="text-[0.65rem] text-muted-foreground">
-                                            {booked ? "Booked at this slot" : f.location}
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-semibold">
+                            {schedule.mode === "On-site" ? "Interview room" : "Facility"}
+                          </Label>
+                          {schedule.mode === "On-site" ? (
+                            <>
+                              <Select
+                                value={schedule.facilityId}
+                                onValueChange={(v) =>
+                                  setSchedule((prev) => ({ ...prev, facilityId: v }))
+                                }
+                              >
+                                <SelectTrigger className="h-10">
+                                  <SelectValue placeholder="Select facility" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {facilities
+                                    .filter((f) => f.type === schedule.mode)
+                                    .map((f) => {
+                                      const booked = facilityBookedInSlot(
+                                        f.id,
+                                        schedule.date,
+                                        schedule.time,
+                                      );
+                                      return (
+                                        <SelectItem key={f.id} value={f.id} disabled={booked}>
+                                          <span className="flex items-center gap-2">
+                                            {f.name}
+                                            <span className="text-[0.65rem] text-muted-foreground">
+                                              {booked ? "Booked at this slot" : f.location}
+                                            </span>
                                           </span>
-                                        </span>
-                                      </SelectItem>
-                                    );
-                                  })}
-                              </SelectContent>
-                            </Select>
-                            {(() => {
-                              const picked = facilities.find((f) => f.id === schedule.facilityId);
-                              return picked ? (
-                                <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
-                                  {picked.location}
-                                  {picked.description ? ` · ${picked.description}` : ""}
-                                </p>
-                              ) : (
-                                <p className="text-[0.68rem] text-muted-foreground">
-                                  Pick a room that is free at the selected slot.
-                                </p>
-                              );
-                            })()}
-                          </>
-                        ) : (
-                          <div className="flex items-start gap-2 rounded-lg border border-primary/25 bg-primary/[0.045] p-3 text-xs text-foreground">
-                            <Video className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-                            <span>
-                              Held over Zoom. The applicant is emailed both join links, the password
-                              and the interviewer name.
-                            </span>
-                          </div>
-                        )}
+                                        </SelectItem>
+                                      );
+                                    })}
+                                </SelectContent>
+                              </Select>
+                              {(() => {
+                                const picked = facilities.find(
+                                  (f) => f.id === schedule.facilityId,
+                                );
+                                return picked ? (
+                                  <p className="flex items-start gap-1 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                    <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+                                    <span>
+                                      {picked.location}
+                                      {picked.description ? ` · ${picked.description}` : ""}
+                                    </span>
+                                  </p>
+                                ) : (
+                                  <p className="text-[0.68rem] text-muted-foreground">
+                                    Pick a room that is free at the selected slot.
+                                  </p>
+                                );
+                              })()}
+                            </>
+                          ) : (
+                            <div className="flex h-10 items-center gap-2 rounded-md border border-primary/25 bg-primary/[0.045] px-3 text-xs text-foreground">
+                              <Video className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              <span className="truncate">
+                                Zoom — join links &amp; password emailed
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    </section>
+                  </fieldset>
 
-                  <DialogFooter className="flex-col gap-2 sm:flex-col">
-                    {!bookingReadOnly && bookingMissingFields.length > 0 && (
-                      <p className="text-center text-xs text-muted-foreground">
-                        Fill in:{" "}
-                        <span className="font-medium">{bookingMissingFields.join(", ")}</span> to
-                        enable.
-                      </p>
-                    )}
+                  <DialogFooter className="flex-col gap-3 border-t border-border/60 pt-4 sm:flex-col">
+                    {!bookingReadOnly &&
+                      (bookingMissingFields.length > 0 ? (
+                        <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
+                          <span className="text-[0.7rem] font-medium tabular-nums text-muted-foreground">
+                            {bookingTotalFields - bookingMissingFields.length} of{" "}
+                            {bookingTotalFields} picked — still need:
+                          </span>
+                          {bookingMissingFields.map((field) => (
+                            <span
+                              key={field}
+                              className="rounded-full bg-warning/15 px-2 py-0.5 text-[0.65rem] font-semibold text-warning-foreground"
+                            >
+                              {field}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="flex w-full items-center justify-center gap-1.5 text-center text-xs font-medium text-success">
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                          All set.
+                        </p>
+                      ))}
                     <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                       <Button
                         variant="outline"
+                        className="h-10 px-5"
                         onClick={() => {
                           setBookingFocus(false);
                           setBookingReadOnly(null);
@@ -14667,6 +14850,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       </Button>
                       {!bookingReadOnly && (
                         <Button
+                          className="h-10 px-5 font-semibold"
                           disabled={bookingMissingFields.length > 0}
                           onClick={confirmSchedule}
                           title={
@@ -18311,13 +18495,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     dialog, so scoring a candidate feels identical whether
                     they walked in or joined over Zoom. */}
                 <div className="order-2 flex min-h-0 flex-col border-l border-border bg-background">
-                  <div className="shrink-0 border-b border-border px-4 py-3">
-                    <p className="font-display text-2xl">Interview</p>
+                  <div className="shrink-0 border-b border-border px-4 py-2">
+                    <p className="font-display text-xl">Interview</p>
                     <p className="text-sm text-muted-foreground">
                       {zoomRoom.applicant.name} — {zoomRoom.applicant.position}
                     </p>
                   </div>
-                  <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+                  <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
                     <InterviewEvaluationForm
                       criteria={assessmentCriteria}
                       assessors={assessors}

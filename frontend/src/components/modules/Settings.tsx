@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 
 import { MfaSettings } from "@/components/modules/MfaSettings";
+import { AiSettingsCard } from "@/components/modules/AiSettingsCard";
 import { usePreferences, type UserPreferences } from "@/lib/preferences";
 import {
   AlertDialog,
@@ -510,7 +511,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
         </div>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
         {/* Preferences — edited inline on the card */}
         <SettingsCard
           className="h-full"
@@ -1058,10 +1059,16 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
           </Dialog>
         )}
 
-        {/* Backup & Restore (superadmin only) — full-width second row */}
+        {/* AI features + Backup & Restore (superadmin only) — second row, two columns */}
         {isSuperAdmin && (
-          <div className="lg:col-span-2">
-            <Card className="rounded-xl border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+          <div className="h-full">
+            <AiSettingsCard />
+          </div>
+        )}
+
+        {isSuperAdmin && (
+          <div className="h-full">
+            <Card className="h-full rounded-xl border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
               <CardContent className="flex flex-col space-y-4 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="flex items-center gap-2 font-display text-base font-bold">

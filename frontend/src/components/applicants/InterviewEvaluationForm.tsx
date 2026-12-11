@@ -27,7 +27,8 @@ import { cn } from "@/lib/utils";
 /* form itself (container query), not the viewport — that keeps the    */
 /* wide on-site dialog and the narrower Zoom scorecard column in sync  */
 /* without duplicating the markup. Below 420px the table stacks, one  */
-/* field per row.                                                     */
+/* field per row. Rows are compact single-line comment boxes so the    */
+/* whole scorecard fits the Zoom panel height without scrolling.       */
 /* ------------------------------------------------------------------ */
 
 export type InterviewEvaluationFormProps = {
@@ -82,7 +83,7 @@ export function InterviewEvaluationForm({
   );
 
   return (
-    <div className={cn("@container space-y-4", className)}>
+    <div className={cn("@container space-y-3", className)}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label>
@@ -114,7 +115,7 @@ export function InterviewEvaluationForm({
       </div>
 
       <div className="overflow-hidden rounded-md border border-border">
-        <div className="grid grid-cols-1 gap-2 border-b border-border bg-muted/40 px-4 py-2 @min-[420px]:grid-cols-[1fr_130px_1fr] @min-[420px]:gap-4">
+        <div className="grid grid-cols-1 gap-2 border-b border-border bg-muted/40 px-3 py-1.5 @min-[420px]:grid-cols-[1.1fr_92px_1fr] @min-[420px]:gap-3">
           <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Category
           </span>
@@ -129,16 +130,16 @@ export function InterviewEvaluationForm({
           <div
             key={c}
             className={
-              "grid grid-cols-1 gap-3 px-4 py-3 @min-[420px]:grid-cols-[1fr_130px_1fr] @min-[420px]:items-stretch @min-[420px]:gap-4" +
+              "grid grid-cols-1 gap-1.5 px-3 py-1.5 @min-[420px]:grid-cols-[1.1fr_92px_1fr] @min-[420px]:items-center @min-[420px]:gap-3" +
               (idx > 0 ? " border-t border-border" : "")
             }
           >
-            <span className="flex text-sm font-medium @min-[420px]:items-center">{c}</span>
+            <span className="flex text-xs font-medium leading-snug">{c}</span>
             <Select
               value={String(scores[c] ?? 4)}
               onValueChange={(v) => onScoreChange(c, Number(v))}
             >
-              <SelectTrigger className="h-full min-h-[60px] w-full @min-[420px]:w-[130px]">
+              <SelectTrigger className="h-9 w-full text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -150,8 +151,8 @@ export function InterviewEvaluationForm({
               </SelectContent>
             </Select>
             <Textarea
-              rows={2}
-              className="min-h-[60px]"
+              rows={1}
+              className="min-h-9 px-2 py-1.5 text-xs"
               value={comments[c] ?? ""}
               onChange={(e) => onCommentChange(c, e.target.value)}
               placeholder={`Remarks for ${c.toLowerCase()}—`}
@@ -163,41 +164,42 @@ export function InterviewEvaluationForm({
       <div className="space-y-2">
         <Label>Overall Evaluation</Label>
         <Textarea
-          rows={3}
+          rows={2}
+          className="min-h-[52px] px-2 py-1.5 text-xs"
           value={remarks}
           onChange={(e) => onRemarksChange(e.target.value)}
           placeholder="Overall evaluation of the interview—"
         />
       </div>
 
-      <div className="rounded-md border border-border p-3">
-        <div>
-          <p className="text-xs font-semibold text-muted-foreground">Computed score</p>
-          <p className="font-display text-3xl font-semibold tabular-nums text-primary">
-            {computedScore}%
-          </p>
-        </div>
+      <div className="flex items-baseline justify-between rounded-md border border-border px-3 py-1.5">
+        <p className="text-xs font-semibold text-muted-foreground">Computed score</p>
+        <p className="font-display text-xl font-semibold tabular-nums text-primary">
+          {computedScore}%
+        </p>
       </div>
 
       <div
         className={cn(
           "flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end",
           stickyFooter &&
-            "sticky bottom-0 z-30 -mx-3 border-t border-border bg-white px-3 py-2.5 shadow-[0_-4px_12px_-6px_rgba(0,0,0,0.25)] dark:bg-neutral-900",
+            "sticky bottom-0 z-30 -mx-3 border-t border-border bg-white px-3 py-2 shadow-[0_-4px_12px_-6px_rgba(0,0,0,0.25)] dark:bg-neutral-900",
         )}
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <span className="text-xs font-semibold text-muted-foreground">Assessor Verdict:</span>
           <Button
+            size="sm"
             variant="outline"
-            className="border-success/40 text-success hover:bg-success/10 hover:text-success"
+            className="h-8 border-success/40 px-3 text-xs text-success hover:bg-success/10 hover:text-success"
             onClick={onRequestPassed}
           >
             <CheckCircle2 className="mr-1.5 h-4 w-4" /> Passed
           </Button>
           <Button
+            size="sm"
             variant="outline"
-            className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            className="h-8 border-destructive/40 px-3 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
             onClick={onRequestFailed}
           >
             <XCircle className="mr-1.5 h-4 w-4" /> Failed

@@ -267,6 +267,7 @@ class LmsQuizGenerator
                             'questions' => $questions,
                             'generated_by' => $provider['kind'],
                             'via' => ['service' => $provider['label'], 'model' => $provider['model']],
+                            'tokens' => $this->tokensUsed($response),
                         ];
                     }
 
@@ -808,6 +809,22 @@ class LmsQuizGenerator
             ], now()->addSeconds($seconds + 60));
         } catch (\Throwable) {
             // Cool-downs are best-effort - never block a generation.
+        }
+    }
+
+    /** Total tokens reported by a provider response (0 when unreported). */
+    protected function tokensUsed($response): int
+    {
+        try {
+            $json = $response->json();
+            if (! is_array($json)) {
+                return 0;
+            }
+
+            return (int) (data_get($json, 'usageMetadata.promptTokenCount') ?? data_get($json, 'usage.prompt_tokens') ?? 0)
+                + (int) (data_get($json, 'usageMetadata.candidatesTokenCount') ?? data_get($json, 'usage.completion_tokens') ?? 0);
+        } catch (\Throwable) {
+            return 0;
         }
     }
 

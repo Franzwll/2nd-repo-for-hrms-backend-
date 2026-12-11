@@ -339,3 +339,19 @@ def test_ids_option_limits_the_run(tmp_path: Path) -> None:
     assert main(_argv(paths, "--ids", "app_0002")) == 0
 
     assert [record["id"] for record in _records(paths)] == ["app_0002"]
+
+
+def test_overwrite_rerenders_an_ok_id(tmp_path: Path) -> None:
+    paths = _fixtures(tmp_path, {"app_0001": _rendering("single_column", "native_pdf", "pdf")})
+
+    assert main(_argv(paths)) == 0
+    assert len(_records(paths)) == 1
+    assert main(_argv(paths)) == 0
+    assert len(_records(paths)) == 1
+
+    assert main(_argv(paths, "--ids", "app_0001", "--overwrite")) == 0
+
+    records = _records(paths)
+    assert len(records) == 2
+    assert records[-1]["id"] == "app_0001"
+    assert records[-1]["status"] == "ok"

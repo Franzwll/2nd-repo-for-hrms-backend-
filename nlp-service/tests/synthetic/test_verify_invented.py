@@ -133,3 +133,100 @@ def test_skills_section_normalizes_whitespace_and_unicode_form():
                 "Nin\u0303o Service",
             ]
     assert find_invented(profile, sections) == []
+
+
+def test_room_status_and_entry_level_words_are_allowed():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Summary", "Room Status Coordination")
+    sections = _with_extra(sections, "Summary", "Entry-level cashier")
+    assert find_invented(profile, sections) == []
+
+
+def test_degree_and_school_names_that_contain_enum_words_are_allowed():
+    profile = make_profile()
+    profile["education"][0]["degree"] = "Associate in Hotel and Restaurant Management"
+    profile["education"][0]["school"] = "San Lorenzo Vocational Center"
+    sections = _with_extra(
+        clean_sections(profile),
+        "Education",
+        "Associate in Hotel and Restaurant Management, San Lorenzo Vocational Center",
+    )
+    assert find_invented(profile, sections) == []
+
+
+def test_parenthesized_enum_after_a_degree_is_rejected():
+    profile = make_profile()
+    profile["education"][0]["degree"] = "Associate in Hotel and Restaurant Management"
+    profile["education"][0]["school"] = "San Lorenzo Vocational Center"
+    sections = _with_extra(clean_sections(profile), "Education", "(associate)")
+    assert find_invented(profile, sections) == ["leaked_internal_name:associate"]
+
+
+def test_level_label_is_rejected():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Education", "Level: bachelors")
+    assert find_invented(profile, sections) == [
+        "leaked_internal_name:level",
+        "leaked_internal_name:bachelors",
+    ]
+
+
+def test_status_label_is_rejected():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Education", "status: graduated")
+    assert find_invented(profile, sections) == ["leaked_internal_name:status"]
+
+
+def test_civil_status_label_passes():
+    profile = make_profile()
+    sections = _with_extra(
+        clean_sections(profile), "Personal Information", "Civil Status: Single"
+    )
+    assert find_invented(profile, sections) == []
+
+
+def test_role_family_label_is_rejected():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Experience", "role_family: security")
+    assert find_invented(profile, sections) == ["leaked_internal_name:role_family"]
+
+
+def test_marital_status_snake_case_label_is_rejected():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Personal Information", "marital_status: Single")
+    assert find_invented(profile, sections) == ["leaked_internal_name:marital_status"]
+
+
+def test_marital_status_plain_label_verifies():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Personal Information", "Marital Status: Single")
+    assert find_invented(profile, sections) == []
+
+
+def test_job_title_containing_an_enum_word_is_allowed():
+    profile = make_profile()
+    profile["experience"][0]["title"] = "Retail Sales Associate"
+    sections = _with_extra(
+        clean_sections(profile),
+        "Experience",
+        "Retail Sales Associate, Azure Palm Suites",
+    )
+    assert find_invented(profile, sections) == []
+
+
+def test_malformed_contact_values_are_not_flagged_as_leaks():
+    emails = (
+        "patricia_castaneda @example.com",
+        "patricia_castaneda(at)example.com",
+        "patricia_castaneda",
+    )
+    for email in emails:
+        profile = make_profile()
+        profile["person"]["email"] = email
+        assert find_invented(profile, clean_sections(profile)) == []
+
+
+def test_role_family_inside_a_real_fact_is_still_rejected():
+    profile = make_profile()
+    sections = _with_extra(clean_sections(profile), "Experience", "role_family: security")
+    assert find_invented(profile, sections) == ["leaked_internal_name:role_family"]

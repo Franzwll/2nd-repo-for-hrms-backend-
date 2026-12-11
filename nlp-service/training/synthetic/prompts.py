@@ -12,7 +12,7 @@ SYSTEM_PROMPT = (
 USER_PROMPT_TEMPLATE = """Write a resume for the applicant below.
 
 RULES
-1. Include every fact in PROFILE exactly as written: schools, degrees,
+1. Include every resume fact in PROFILE exactly as written: schools, degrees,
    employers, titles, cities, dates, skills, certifications, awards, projects,
    and any person fields in PROFILE. Do not rename, reformat, abbreviate, or
    omit any of them.
@@ -27,6 +27,7 @@ RULES
 7. Follow STYLE for section headings, tone, length, and language mix.
 8. Typos are allowed only inside your own sentences, never inside a listed fact.
 9. If include_personal_details is false, omit that section.
+10. PROFILE key names and level values (bachelors, vocational, associate, undergraduate, senior_high_school) are internal labels. Never print a key name or a level value. Write the degree name only, with its years.
 
 PROFILE:
 {profile_json}
@@ -45,10 +46,37 @@ def _prompt_profile(profile: dict) -> dict:
         if key == "person":
             if include_pd:
                 body["person"] = {
-                    k: v
-                    for k, v in value.items()
-                    if k not in ("full_name", "email", "phone")
+                    "city": value.get("city"),
+                    "birthdate": value.get("birthdate"),
+                    "marital_status": value.get("civil_status"),
                 }
+            continue
+        if key == "education":
+            body["education"] = [
+                {
+                    "degree": edu["degree"],
+                    "school": edu["school"],
+                    "years": (
+                        f"{edu['start_year']} to {edu['end_year']}"
+                        if edu["end_year"] is not None
+                        else f"{edu['start_year']} to present"
+                    ),
+                }
+                for edu in value
+            ]
+            continue
+        if key == "experience":
+            body["experience"] = [
+                {
+                    "title": exp["title"],
+                    "employer": exp["employer"],
+                    "city": exp["city"],
+                    "start": exp["start"],
+                    "end": exp["end"],
+                    "responsibilities": exp["duty_hints"],
+                }
+                for exp in value
+            ]
             continue
         if key == "skills":
             body["skills"] = [

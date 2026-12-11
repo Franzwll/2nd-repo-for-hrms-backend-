@@ -137,7 +137,7 @@
   --popover: oklch(0.285 0.012 55);
   --popover-foreground: oklch(0.93 0.015 60);
 
-  --primary: oklch(0.53 0.19 22);
+  --primary: oklch(0.56 0.18 22);
   --primary-foreground: oklch(0.97 0.01 58);
   /* Deep maroon for solid CTAs — keeps the bright crimson above for text,
    * links, icons and charts where it needs to stay legible on espresso. */
@@ -155,7 +155,7 @@
   --gold-soft: oklch(0.345 0.04 93);
 
   --destructive: oklch(0.66 0.18 23);
-  --destructive-foreground: oklch(0.97 0.01 58);
+  --destructive-foreground: oklch(0.17 0.03 23);
   --success: oklch(0.66 0.14 152);
   --success-foreground: oklch(0.17 0.03 152);
   --warning: oklch(0.84 0.13 87);
@@ -163,8 +163,8 @@
   --caution: oklch(0.69 0.15 48);
   --caution-foreground: oklch(0.17 0.02 46);
 
-  --border: oklch(0.43 0.012 56);
-  --input: oklch(0.46 0.014 48);
+  --border: oklch(0.52 0.012 56);
+  --input: oklch(0.54 0.014 48);
   /* Gold focus ring: a crimson ring was invisible on crimson buttons. */
   --ring: oklch(0.82 0.12 80);
 
@@ -178,7 +178,7 @@
 
   --sidebar: oklch(0.23 0.065 23);
   --sidebar-foreground: oklch(0.94 0.014 68);
-  --sidebar-primary: oklch(0.66 0.185 22);
+  --sidebar-primary: oklch(0.57 0.185 22);
   --sidebar-primary-foreground: oklch(0.985 0.006 85);
   --sidebar-accent: oklch(0.33 0.06 23);
   --sidebar-accent-foreground: oklch(0.96 0.01 70);

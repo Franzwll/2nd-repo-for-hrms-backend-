@@ -1697,6 +1697,9 @@ export interface ApiNewHire {
   position?: string;
   stage: "Pre-onboarding" | "Probationary" | "Regular";
   start_date: string;
+  /** Agreed Day 1 from the applicant offer record; start_date becomes the
+   *  actual reporting day once HR confirms it at promotion. */
+  agreed_start_date?: string | null;
   /** When HR requested the probationary performance evaluation (ISO timestamp
    *  or null) — drives the DOLE auto-regularization countdown. */
   evaluation_requested_at?: string | null;
@@ -1716,6 +1719,8 @@ export interface ApiNewHire {
     completed_at: string | null;
     template_item_id: number | null;
     phase: string;
+    /** Deployment-blocking pre-employment item (contract/medical/clearance). */
+    blocking?: boolean;
   }[];
 }
 
@@ -1955,7 +1960,46 @@ export interface ApiBackupEntry {
   filename: string;
 }
 
+export type AiFeatureKey =
+  | "landing_chatbot"
+  | "ess_chatbot"
+  | "job_post"
+  | "assessment_questions";
+
+export interface AiFeatureUsage {
+  key: AiFeatureKey;
+  enabled: boolean;
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number | null;
+  attempts_today: number;
+  failures_today: number;
+  tokens_today: number;
+  success_rate: number | null;
+  configured: boolean;
+  primary_model: string | null;
+  blocked: "disabled" | "daily_limit" | null;
+  last: { outcome: string; provider: string | null; model: string | null; tokens: number; at: string } | null;
+  series_14d: { date: string; success: number; tokens: number }[];
+}
+
+export interface AiModelUsage {
+  provider: string | null;
+  model: string;
+  calls_today: number;
+  failures_today: number;
+  tokens_today: number;
+}
+
+export interface AiUsageSnapshot {
+  features: AiFeatureUsage[];
+  models: AiModelUsage[];
+  totals: { calls_today: number; success_today: number; tokens_today: number; active_features: number };
+}
+
 export const settingsApi = {
+  getAiUsage: () =>
+    request<{ data: AiUsageSnapshot }>(`/settings/ai-usage?t=${Date.now()}`),
   getAll: () => request<{ data: ApiSystemSetting[]; map: Record<string, any> }>("/settings"),
   get: (key: string) => request<ApiSystemSetting>(`/settings/${key}`),
   upsert: (key: string, value: any) =>
@@ -2806,7 +2850,8 @@ export interface ApiDashboardStats {
 }
 
 export const dashboardApi = {
-  stats: () => request<{ data: ApiDashboardStats }>("/dashboard/stats"),
+  stats: (year?: number) =>
+    request<{ data: ApiDashboardStats }>(year ? `/dashboard/stats?year=${year}` : "/dashboard/stats"),
 };
 
 export const landingApi = {

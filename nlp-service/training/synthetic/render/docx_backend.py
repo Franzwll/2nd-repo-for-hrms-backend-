@@ -19,6 +19,28 @@ W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 A4_WIDTH_MM = 210.0
 A4_HEIGHT_MM = 297.0
 _BODY_RGB = RGBColor(0x1A, 0x1A, 0x1A)
+_CELL_PADDING_PT = 3.0
+_INNER_RIGHT_PADDING_PT = 8.0
+_INNER_LEFT_PADDING_PT = 12.0
+
+
+def _cell_padding(index: int, count: int) -> tuple[float, float]:
+    """Horizontal cell margins in points: tight at the page edge, wide at the gutter."""
+    left = _CELL_PADDING_PT if index == 0 else _INNER_LEFT_PADDING_PT
+    right = _CELL_PADDING_PT if index == count - 1 else _INNER_RIGHT_PADDING_PT
+    return left, right
+
+
+def _cell_margins(cell, left_pt: float, right_pt: float) -> None:
+    """Set the left and right cell margins in twips through direct XML."""
+    tc_pr = cell._tc.get_or_add_tcPr()
+    margins = OxmlElement("w:tcMar")
+    for side, points in (("left", left_pt), ("right", right_pt)):
+        node = OxmlElement(f"w:{side}")
+        node.set(qn("w:w"), str(int(round(points * 20))))
+        node.set(qn("w:type"), "dxa")
+        margins.append(node)
+    tc_pr.append(margins)
 
 
 def _text_width_mm(theme: blk.Theme) -> float:
@@ -111,6 +133,7 @@ def _write_blocks(
                 cell.width = Mm(widths[index])
                 if index == 0 and block.left_shade_hex:
                     _shade(cell._tc, block.left_shade_hex)
+                _cell_margins(cell, *_cell_padding(index, 2))
                 _write_blocks(_Container(cell), blocks_for_cell, theme)
         else:
             raise TypeError(f"unknown block type: {type(block).__name__}")
@@ -119,12 +142,14 @@ def _write_blocks(
 def _write_table(container: _Container, block: blk.Table, theme: blk.Theme) -> None:
     table = container.table(len(block.rows), len(block.col_fractions))
     widths = [_text_width_mm(theme) * fraction for fraction in block.col_fractions]
+    columns = len(widths)
     for row_index, row in enumerate(block.rows):
         for col_index, cell_blocks in enumerate(row):
             cell = table.cell(row_index, col_index)
             cell.width = Mm(widths[col_index])
             if block.shade_first_col and col_index == 0:
                 _shade(cell._tc, "#F2F3F5")
+            _cell_margins(cell, *_cell_padding(col_index, columns))
             _write_blocks(_Container(cell), cell_blocks, theme)
 
 

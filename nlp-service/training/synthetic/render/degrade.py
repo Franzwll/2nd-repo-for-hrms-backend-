@@ -89,7 +89,10 @@ def _edge_shadow(array: np.ndarray, strength: float) -> np.ndarray:
 
 
 def apply_scan(
-    img: Image.Image, preset: ScanPreset, rng: random.Random
+    img: Image.Image,
+    preset: ScanPreset,
+    rng: random.Random,
+    extra_blur_sigma: float = 0.0,
 ) -> tuple[Image.Image, dict]:
     """Apply one scan preset and return the image plus the sampled values."""
     rotation = (
@@ -105,7 +108,7 @@ def apply_scan(
     if contrast != 1.0:
         array = np.clip((array.astype(np.float64) - 128.0) * contrast + 128.0, 0, 255)
     array = _rotate(array, rotation)
-    array = _blur(array, preset.blur_sigma)
+    array = _blur(array, preset.blur_sigma + extra_blur_sigma)
     array = _add_noise(array, preset.noise_sigma, rng)
     array = _edge_shadow(array, preset.edge_shadow)
 
@@ -116,7 +119,8 @@ def apply_scan(
         "dpi": preset.dpi,
         "rotation_deg": round(rotation, 4),
         "noise_sigma": preset.noise_sigma,
-        "blur_sigma": preset.blur_sigma,
+        "blur_sigma": preset.blur_sigma + extra_blur_sigma,
+        "extra_blur_sigma": extra_blur_sigma,
         "contrast": round(contrast, 4),
         "grayscale": preset.grayscale,
         "edge_shadow": preset.edge_shadow,
@@ -218,7 +222,10 @@ def _motion_blur(array: np.ndarray, length: int, rng: random.Random) -> np.ndarr
 
 
 def apply_photo(
-    page: Image.Image, preset: PhotoPreset, rng: random.Random
+    page: Image.Image,
+    preset: PhotoPreset,
+    rng: random.Random,
+    extra_blur_sigma: float = 0.0,
 ) -> tuple[Image.Image, dict]:
     """Photograph the page on a desk with rotation, perspective, lighting, and blur."""
     source = page.convert("RGB")
@@ -256,7 +263,9 @@ def apply_photo(
     canvas[mask > 0] = warped[mask > 0]
 
     canvas = _lighting(canvas, preset.lighting_strength, rng)
-    canvas = _blur(np.clip(canvas, 0, 255).astype(np.uint8), preset.blur_sigma).astype(np.float64)
+    canvas = _blur(
+        np.clip(canvas, 0, 255).astype(np.uint8), preset.blur_sigma + extra_blur_sigma
+    ).astype(np.float64)
     canvas = _motion_blur(canvas, preset.motion_blur_px, rng)
 
     if canvas_width >= canvas_height:
@@ -277,7 +286,8 @@ def apply_photo(
         "rotation_deg": round(rotation, 4),
         "perspective_jitter": round(max(jitters, default=0.0), 4),
         "lighting_strength": preset.lighting_strength,
-        "blur_sigma": preset.blur_sigma,
+        "blur_sigma": preset.blur_sigma + extra_blur_sigma,
+        "extra_blur_sigma": extra_blur_sigma,
         "motion_blur_px": preset.motion_blur_px,
         "jpeg_quality": preset.jpeg_quality,
     }

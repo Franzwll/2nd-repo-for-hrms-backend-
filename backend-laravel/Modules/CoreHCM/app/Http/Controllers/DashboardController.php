@@ -11,20 +11,23 @@ use App\Models\EmployeeExitRecord;
 use App\Models\JobPost;
 use App\Models\SystemUser;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Modules\ApplicantManagement\Models\Interview;
 use Modules\NewHireOnboarding\Models\NewHire;
 
 class DashboardController extends Controller
 {
-    public function stats(): JsonResponse
+    public function stats(Request $request): JsonResponse
     {
+        $year = $request->integer('year', (int) now()->format('Y'));
+        $year = max(2000, min($year, (int) now()->format('Y')));
         return response()->json([
             'data' => [
                 'applicants' => $this->applicants(),
                 'interviews' => ['scheduled' => $this->scheduledInterviews()],
                 'job_posts' => $this->jobPosts(),
                 'new_hires' => $this->newHires(),
-                'employees' => $this->employees(),
+                'employees' => $this->employees($year),
                 'departments' => $this->departments(),
                 'system_users' => $this->systemUsers(),
                 'audit' => $this->audit(),
@@ -95,7 +98,7 @@ class DashboardController extends Controller
         ];
     }
 
-    private function employees(): array
+    private function employees(int $year): array
     {
         $employees = Employee::select('employee_id', 'status', 'date_hired')->get();
         $exits = EmployeeExitRecord::select('exit_date')->get();
@@ -105,17 +108,38 @@ class DashboardController extends Controller
 
         $monthSeries = function (int $months) use ($employees, $exits) {
             $series = [];
-            $headcount = 0;
             for ($i = $months - 1; $i >= 0; $i--) {
                 $month = now()->subMonths($i);
                 $start = $month->copy()->startOfMonth();
                 $end = $month->copy()->endOfMonth();
                 $hires = $employees->whereBetween('date_hired', [$start, $end])->count();
                 $exitCount = $exits->whereBetween('exit_date', [$start, $end])->count();
-                $headcount += $hires - $exitCount;
+                // Headcount = everyone hired up to month-end (incl. before this window) minus exits up to month-end.
+                $hiredUpToEnd = $employees->filter(fn ($e) => $e->date_hired?->lte($end))->count();
+                $exitedUpToEnd = $exits->filter(fn ($x) => $x->exit_date?->lte($end))->count();
                 $series[] = [
                     'month' => $month->format('M'),
-                    'headcount' => max($headcount, 0),
+                    'headcount' => max($hiredUpToEnd - $exitedUpToEnd, 0),
+                    'hires' => $hires,
+                    'exits' => $exitCount,
+                ];
+            }
+            return $series;
+        };
+
+        // Calendar-year series (Jan-Dec of $year) so past years can be viewed.
+        $monthSeriesForYear = function (int $year) use ($employees, $exits) {
+            $series = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $start = now()->setDate($year, $m, 1)->startOfMonth();
+                $end = $start->copy()->endOfMonth();
+                $hires = $employees->whereBetween('date_hired', [$start, $end])->count();
+                $exitCount = $exits->whereBetween('exit_date', [$start, $end])->count();
+                $hiredUpToEnd = $employees->filter(fn ($e) => $e->date_hired?->lte($end))->count();
+                $exitedUpToEnd = $exits->filter(fn ($x) => $x->exit_date?->lte($end))->count();
+                $series[] = [
+                    'month' => $start->format('M'),
+                    'headcount' => max($hiredUpToEnd - $exitedUpToEnd, 0),
                     'hires' => $hires,
                     'exits' => $exitCount,
                 ];
@@ -127,7 +151,7 @@ class DashboardController extends Controller
             'total' => $employees->count(),
             'active' => $activeCount,
             'trend_6m' => $monthSeries(6),
-            'trend_ytd' => $monthSeries(12),
+            'trend_ytd' => $monthSeriesForYear($year),
         ];
     }
 

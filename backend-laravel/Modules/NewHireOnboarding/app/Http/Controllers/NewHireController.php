@@ -27,7 +27,7 @@ class NewHireController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = NewHire::with(['department', 'position', 'onboardingItems'])
+        $query = NewHire::with(['department', 'position', 'onboardingItems', 'applicant'])
             ->orderByDesc('start_date');
 
         if ($search = $request->query('search')) {
@@ -136,7 +136,7 @@ class NewHireController extends Controller
         HcmCache::flush();
 
         return response()->json(
-            new NewHireResource($newHire->load(['department', 'position', 'onboardingItems'])),
+            new NewHireResource($newHire->load(['department', 'position', 'onboardingItems', 'applicant'])),
             201
         );
     }
@@ -147,7 +147,7 @@ class NewHireController extends Controller
 
     public function show(int $new_hire): JsonResponse
     {
-        $model = NewHire::with(['department', 'position', 'onboardingItems'])
+        $model = NewHire::with(['department', 'position', 'onboardingItems', 'applicant'])
             ->findOrFail($new_hire);
 
         return response()->json(new NewHireResource($model));
@@ -162,6 +162,7 @@ class NewHireController extends Controller
         $model = NewHire::findOrFail($new_hire);
         $data = $request->validated();
         $previousStage = $model->stage;
+        $previousStartDate = $model->start_date?->toDateString();
 
         $stage = $data['stage'] ?? $model->stage;
         $positionId = array_key_exists('position_id', $data)
@@ -170,6 +171,38 @@ class NewHireController extends Controller
         $departmentId = array_key_exists('department_id', $data)
             ? $data['department_id']
             : $model->department_id;
+
+        // Probation cannot start before the first working day. Moving out of
+        // Pre-onboarding early would start the days-of-work clock (and
+        // date_hired) while the person is still only completing requirements.
+        $effectiveStartDate = $data['start_date'] ?? $model->start_date;
+        if (
+            $previousStage === 'Pre-onboarding'
+            && $stage !== 'Pre-onboarding'
+            && $effectiveStartDate !== null
+            && \Illuminate\Support\Carbon::parse($effectiveStartDate)->startOfDay()->gt(now()->startOfDay())
+        ) {
+            return response()->json([
+                'message' => 'Cannot move to Probationary before the start-of-work date (' . \Illuminate\Support\Carbon::parse($effectiveStartDate)->toDateString() . ').',
+                'errors' => [
+                    'stage' => ['The start-of-work date has not been reached yet.'],
+                ],
+            ], 422);
+        }
+
+        // Same blocking-item gate as promoteStage, so a plain stage edit
+        // cannot bypass it. Soft items carry over; blocking items cannot.
+        if ($previousStage === 'Pre-onboarding' && $stage !== 'Pre-onboarding') {
+            $blocking = $model->blockingPendingItems();
+            if ($blocking !== []) {
+                return response()->json([
+                    'message' => 'Cannot move to Probationary before required pre-employment items are complete: ' . implode(', ', $blocking) . '.',
+                    'errors' => [
+                        'checklist' => ['Required before deployment: ' . implode(', ', $blocking)],
+                    ],
+                ], 422);
+            }
+        }
 
         if ($stage !== 'Pre-onboarding' && (! $positionId || ! $departmentId)) {
             return response()->json([
@@ -201,11 +234,16 @@ class NewHireController extends Controller
             module: 'New Hire Onboarding',
             targetType: 'New Hire',
             targetId: (string) $model->getKey(),
-            details: "Updated new hire record (code: {$model->new_hire_code}, stage: {$model->stage}).",
+            details: "Updated new hire record (code: {$model->new_hire_code}, stage: {$model->stage})."
+                . (isset($data['start_date']) && $previousStartDate !== null
+                    && \Illuminate\Support\Carbon::parse($data['start_date'])->toDateString() !== $previousStartDate
+                    ? ' Start date changed: ' . $previousStartDate . ' -> ' . \Illuminate\Support\Carbon::parse($data['start_date'])->toDateString()
+                        . ' (agreed date on applicant record unchanged).'
+                    : ''),
         );
 
         return response()->json(
-            new NewHireResource($model->load(['department', 'position', 'onboardingItems']))
+            new NewHireResource($model->load(['department', 'position', 'onboardingItems', 'applicant']))
         );
     }
 
@@ -278,9 +316,25 @@ class NewHireController extends Controller
     /* Advance: Pre-onboarding → Probationary → Regular                   */
     /* ------------------------------------------------------------------ */
 
-    public function promoteStage(int $new_hire): JsonResponse
+    public function promoteStage(Request $request, int $new_hire): JsonResponse
     {
+        $validated = $request->validate([
+            'start_date' => ['sometimes', 'nullable', 'date'],
+        ]);
+
         $model = NewHire::findOrFail($new_hire);
+
+        // Alternative A semantics: applicants.offer_start_date stays the
+        // agreed Day 1 forever. At promotion HR may confirm the actual
+        // reporting day via start_date; new_hires.start_date then becomes
+        // actual and anchors date_hired / the probation clock. Variance
+        // remains derivable from the two existing columns.
+        $previousStartDate = $model->start_date?->toDateString();
+        $actualStartDate = $validated['start_date']
+            ?? $previousStartDate;
+        $startDateChanged = $actualStartDate !== null
+            && $previousStartDate !== null
+            && $actualStartDate !== $previousStartDate;
 
         $nextStage = match ($model->stage) {
             'Pre-onboarding' => 'Probationary',
@@ -292,6 +346,38 @@ class NewHireController extends Controller
             return response()->json([
                 'message' => "New hire is already at the final stage ({$model->stage}).",
             ], 422);
+        }
+
+        // Pre-onboarding is not employment yet: the probation clock (and the
+        // Core HCM date_hired derived from start_date below) must not start
+        // before the agreed first working day.
+        if (
+            $model->stage === 'Pre-onboarding'
+            && $actualStartDate !== null
+            && \Illuminate\Support\Carbon::parse($actualStartDate)->startOfDay()->gt(now()->startOfDay())
+        ) {
+            return response()->json([
+                'message' => 'Cannot move to Probationary before the start-of-work date (' . $actualStartDate . ').',
+                'errors' => [
+                    'stage' => ['The start-of-work date has not been reached yet.'],
+                ],
+            ], 422);
+        }
+
+        // Deployment-blocking pre-employment items (contract, medical,
+        // clearance) must clear before Day 1 deployment. Other incomplete
+        // items are to-follow documents: they carry over into Probationary
+        // for HR follow-up instead of blocking the start.
+        if ($model->stage === 'Pre-onboarding') {
+            $blocking = $model->blockingPendingItems();
+            if ($blocking !== []) {
+                return response()->json([
+                    'message' => 'Cannot move to Probationary before required pre-employment items are complete: ' . implode(', ', $blocking) . '.',
+                    'errors' => [
+                        'checklist' => ['Required before deployment: ' . implode(', ', $blocking)],
+                    ],
+                ], 422);
+            }
         }
 
         // Promotion is what turns a hire into a Core HCM employee. Without an
@@ -307,14 +393,26 @@ class NewHireController extends Controller
             ], 422);
         }
 
-        $model->update(['stage' => $nextStage]);
+        $completionAtPromotion = $model->stage === 'Pre-onboarding'
+            ? $model->visibleCompletionPercentage()
+            : null;
+
+        $model->update($startDateChanged
+            ? ['stage' => $nextStage, 'start_date' => $actualStartDate]
+            : ['stage' => $nextStage]);
 
         AuditLogger::log(
             action: 'New Hire Stage Promoted',
             module: 'New Hire Onboarding',
             targetType: 'New Hire',
             targetId: (string) $model->getKey(),
-            details: "Promoted new hire (code: {$model->new_hire_code}) to {$nextStage} stage.",
+            details: "Promoted new hire (code: {$model->new_hire_code}) to {$nextStage} stage."
+                . ($completionAtPromotion !== null
+                    ? " Checklist at promotion: {$completionAtPromotion}% complete — incomplete non-blocking items carry over to Probationary."
+                    : '')
+                . ($startDateChanged
+                    ? " Actual start date confirmed: {$previousStartDate} -> {$actualStartDate} (agreed date on applicant record unchanged)."
+                    : ''),
         );
 
         // Auto-apply matching Active checklist templates for the new stage
@@ -344,7 +442,7 @@ class NewHireController extends Controller
         HcmCache::flush();
 
         return response()->json(
-            new NewHireResource($model->load(['department', 'position', 'onboardingItems']))
+            new NewHireResource($model->load(['department', 'position', 'onboardingItems', 'applicant']))
         );
     }
 
@@ -512,7 +610,7 @@ class NewHireController extends Controller
 
         return response()->json([
             'message' => 'Onboarding completion sent to Core HCM.',
-            'data' => new NewHireResource($model->fresh()->load(['department', 'position', 'onboardingItems'])),
+            'data' => new NewHireResource($model->fresh()->load(['department', 'position', 'onboardingItems', 'applicant'])),
             'recommendation' => $recommendation,
         ]);
     }

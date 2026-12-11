@@ -321,6 +321,120 @@ def test_corrupt_state_file_is_ignored(tmp_path):
     }
 
 
+def test_prints_waiting_message_before_a_cooldown_sleep(tmp_path, capsys):
+    clock = _FakeClock(1000.0)
+
+    def caller(spec: ProviderSpec, system: str, user: str) -> str:
+        if clock() < 1015.0:
+            raise RateLimited("limit", retry_after=15.0)
+        return "recovered"
+
+    pool = ProviderPool(
+        _specs()[:1],
+        caller,
+        tmp_path / "state.json",
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert pool.complete("sys", "usr").provider == "gemini"
+    assert "waiting 15 s for gemini" in capsys.readouterr().out
+
+
+def test_no_wait_when_cooldown_exceeds_five_minutes(tmp_path):
+    clock = _FakeClock(1000.0)
+
+    def caller(spec: ProviderSpec, system: str, user: str) -> str:
+        raise RateLimited("limit", retry_after=400.0)
+
+    pool = ProviderPool(
+        _specs()[:1],
+        caller,
+        tmp_path / "state.json",
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    with pytest.raises(AllProvidersExhausted):
+        pool.complete("sys", "usr")
+    assert clock.sleeps == []
+
+
+def test_long_min_gap_is_not_waited_out(tmp_path):
+    clock = _FakeClock(1000.0)
+    seen: list[str] = []
+
+    def caller(spec: ProviderSpec, system: str, user: str) -> str:
+        seen.append(spec.name)
+        return "ok"
+
+    pool = ProviderPool(
+        _specs(gaps=(400.0, 0.0, 0.0)),
+        caller,
+        tmp_path / "state.json",
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert pool.complete("sys", "usr").provider == "gemini"
+    assert pool.complete("sys", "usr").provider == "openrouter"
+    assert clock.sleeps == []
+    assert seen == ["gemini", "openrouter"]
+
+
+def test_slow_provider_is_skipped_for_the_rest_of_the_run(tmp_path, capsys):
+    clock = _FakeClock(1000.0)
+    seen: list[str] = []
+
+    def caller(spec: ProviderSpec, system: str, user: str) -> str:
+        seen.append(spec.name)
+        if spec.name == "gemini":
+            clock.advance(200.0)
+        return f"from-{spec.name}"
+
+    pool = ProviderPool(
+        _specs(),
+        caller,
+        tmp_path / "state.json",
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert pool.complete("sys", "usr").provider == "gemini"
+    assert pool.status()["gemini"] == "slow"
+    assert pool.complete("sys", "usr").provider == "openrouter"
+    assert seen == ["gemini", "openrouter"]
+    assert "gemini" in capsys.readouterr().err
+
+    slow = [item for item in pool.state_report() if item.name == "gemini"][0]
+    assert slow.state == "slow"
+    assert slow.usable_at is None
+
+
+def test_state_report_gives_the_time_each_provider_is_usable_again(tmp_path):
+    clock = _FakeClock(1_700_000_000.0)
+
+    def caller(spec: ProviderSpec, system: str, user: str) -> str:
+        if spec.name == "gemini":
+            raise QuotaExhausted("daily quota")
+        raise RateLimited("limit", retry_after=400.0)
+
+    pool = ProviderPool(
+        _specs(),
+        caller,
+        tmp_path / "state.json",
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    with pytest.raises(AllProvidersExhausted):
+        pool.complete("sys", "usr")
+    assert clock.sleeps == []
+
+    report = {item.name: item for item in pool.state_report()}
+    assert report["gemini"].state == "out_today"
+    assert report["gemini"].usable_at == 1_700_006_400.0
+    assert report["gemini"].seconds_left == 6400.0
+    assert report["groq"].state == "cooling"
+    assert report["groq"].usable_at == 1_700_000_400.0
+    assert report["groq"].seconds_left == 400.0
+
+
 def test_three_threads_ten_calls_each_all_succeed(tmp_path):
     clock = _FakeClock(1000.0)
     counter_lock = threading.Lock()

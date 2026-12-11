@@ -23,6 +23,7 @@ class NewHireResource extends JsonResource
             'position'            => $this->whenLoaded('position',   fn () => $this->position->title),
             'stage'               => $this->stage,
             'start_date'          => $this->start_date?->toDateString(),
+            'agreed_start_date'   => $this->whenLoaded('applicant', fn () => $this->applicant?->offer_start_date?->toDateString()),
             'offer_salary'        => $this->offer_salary !== null ? (float) $this->offer_salary : null,
             'evaluation_requested_at' => $this->evaluation_requested_at?->toISOString(),
             'completed_at'        => $this->completed_at?->toISOString(),

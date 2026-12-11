@@ -20,7 +20,22 @@ from training.synthetic.render.fonts import register_pdf_fonts
 
 MIN_FONT_PT = 6.5
 _CELL_PADDING = 3.0
+_INNER_RIGHT_PADDING = 8.0
+_INNER_LEFT_PADDING = 12.0
 _TEXT_HEX = "#1A1A1A"
+
+
+def _cell_padding(index: int, count: int) -> tuple[float, float]:
+    """Horizontal padding for one cell: page edge stays tight, shared edge gets the gutter."""
+    left = _CELL_PADDING if index == 0 else _INNER_LEFT_PADDING
+    right = _CELL_PADDING if index == count - 1 else _INNER_RIGHT_PADDING
+    return left, right
+
+
+def _inner_width(width: float, index: int, count: int) -> float:
+    """Content width of a cell after its own padding, never below one point."""
+    left, right = _cell_padding(index, count)
+    return max(width - left - right, 1.0)
 
 
 def _styles(theme: blk.Theme) -> tuple[ParagraphStyle, ParagraphStyle, ParagraphStyle, ParagraphStyle]:
@@ -97,7 +112,7 @@ def _banner_flowable(
     accent: colors.Color,
 ) -> Table:
     _, _, banner_title, banner_line = styles
-    inner_width = max(width - 2 * _CELL_PADDING, 1.0)
+    inner_width = _inner_width(width, 0, 1)
     cell = [
         _paragraph(line, banner_title if index == 0 else banner_line, inner_width)
         for index, line in enumerate(block.lines)
@@ -126,21 +141,31 @@ def _table_flowable(
 ) -> Table:
     fractions = tuple(block.col_fractions)
     col_widths = [width * fraction for fraction in fractions]
+    columns = len(col_widths)
     data = [
         [
-            _flowables(cell, col_widths[index] - 2 * _CELL_PADDING, styles, theme)
+            _flowables(
+                cell,
+                _inner_width(col_widths[index], index, columns),
+                styles,
+                theme,
+            )
             for index, cell in enumerate(row)
         ]
         for row in block.rows
     ]
     table = Table(data, colWidths=col_widths)
-    commands: list[tuple] = [
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), _CELL_PADDING),
-        ("RIGHTPADDING", (0, 0), (-1, -1), _CELL_PADDING),
-        ("TOPPADDING", (0, 0), (-1, -1), 2),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-    ]
+    commands: list[tuple] = [("VALIGN", (0, 0), (-1, -1), "TOP")]
+    for index in range(columns):
+        left, right = _cell_padding(index, columns)
+        commands.append(("LEFTPADDING", (index, 0), (index, -1), left))
+        commands.append(("RIGHTPADDING", (index, 0), (index, -1), right))
+    commands.extend(
+        [
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]
+    )
     if block.shade_first_col:
         commands.append(("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#F2F3F5")))
         commands.append(("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#C9CCD2")))
@@ -158,8 +183,8 @@ def _columns_flowable(
 ) -> Table:
     left_width = width * block.left_fraction
     right_width = width - left_width
-    left = _flowables(block.left, left_width - 2 * _CELL_PADDING, styles, theme)
-    right = _flowables(block.right, right_width - 2 * _CELL_PADDING, styles, theme)
+    left = _flowables(block.left, _inner_width(left_width, 0, 2), styles, theme)
+    right = _flowables(block.right, _inner_width(right_width, 1, 2), styles, theme)
     rows = [
         [
             [left[index]] if index < len(left) else [],
@@ -168,13 +193,17 @@ def _columns_flowable(
         for index in range(max(len(left), len(right)))
     ]
     table = Table(rows, colWidths=[left_width, right_width])
-    commands: list[tuple] = [
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), _CELL_PADDING),
-        ("RIGHTPADDING", (0, 0), (-1, -1), _CELL_PADDING),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
-    ]
+    commands: list[tuple] = [("VALIGN", (0, 0), (-1, -1), "TOP")]
+    for index in range(2):
+        left_pad, right_pad = _cell_padding(index, 2)
+        commands.append(("LEFTPADDING", (index, 0), (index, -1), left_pad))
+        commands.append(("RIGHTPADDING", (index, 0), (index, -1), right_pad))
+    commands.extend(
+        [
+            ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+        ]
+    )
     if block.left_shade_hex:
         commands.append(("BACKGROUND", (0, 0), (0, -1), colors.HexColor(block.left_shade_hex)))
     table.setStyle(TableStyle(commands))

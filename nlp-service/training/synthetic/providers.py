@@ -62,6 +62,8 @@ class ProviderSpec:
     model: str
     api_key_env: str
     min_gap_seconds: float
+    max_tokens: int | None = None
+    extra_body: dict | None = None
 
 
 def _redact(text: str, api_key: str = "") -> str:
@@ -118,6 +120,14 @@ def load_providers(path: Path, env: Mapping[str, str]) -> list[ProviderSpec]:
             model = str(entry["model"])
             api_key_env = str(entry["api_key_env"])
             min_gap_seconds = float(entry["min_gap_seconds"])
+            max_tokens = entry.get("max_tokens")
+            if max_tokens is not None:
+                max_tokens = int(max_tokens)
+                if max_tokens < 1:
+                    raise ValueError("max_tokens must be positive")
+            extra_body = entry.get("extra_body")
+            if extra_body is not None and not isinstance(extra_body, dict):
+                raise ValueError("extra_body must be a JSON object")
         except (KeyError, TypeError, ValueError) as exc:
             raise ConfigError(f"Invalid provider entry {entry!r}: {exc}") from exc
 
@@ -143,6 +153,8 @@ def load_providers(path: Path, env: Mapping[str, str]) -> list[ProviderSpec]:
                 model=model,
                 api_key_env=api_key_env,
                 min_gap_seconds=min_gap_seconds,
+                max_tokens=max_tokens,
+                extra_body=extra_body,
             )
         )
 
@@ -203,8 +215,10 @@ def call_openai_compat(
             {"role": "user", "content": user},
         ],
         "temperature": 0.8,
-        "max_tokens": 2000,
+        "max_tokens": spec.max_tokens if spec.max_tokens is not None else 2000,
     }
+    if spec.extra_body:
+        payload.update(spec.extra_body)
 
     try:
         response = requests.post(url, headers=headers, json=payload, timeout=timeout)

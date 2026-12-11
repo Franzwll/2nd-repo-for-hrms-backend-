@@ -8,17 +8,22 @@ import random
 
 from training.synthetic.catalog import JOBS, OUTCOMES, QUIRKS
 from training.synthetic.jsonl import write_jsonl
+from training.synthetic.models import Applicant
 from training.synthetic.plans import assign_rendering, assign_splits, sample_style
 from training.synthetic.records import build_ground_truth, render_profile
 from training.synthetic.sampler import SamplingError, compatible_backgrounds, sample_applicant
 
+DEFAULT_N = 300
+DEFAULT_SEED = 42
 
-def generate_profiles(n: int, seed: int, out_dir: Path) -> dict:
-    """Generate `n` balanced profiles and ground-truth records deterministically."""
+
+def build_dataset(
+    n: int, seed: int
+) -> tuple[list[Applicant], list[dict], list[dict], dict[str, int]]:
+    """Build applicants, profiles, ground truths, and outcome counts without writing files."""
     if n < 0:
         raise ValueError(f"n must be non-negative, got {n}")
 
-    out_dir = Path(out_dir)
     rng = random.Random(seed)
     splits = assign_splits(n, rng)
 
@@ -31,6 +36,7 @@ def generate_profiles(n: int, seed: int, out_dir: Path) -> dict:
 
     profiles: list[dict] = []
     ground_truths: list[dict] = []
+    applicants: list[Applicant] = []
 
     for idx in range(n):
         applicant_id = f"app_{idx + 1:04d}"
@@ -74,7 +80,15 @@ def generate_profiles(n: int, seed: int, out_dir: Path) -> dict:
         gt = build_ground_truth(applicant, job, target, style, plan, JOBS, quirks)
         profiles.append(profile)
         ground_truths.append(gt)
+        applicants.append(applicant)
 
+    return applicants, profiles, ground_truths, outcome_counts
+
+
+def generate_profiles(n: int, seed: int, out_dir: Path) -> dict:
+    """Generate `n` balanced profiles and ground-truth records deterministically."""
+    applicants, profiles, ground_truths, outcome_counts = build_dataset(n, seed)
+    out_dir = Path(out_dir)
     write_jsonl(out_dir / "profiles.jsonl", profiles)
     write_jsonl(out_dir / "ground_truth.jsonl", ground_truths)
     return {"n": n, "outcomes": outcome_counts}
@@ -85,8 +99,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Generate synthetic hospitality applicant profiles and ground-truth JSONL."
     )
-    parser.add_argument("--n", type=int, default=300, help="Number of profiles to generate")
-    parser.add_argument("--seed", type=int, default=42, help="PRNG seed")
+    parser.add_argument("--n", type=int, default=DEFAULT_N, help="Number of profiles to generate")
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="PRNG seed")
     parser.add_argument(
         "--out",
         type=Path,

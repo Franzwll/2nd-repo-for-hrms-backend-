@@ -1,6 +1,7 @@
 """Tests for the ReportLab PDF backend."""
 from __future__ import annotations
 
+import io
 import random
 
 import pytest
@@ -199,3 +200,66 @@ def test_raw_document_with_nested_blocks_renders() -> None:
     doc = Document(blocks=(Para("plain line"),), theme=theme_for(job))
 
     assert norm("plain line") in norm(extract_pdf_text(render_pdf(doc)))
+
+
+def _sidebar_gaps(pdf: bytes) -> tuple[float, float]:
+    """Return (left ink to edge, edge to right ink) for the shaded sidebar."""
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(pdf)) as document:
+        page = document.pages[0]
+        bands = [
+            rect
+            for rect in page.rects
+            if rect["x1"] - rect["x0"] > 40 and rect["bottom"] - rect["top"] > 40
+        ]
+        assert bands, "no sidebar shading rect"
+        edge = max(bands, key=lambda rect: rect["bottom"] - rect["top"])["x1"]
+        words = page.extract_words()
+        left = [word for word in words if word["x1"] <= edge + 0.5]
+        right = [word for word in words if word["x0"] >= edge - 0.5]
+        assert left and right, "both columns need text"
+        return edge - max(word["x1"] for word in left), min(word["x0"] for word in right) - edge
+
+
+def _sidebar_job() -> RenderJob:
+    email = "abcdefghijklmnopqrstuvwxyz0123456789abcd"
+    assert len(email) == 40
+    return make_job(
+        sections=(
+            Section("Personal Information", (email, "Makati")),
+            Section(
+                "Work Experience",
+                ("Front Desk Associate", "Azure Palm Suites", "Handled guest check-in"),
+            ),
+        ),
+        plan=_plan("two_column_sidebar"),
+    )
+
+
+def test_sidebar_gutter_at_least_12pt() -> None:
+    job = _sidebar_job()
+
+    pdf = render_pdf(build_document(job, "two_column_sidebar", theme_for(job, "two_column_sidebar")))
+
+    _, gutter = _sidebar_gaps(pdf)
+    assert gutter >= 12.0 - 0.5
+
+
+def test_sidebar_text_padding_at_least_8pt() -> None:
+    job = _sidebar_job()
+
+    pdf = render_pdf(build_document(job, "two_column_sidebar", theme_for(job, "two_column_sidebar")))
+
+    padding, _ = _sidebar_gaps(pdf)
+    assert padding >= 8.0 - 0.5
+
+
+def test_all_strings_still_survive() -> None:
+    job = _sidebar_job()
+
+    pdf = render_pdf(build_document(job, "two_column_sidebar", theme_for(job, "two_column_sidebar")))
+
+    extracted = norm(extract_pdf_text(pdf))
+    for value in strings_of(job):
+        assert norm(value) in extracted, value

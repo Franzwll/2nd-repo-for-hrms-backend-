@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Circle,
   Download,
   ClipboardCheck,
@@ -16,7 +17,6 @@ import {
   Lock,
   Pencil,
   Plus,
-  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -31,6 +31,8 @@ import {
   ArrowUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
+
+import { EssPageHeaderIcon } from "@/components/modules/ess/shared/essPageIcons";
 
 import { ListEmptyState } from "@/components/portal/ListEmptyState";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -128,12 +130,23 @@ function daysBetweenIso(a: string, b: string): number {
 }
 
 /**
- * Days of work — calendar days elapsed since the hire's start date, counting
- * the start date itself as day 1 (DOLE convention: the first day of work
- * counts). Negative results (future start dates) clamp to 0.
+ * Calendar days elapsed since the start date, counting the start date itself
+ * as day 1 (DOLE convention: the first day of work counts). Future start
+ * dates clamp to 0. Used for overdue detection only.
  */
-function daysOfWork(startDate: string): number {
+function daysSinceStart(startDate: string): number {
   return Math.max(0, daysBetweenIso(startDate, todayIso) + 1);
+}
+
+/**
+ * Days of work — the probation clock. It must not run during Pre-onboarding:
+ * the applicant is still completing pre-employment requirements and has not
+ * rendered any work yet, so the count stays 0 until promotion to
+ * Probationary on/after the start-of-work date.
+ */
+function daysOfWork(startDate: string, stage?: string): number {
+  if (stage === "Pre-onboarding") return 0;
+  return daysSinceStart(startDate);
 }
 
 /**
@@ -232,7 +245,8 @@ type Stage = "Pre-onboarding" | "Probationary";
 const stages: Stage[] = ["Pre-onboarding", "Probationary"];
 
 const stageBlurb: Record<Stage, string> = {
-  "Pre-onboarding": "Requirements submission, contract signing, orientation scheduling.",
+  "Pre-onboarding":
+    "Requirements submission and contract signing before Day 1. Required items (contract, medical, clearance) must clear before deployment; remaining items carry over to Probationary.",
   Probationary: "Active probation period with department training and monthly evaluation.",
 };
 
@@ -1476,7 +1490,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       position: h.position,
       department: h.department,
       stage: h.stage,
-      daysOfWork: daysOfWork(h.startDate),
+      daysOfWork: daysOfWork(h.startDate, h.stage),
       progress: `${progress(h)}%`,
       startDate: h.startDate,
     }));
@@ -1551,7 +1565,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
     const pool = hires.filter((h) => h.stage !== "Regular");
     const flagged = pool
       .map((h) => {
-        const dw = daysOfWork(h.startDate);
+        const dw = daysSinceStart(h.startDate);
         const pct = progress(h);
         const overdue =
           pct < 100 &&
@@ -1570,7 +1584,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
           department: h.department,
           stage: h.stage,
           startDate: h.startDate,
-          daysOfWork: dw,
+          daysOfWork: daysOfWork(h.startDate, h.stage),
           progress: `${pct}%`,
           pending: pendingCountOf(h),
           flag,
@@ -1668,7 +1682,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
           h.stage === "Probationary" &&
           Boolean(h.evaluationRequestedAt) &&
           progress(h) === 100 &&
-          daysOfWork(h.startDate) >= autoRegularizeDays,
+          daysOfWork(h.startDate, h.stage) >= autoRegularizeDays,
       );
       if (dueHires.length === 0) return;
       // Promote each due hire — promoteHire persists the stage change (with
@@ -1677,7 +1691,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       // pending request flag so they leave the waiting list too.
       dueHires.forEach((h) => {
         toast.success(
-          `${h.name} auto-regularized by operation of law — ${daysOfWork(h.startDate)} days worked without a completed evaluation`,
+          `${h.name} auto-regularized by operation of law — ${daysOfWork(h.startDate, h.stage)} days worked without a completed evaluation`,
         );
         hireStore.cancelEvaluationRequest(h.id);
         hireStore.promoteHire(h.id);
@@ -1716,7 +1730,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
       name: (h) => h.name,
       position: (h) => h.position,
       startDate: (h) => h.startDate,
-      daysOfWork: (h) => daysOfWork(h.startDate),
+      daysOfWork: (h) => daysOfWork(h.startDate, h.stage),
       requirements: (h) => progress(h),
       stage: (h) => h.stage,
     },
@@ -2282,7 +2296,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                 </TableCell>
                                 <TableCell>
                                   {(() => {
-                                    const worked = daysOfWork(h.startDate);
+                                    const worked = daysOfWork(h.startDate, h.stage);
                                     const remaining = autoRegularizeDays - worked;
                                     const isProbationary = h.stage === "Probationary";
                                     return (
@@ -2488,6 +2502,33 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                       <p>{selected.email}</p>
                       <p>{selected.phone}</p>
                       <p>Start date: {selected.startDate}</p>
+                      {selected.agreedStartDate &&
+                        selected.agreedStartDate !== selected.startDate &&
+                        (() => {
+                          const variance = daysBetweenIso(
+                            selected.agreedStartDate,
+                            selected.startDate,
+                          );
+                          return (
+                            <p>
+                              Agreed start date (offer): {selected.agreedStartDate} ·{" "}
+                              {variance > 0
+                                ? `Delayed ${variance} day(s)`
+                                : `Reported ${-variance} day(s) early`}
+                            </p>
+                          );
+                        })()}
+                      {selected.stage === "Pre-onboarding" &&
+                        (() => {
+                          const left = daysBetweenIso(todayIso, selected.startDate);
+                          return (
+                            <p>
+                              {left > 0
+                                ? `Pre-onboarding window: ${left} day(s) left until start date`
+                                : "Start date reached — advance once required items clear and the hire reports"}
+                            </p>
+                          );
+                        })()}
                     </div>
 
                     {(() => {
@@ -2716,35 +2757,38 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                             )}
 
                             {selected.stage === "Pre-onboarding" &&
-                              (progress(selected) === 100 &&
-                              checklistSaved.includes(selected.id) ? (
-                                <Button
-                                  className="mt-2 h-10 w-full cursor-pointer"
-                                  onClick={() => advance(selected)}
-                                >
-                                  Advance to Probationary
-                                </Button>
-                              ) : (
-                                <div className="mt-2 flex items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
-                                  <span>Advance to Probationary is locked.</span>
-                                  <Popover>
-                                    <PopoverTrigger asChild>
-                                      <Button
-                                        size="icon"
-                                        variant="ghost"
-                                        className="h-6 w-6 shrink-0"
-                                        aria-label="Why advancing is locked"
-                                      >
-                                        <Info className="h-4 w-4" />
-                                      </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="w-72 text-xs">
-                                      Complete every checklist item and save the checklist to unlock
-                                      “Advance to Probationary”.
-                                    </PopoverContent>
-                                  </Popover>
-                                </div>
-                              ))}
+                              (() => {
+                                const blockingPending = selected.checklist.filter(
+                                  (c) => c.blocking && !c.done,
+                                );
+                                const incomplete = selected.checklist.filter((c) => !c.done);
+                                if (blockingPending.length > 0) {
+                                  return (
+                                    <div className="mt-2 flex items-center justify-center gap-2 rounded-md border border-dashed border-border bg-muted/40 p-3 text-center text-xs text-muted-foreground">
+                                      <span>
+                                        Advance blocked — required before deployment:{" "}
+                                        {blockingPending.map((c) => c.item).join(", ")}.
+                                      </span>
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <>
+                                    <Button
+                                      className="mt-2 h-10 w-full cursor-pointer"
+                                      onClick={() => advance(selected)}
+                                    >
+                                      Advance to Probationary
+                                    </Button>
+                                    {incomplete.length > 0 && (
+                                      <p className="mt-2 text-center text-xs text-muted-foreground">
+                                        {incomplete.length} item(s) incomplete — they carry over to
+                                        Probationary for HR follow-up.
+                                      </p>
+                                    )}
+                                  </>
+                                );
+                              })()}
 
                             {selected.stage === "Probationary" && (
                               <div className="mt-4">
@@ -2773,7 +2817,10 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                       <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-card px-3 py-2 text-xs">
                                         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold-foreground" />
                                         {(() => {
-                                          const worked = daysOfWork(selected.startDate);
+                                          const worked = daysOfWork(
+                                            selected.startDate,
+                                            selected.stage,
+                                          );
                                           const remaining = autoRegularizeDays - worked;
                                           return (
                                             <span className="text-muted-foreground">
@@ -4010,7 +4057,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
             </div>
             <div className="space-y-1.5 sm:col-span-2">
               <Label className="flex items-center justify-between">
-                <span>Start date</span>
+                <span>{completingId ? "Actual start-of-work date" : "Start date"}</span>
                 {!isSuperAdmin && (
                   <span className="text-[10px] text-muted-foreground">(Locked for Admin)</span>
                 )}
@@ -4147,83 +4194,61 @@ function EmployeeChecklistRow({
   return (
     <div
       onClick={() => onView(item)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onView(item);
+        }
+      }}
       role="button"
       tabIndex={0}
+      aria-pressed={isSelected}
       className={cn(
-        "flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3.5 px-3 rounded-lg transition-all cursor-pointer",
-        isSelected
-          ? "bg-primary/10 border border-primary/40 shadow-xs"
-          : item.done
-            ? "border border-success/30 bg-success/10"
-            : "hover:bg-muted/30 border border-transparent",
+        "flex cursor-pointer items-center gap-3 border-l-[3px] px-4 py-3.5 transition-colors",
+        isSelected ? "border-primary bg-primary/5" : "border-transparent hover:bg-muted/40",
       )}
     >
-      <div className="flex items-start gap-3">
-        {item.done ? (
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-success mt-0.5" />
-        ) : submitted ? (
-          <Hourglass className="h-4 w-4 shrink-0 text-destructive mt-0.5" />
-        ) : (
-          <Circle className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-foreground">{item.title}</p>
+        {(item.done || submitted) && (
+          <p className="mt-0.5 text-xs text-muted-foreground">{item.date}</p>
         )}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p
-              className={cn(
-                "text-sm font-semibold",
-                !item.done && submitted ? "text-destructive" : "text-foreground",
-              )}
-            >
-              {item.title}
-            </p>
-            <Badge
-              variant="outline"
-              className={
-                item.done
-                  ? "bg-success/10 text-success border-success/30 text-[10px]"
-                  : returned
-                    ? "bg-orange-500/10 text-orange-600 border-orange-500/30 text-[10px] dark:bg-orange-400/10 dark:text-orange-400 dark:border-orange-400/20"
-                    : submitted
-                      ? "bg-destructive/10 text-destructive border-destructive/30 text-[10px]"
-                      : "bg-caution/10 text-caution border-caution/30 text-[10px]"
-              }
-            >
-              {item.done
-                ? "Verified by HR"
-                : returned
-                  ? "Returned for correction"
-                  : submitted
-                    ? "Submitted · pending review"
-                    : "Pending"}
-            </Badge>
-            {item.fileName && (
-              <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                <FileCheck2 className="h-3 w-3 text-primary" /> Attachment uploaded
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5">{item.date}</p>
-          {returned && (
-            <p className="text-[11px] text-orange-600 dark:text-orange-400 mt-1 leading-snug">
-              HR feedback: {item.reviewNote}
-              {typeof item.returnedCount === "number" && item.returnedCount > 1
-                ? ` (returned ${item.returnedCount}×)`
-                : ""}
-            </p>
-          )}
-        </div>
+        {returned && (
+          <p className="mt-1 text-[11px] leading-snug text-orange-600 dark:text-orange-400">
+            HR feedback: {item.reviewNote}
+            {typeof item.returnedCount === "number" && item.returnedCount > 1
+              ? ` (returned ${item.returnedCount}×)`
+              : ""}
+          </p>
+        )}
       </div>
-
-      <div className="flex items-center gap-2 sm:ml-auto" onClick={(e) => e.stopPropagation()}>
-        <Button
-          size="sm"
-          variant={isSelected ? "default" : "outline"}
-          className="cursor-pointer text-xs h-8"
-          onClick={() => onView(item)}
-        >
-          <Eye className="mr-1.5 h-3.5 w-3.5" /> {isSelected ? "Viewing" : "View"}
-        </Button>
-      </div>
+      <Badge
+        variant="outline"
+        className={cn(
+          "shrink-0 text-[10px] font-semibold",
+          item.done
+            ? "border-success/30 bg-success/10 text-success"
+            : returned
+              ? "border-orange-500/30 bg-orange-500/10 text-orange-600 dark:text-orange-400"
+              : submitted
+                ? "border-gold/40 bg-gold/10 text-gold"
+                : "border-border bg-muted/40 text-muted-foreground",
+        )}
+      >
+        {item.done
+          ? "Verified"
+          : returned
+            ? "Correction needed"
+            : submitted
+              ? "Waiting for HR"
+              : "Action needed"}
+      </Badge>
+      <ChevronRight
+        className={cn(
+          "ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+          isSelected && "-rotate-90 text-primary",
+        )}
+      />
     </div>
   );
 }
@@ -4364,11 +4389,14 @@ export function EmployeeOnboarding() {
   }, [loadOnboarding]);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("recent");
 
   const completedCount = items.filter((i) => i.done).length;
   const totalCount = items.length;
   const pct = totalCount === 0 ? 0 : Math.round((completedCount / totalCount) * 100);
+  // Top progress bar counts probationary items only.
+  const probItems = items.filter((i) => i.phase === "Probationary");
+  const probCompleted = probItems.filter((i) => i.done).length;
+  const probPct = probItems.length === 0 ? 0 : Math.round((probCompleted / probItems.length) * 100);
 
   const openViewPanel = (item: EmployeeChecklistItem) => {
     // If clicking the same item that's already open, toggle it or update selected file
@@ -4381,6 +4409,17 @@ export function EmployeeOnboarding() {
     setUploadFile(null);
     setUploadNotes(item.notes ?? "");
   };
+
+  // On small screens the detail card stacks below the list — bring it
+  // into view when an item is tapped so the action is discoverable.
+  useEffect(() => {
+    if (!viewingItem) return;
+    if (window.innerWidth < 1024) {
+      document
+        .getElementById("onboarding-detail-panel")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [viewingItem?.id]);
 
   const handleTaskSubmit = async () => {
     if (!viewingItem) return;
@@ -4468,72 +4507,15 @@ export function EmployeeOnboarding() {
     }
   };
 
-  /** Status ordering: completed first, then submitted (pending review), then pending. */
+  /** Action first: returned for correction, then pending, then submitted, then verified. */
   const statusPriority = (i: EmployeeChecklistItem) =>
-    i.done ? 0 : i.submittedAt || i.fileName || i.notes ? 1 : 2;
+    i.done ? 3 : i.reviewNote ? 0 : i.submittedAt || i.fileName || i.notes ? 2 : 1;
 
   const filteredItems = useMemo(() => {
     return items
-      .filter((i) => {
-        if (search && !i.title.toLowerCase().includes(search.toLowerCase())) return false;
-        if (filter === "completed") return i.done;
-        if (filter === "pending") return !i.done;
-        return true;
-      })
-      .sort((a, b) => {
-        // Status order is always the primary sort (completed → submitted → pending).
-        const byStatus = statusPriority(a) - statusPriority(b);
-        if (byStatus !== 0) return byStatus;
-        if (filter === "recent") return b.isoDate.localeCompare(a.isoDate);
-        if (filter === "pending") return a.rank - b.rank;
-        return 0;
-      });
-  }, [items, search, filter]);
-
-  /* Consistent card height: the checklist area is ALWAYS exactly 7 rows tall.
-     More than 7 items scroll inside the card; fewer show breathing room. The
-     height is measured from real row heights so wrapping never breaks it. */
-  const listScrollRef = useRef<HTMLDivElement | null>(null);
-  /** Last seen single-row height — keeps the 7-row height stable even when
-      search/filter/loading leaves the list temporarily empty. */
-  const rowHeightFallbackRef = useRef(66);
-
-  const syncListHeight = useCallback(() => {
-    const el = listScrollRef.current;
-    if (!el) return;
-
-    const rows = Array.from(el.querySelectorAll<HTMLElement>("[data-checklist-row]"));
-    if (rows[0]) {
-      rowHeightFallbackRef.current = rows[0].offsetHeight;
-    }
-
-    // Bottom edge of the 7th row relative to the scroll container content.
-    const seventh = el.querySelector<HTMLElement>("[data-checklist-row]:nth-child(7)");
-    let target: number;
-    if (seventh) {
-      target =
-        seventh.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop;
-    } else {
-      // Fewer than 7 rows (or none): estimate from the known row height
-      // plus the 6 divider lines between 7 rows.
-      target = Math.ceil(rowHeightFallbackRef.current * 7 + 6);
-    }
-
-    const cap = `${Math.ceil(target)}px`;
-    el.style.maxHeight = cap;
-    el.style.minHeight = cap;
-  }, []);
-
-  useEffect(() => {
-    syncListHeight();
-    // Re-measure after fonts/layout settle and on window resizes.
-    const timer = window.setTimeout(syncListHeight, 350);
-    window.addEventListener("resize", syncListHeight);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("resize", syncListHeight);
-    };
-  }, [syncListHeight, filteredItems, viewingItem]);
+      .filter((i) => !search || i.title.toLowerCase().includes(search.toLowerCase()))
+      .sort((a, b) => statusPriority(a) - statusPriority(b));
+  }, [items, search]);
 
   /** Every format is password-protected: picking one opens the password gate. */
   const handleExportEmployeeReport = (format: ReportFormat) => {
@@ -4600,12 +4582,12 @@ export function EmployeeOnboarding() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="-mx-1 mb-4 px-1 pb-1 pt-1">
+    <div className="space-y-4">
+      <div className="-mx-1 px-1 pb-1 pt-1">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-4">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
-              <UserPlus className="h-11 w-11 fill-current" strokeWidth={1.25} />
+              <EssPageHeaderIcon page="onboarding" />
             </span>
             <div>
               <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
@@ -4617,15 +4599,6 @@ export function EmployeeOnboarding() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 self-start">
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-2"
-              onClick={loadOnboarding}
-              disabled={loading}
-            >
-              <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} /> Refresh
-            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" className="gap-2">
@@ -4690,63 +4663,52 @@ export function EmployeeOnboarding() {
         </div>
       </div>
 
-      {/* SPLIT VIEW CONTAINER: Checklist on Left, Task Detail Panel on Right.
-          The checklist card keeps a constant 7-row height and DEFINES the
-          height of the split area; on large screens the View panel is pinned
-          to that exact height (it scrolls internally when longer). */}
-      <div className="relative">
-        <div className={cn("transition-all duration-300", viewingItem && "lg:w-7/12 lg:pr-3")}>
-          <Card className="border-border/70 shadow-sm">
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                  <ClipboardList className="h-5 w-5 text-primary" /> Onboarding Checklist
-                </h2>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search checklist..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="pl-8 h-9 w-[140px] sm:w-[170px]"
-                  />
-                </div>
-                <Select value={filter} onValueChange={setFilter}>
-                  <SelectTrigger className="h-9 w-[120px]">
-                    <ArrowUpDown className="mr-2 h-3.5 w-3.5" />
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="recent">Recent</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="pending">Pending</SelectItem>
-                  </SelectContent>
-                </Select>
+      {/* One card: progress, checklist, and detail panel */}
+      <Card className="border-border/70 shadow-xs">
+        <CardHeader className="flex flex-col gap-3 px-4 pb-3 pt-4 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:pt-5">
+              <h2 className="flex items-center gap-2 font-display text-base font-bold">
+                <ClipboardList className="h-4 w-4 text-primary" /> Onboarding Checklist
+              </h2>
+              <div className="relative w-full sm:w-56">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search requirements..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="h-9 w-full pl-8"
+                />
               </div>
             </CardHeader>
-            <CardContent className="flex min-h-0 flex-1 flex-col">
-              <div className="mb-3 rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-                  <span className="font-semibold">Onboarding progress</span>
-                  <span className="text-muted-foreground">
-                    {completedCount}/{totalCount} requirements ·{" "}
-                    <span className="font-display text-sm font-semibold text-primary tabular-nums">
-                      {pct}%
-                    </span>
+            <CardContent className="flex flex-col gap-4 px-4 pb-4 pt-0 sm:px-5 sm:pb-5">
+              <section aria-label="Probationary progress">
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-display text-base font-bold">Probationary progress</span>
+                  <span className="text-xs text-muted-foreground">
+                    {probItems.length === 0 ? (
+                      "No probationary requirements assigned yet"
+                    ) : (
+                      <>
+                        <span className="font-semibold text-foreground">
+                          {probCompleted} of {probItems.length}
+                        </span>{" "}
+                        verified ·{" "}
+                        <span className="font-semibold text-foreground">{probPct}%</span>
+                      </>
+                    )}
                   </span>
                 </div>
-                <Progress value={pct} className="mt-2.5 h-2 [&>div]:bg-success" />
-              </div>
-              <div ref={listScrollRef} className="-mr-2 overflow-y-auto pr-2">
+                <Progress value={probPct} className="h-2.5 [&>div]:bg-primary" />
+              </section>
+              <div className="grid gap-4 border-t border-border/60 pt-4 lg:grid-cols-12">
+              <div className={cn("min-w-0", viewingItem ? "lg:col-span-7" : "lg:col-span-12")}>
+              <div>
                 {loading ? (
                   <ListSkeleton items={5} />
                 ) : filteredItems.length === 0 ? (
                   <div className="flex h-full items-center justify-center py-12 px-4 text-center text-sm text-muted-foreground">
                     {totalCount === 0
                       ? "No probationary onboarding checklist assigned yet — your HR admin will assign requirements once you start."
-                      : "No checklist items match the current filter."}
+                      : "No checklist items match your search."}
                   </div>
                 ) : (
                   <div className="divide-y divide-border/60">
@@ -4762,16 +4724,16 @@ export function EmployeeOnboarding() {
                   </div>
                 )}
               </div>
-            </CardContent>
-          </Card>
-        </div>
+              </div>
 
-        {/* Right Side: Split View of the specific checklist requirement —
-            pinned to the checklist card's height on large screens */}
-        {viewingItem && (
-          <div className="mt-6 lg:absolute lg:inset-y-0 lg:left-[58.3333%] lg:right-0 lg:mt-0 lg:pl-3">
-            <Card className="flex h-full flex-col border-border/70 shadow-md overflow-hidden">
-              <CardHeader className="flex flex-row items-start justify-between pb-3 bg-muted/20 border-b border-border/60">
+            {/* Detail panel — joins the same card when a row is clicked */}
+            {viewingItem && (
+              <div
+                id="onboarding-detail-panel"
+                className="scroll-mt-4 lg:col-span-5 lg:border-l lg:border-border/60 lg:pl-5"
+              >
+              <div className="flex h-full flex-col">
+                <div className="flex flex-row items-start justify-between pb-3">
                 <div className="space-y-1.5 pr-2">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Badge
@@ -4779,18 +4741,28 @@ export function EmployeeOnboarding() {
                       className={
                         viewingItem.done
                           ? "bg-success/10 text-success border-success/30 font-semibold"
-                          : "bg-caution/10 text-caution border-caution/30 font-semibold"
+                          : viewingItem.reviewNote
+                            ? "bg-orange-500/10 text-orange-600 border-orange-500/30 font-semibold dark:text-orange-400"
+                            : viewingItem.submittedAt || viewingItem.fileName || viewingItem.notes
+                              ? "bg-gold/10 text-gold border-gold/40 font-semibold"
+                              : "bg-caution/10 text-caution border-caution/30 font-semibold"
                       }
                     >
-                      {viewingItem.done ? "Completed" : "Pending Action"}
+                      {viewingItem.done
+                        ? "Verified"
+                        : viewingItem.reviewNote
+                          ? "Returned — fix needed"
+                          : viewingItem.submittedAt || viewingItem.fileName || viewingItem.notes
+                            ? "Waiting for HR"
+                            : "Pending Action"}
                     </Badge>
                     <Badge variant="outline" className="text-xs">
-                      Probationary
+                      {viewingItem.phase}
                     </Badge>
                   </div>
-                  <CardTitle className="font-display text-lg font-semibold leading-tight">
+                  <h3 className="font-display text-lg font-semibold leading-tight">
                     {viewingItem.title}
-                  </CardTitle>
+                  </h3>
                 </div>
                 <Button
                   size="icon"
@@ -4805,11 +4777,11 @@ export function EmployeeOnboarding() {
                 >
                   <X className="h-4 w-4" />
                 </Button>
-              </CardHeader>
+                </div>
 
-              <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+              <div className="flex flex-1 flex-col gap-4">
                 {/* Instructions */}
-                <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground leading-relaxed">
+                <div className="rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground leading-relaxed">
                   {viewingItem.instructions ||
                     "Please complete this requirement and upload the supporting document for HR verification."}
                 </div>
@@ -4911,7 +4883,7 @@ export function EmployeeOnboarding() {
                         if (file) setUploadFile(file);
                       }}
                       className={cn(
-                        "relative flex min-h-[180px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-6 text-center transition-colors bg-card",
+                        "relative flex min-h-[120px] flex-1 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-4 text-center transition-colors bg-card",
                         dragActive
                           ? "border-primary bg-primary/5"
                           : viewingItem.reviewNote
@@ -4921,11 +4893,11 @@ export function EmployeeOnboarding() {
                     >
                       <Upload
                         className={cn(
-                          "h-10 w-10 mb-2 transition-colors",
+                          "mb-2 h-8 w-8 transition-colors",
                           dragActive ? "text-primary" : "text-muted-foreground",
                         )}
                       />
-                      <p className="text-xs font-medium text-foreground">
+                      <p className="text-sm font-medium text-foreground">
                         {uploadFile
                           ? uploadFile.name
                           : viewingItem.reviewNote
@@ -5105,11 +5077,13 @@ export function EmployeeOnboarding() {
                     </Button>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+              </div>
+            </div>
+            )}
           </div>
-        )}
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

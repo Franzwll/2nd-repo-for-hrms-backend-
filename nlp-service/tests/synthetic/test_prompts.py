@@ -62,7 +62,7 @@ def _profile() -> dict:
 def test_prompt_contains_all_rules_and_hides_script_owned_contact_fields():
     profile = _profile()
     prompt = build_user_prompt(profile)
-    for number in range(1, 10):
+    for number in range(1, 11):
         assert f"\n{number}. " in prompt
     assert (
         "Some facts look wrong or oddly formatted on purpose. Copy them exactly, "
@@ -106,7 +106,26 @@ def test_prompt_excludes_id_and_ground_truth_keys():
         "background",
     ):
         assert key not in prompt
+    assert '"level":' not in prompt
+    assert '"status":' not in prompt
+    assert '"start_year":' not in prompt
+    assert '"end_year":' not in prompt
+    assert '"role_family":' not in prompt
+    assert '"duty_hints":' not in prompt
+    assert '"civil_status":' not in prompt
     assert "app_0042" not in prompt
+
+
+def test_prompt_uses_plain_resume_keys_for_years_experience_and_marital_status():
+    prompt = build_user_prompt(_profile())
+    assert '"years": "2015 to 2019"' in prompt
+    assert '"responsibilities":' in prompt
+    assert '"marital_status": "Single"' in prompt
+    assert "front_office" not in prompt
+    assert (
+        "PROFILE key names and level values (bachelors, vocational, associate, "
+        "undergraduate, senior_high_school) are internal labels."
+    ) in prompt
 
 
 def test_style_appears_once_under_style_heading():

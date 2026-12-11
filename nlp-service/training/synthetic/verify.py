@@ -26,6 +26,75 @@ _SKILL_SPLIT_RE = re.compile(r"[,;•|]")
 _SKILL_PREFIX_RE = re.compile(r"^(?:\s*(?:[-–—*·•]|\d+[.)]))+\s*")
 
 
+_SNAKE_TOKEN_RE = re.compile(r"(?<![\w.@-])[a-z]{3,}_[a-z_]{3,}(?![\w@.])")
+_LABEL_VALUE_RE = re.compile(
+    r"(?i)(?<!civil )(?<!marital )\b(status|level)\s*[:=]"
+)
+_INTERNAL_KEYS = (
+    "start_year",
+    "end_year",
+    "role_family",
+    "duty_hints",
+    "civil_status",
+    "section_names",
+    "typo_level",
+    "include_personal_details",
+    "in_dictionary",
+)
+_ENUM_WORDS = (
+    "bachelors",
+    "associate",
+    "vocational",
+    "undergraduate",
+    "senior_high_school",
+    "front_office",
+)
+
+
+def _leaked_internal_names(profile: dict, text: str) -> list[str]:
+    """Return `leaked_internal_name:<token>` for internal labels left in the reply."""
+    reasons: list[str] = []
+
+    def add(token: str) -> None:
+        reason = f"leaked_internal_name:{token}"
+        if reason not in reasons:
+            reasons.append(reason)
+
+    person = profile["person"]
+    facts = [
+        *required_facts(profile),
+        *[person[key] for key in (
+            "full_name",
+            "email",
+            "phone",
+            "city",
+            "birthdate",
+            "civil_status",
+        )],
+    ]
+    scrubbed = text
+    for fact in sorted(facts, key=len, reverse=True):
+        if fact:
+            scrubbed = re.sub(re.escape(fact), " ", scrubbed, flags=re.IGNORECASE)
+
+    for match in _SNAKE_TOKEN_RE.finditer(scrubbed):
+        add(match.group(0))
+
+    for match in _LABEL_VALUE_RE.finditer(scrubbed):
+        add(match.group(1).lower())
+
+    lowered = scrubbed.lower()
+    for key in _INTERNAL_KEYS:
+        if re.search(rf"(?<![a-z_]){key}(?![a-z_])", lowered):
+            add(key)
+
+    for word in _ENUM_WORDS:
+        if re.search(rf"(?<![a-z_]){word}(?![a-z_])", lowered):
+            add(word)
+
+    return reasons
+
+
 def required_facts(profile: dict) -> list[str]:
     """Every fact the reply must reproduce exactly, in profile order."""
     person = profile["person"]
@@ -122,6 +191,9 @@ def find_invented(profile: dict, sections: Sequence[dict]) -> list[str]:
     def add(reason: str) -> None:
         if reason not in reasons:
             reasons.append(reason)
+
+    for reason in _leaked_internal_names(profile, text):
+        add(reason)
 
     profile_years = {
         year for value in _profile_scalars(profile) for year in _YEAR_RE.findall(value)

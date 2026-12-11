@@ -443,7 +443,7 @@ class JobContentGenerator
                     }
 
                     $this->bump('success');
-                    $this->recordTokens($response);
+                    $tokens = $this->recordTokens($response);
                     $this->recordSuccess($provider);
 
                     return [
@@ -458,6 +458,7 @@ class JobContentGenerator
                             'free' => $provider['kind'] === 'openrouter'
                                 && ($provider['model'] === 'openrouter/free' || str_ends_with($provider['model'], ':free')),
                         ],
+                        'tokens' => $tokens,
                         // Fresh indicator data for the builder's usage chip.
                         'usage' => $this->usageSnapshot(),
                     ];
@@ -863,13 +864,13 @@ class JobContentGenerator
         }
     }
 
-    /** Add the provider-reported token spend to today's counter. */
-    protected function recordTokens(\Illuminate\Http\Client\Response $response): void
+    /** Add the provider-reported token spend to today's counter. Returns this call's tokens. */
+    protected function recordTokens(\Illuminate\Http\Client\Response $response): int
     {
         try {
             $json = $response->json();
             if (! is_array($json)) {
-                return;
+                return 0;
             }
 
             $prompt = (int) (data_get($json, 'usageMetadata.promptTokenCount') ?? data_get($json, 'usage.prompt_tokens') ?? 0);
@@ -878,8 +879,10 @@ class JobContentGenerator
             if ($prompt + $completion > 0) {
                 $this->bump('tokens', $prompt + $completion);
             }
+
+            return $prompt + $completion;
         } catch (\Throwable) {
-            // ignore
+            return 0;
         }
     }
 

@@ -724,7 +724,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                     className={cn(
 
-                      "block rounded-md px-3 py-2 text-[0.8rem] transition-colors",
+                      "flex items-center gap-2 rounded-md px-3 py-2 text-[0.8rem] transition-colors",
 
                       isChildActive(child.to)
 
@@ -735,6 +735,8 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
                     )}
 
                   >
+
+                    {child.icon && <child.icon className="h-4 w-4 shrink-0" />}
 
                     {t(child.label)}
 

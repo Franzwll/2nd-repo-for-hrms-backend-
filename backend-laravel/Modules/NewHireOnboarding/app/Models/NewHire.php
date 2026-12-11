@@ -38,6 +38,11 @@ class NewHire extends Model
     /* Relationships                                                         */
     /* ------------------------------------------------------------------ */
 
+    public function applicant(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\ApplicantManagement\Models\Applicant::class, 'applicant_id', 'applicant_id');
+    }
+
     public function department(): BelongsTo
     {
         return $this->belongsTo(\App\Models\Department::class, 'department_id', 'department_id');
@@ -71,6 +76,32 @@ class NewHire extends Model
             return 0.0;
         }
         return round(($items->where('done', true)->count() / $items->count()) * 100, 1);
+    }
+
+    /**
+     * Deployment-blocking pre-employment items, matched by item text.
+     * shortcut: keyword list, upgrade to an is_blocking flag on template
+     * items when HR needs per-template classification.
+     */
+    public static function isBlockingItemText(string $itemText): bool
+    {
+        $t = mb_strtolower($itemText);
+        foreach (['signed employment contract', 'medical', 'nbi', 'police clearance'] as $needle) {
+            if (str_contains($t, $needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Names of blocking checklist items still incomplete for this hire. */
+    public function blockingPendingItems(): array
+    {
+        return collect($this->visibleOnboardingItems())
+            ->filter(fn ($i) => ($i['blocking'] ?? false) && ! $i['done'])
+            ->pluck('item_text')
+            ->values()
+            ->all();
     }
 
     /** Phase for an onboarding item whose template link is missing, inferred
@@ -170,6 +201,7 @@ class NewHire extends Model
                 'phase'                        => $template !== null
                     ? $template->phase
                     : $this->stageForOnboardingItem($item),
+                'blocking'                     => self::isBlockingItemText($item->item_text),
             ];
         }
 
@@ -204,6 +236,7 @@ class NewHire extends Model
                     'review_note'                  => null,
                     'returned_count'               => 0,
                     'phase'                        => $template->phase,
+                    'blocking'                     => self::isBlockingItemText($templateItem->item_text),
                 ];
             }
         }

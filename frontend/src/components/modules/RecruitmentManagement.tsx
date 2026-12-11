@@ -430,6 +430,7 @@ export function ReportedEntitiesManager() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [typeDrafts, setTypeDrafts] = useState<Record<string, ReportedEntityType>>({});
   const [aliasDrafts, setAliasDrafts] = useState<Record<string, string>>({});
+  const [handledOpen, setHandledOpen] = useState(false);
 
   const pending = reports.filter((r) => r.status === "pending");
   const handled = reports.filter((r) => r.status !== "pending");
@@ -486,10 +487,10 @@ export function ReportedEntitiesManager() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-semibold">Reported entities</h3>
+          <h3 className="text-base font-semibold">Reported entities</h3>
           <Badge variant="secondary">{pending.length} pending</Badge>
         </div>
         {handled.length > 0 && (
@@ -504,18 +505,26 @@ export function ReportedEntitiesManager() {
         )}
       </div>
 
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Flagged from screening results — add to the vocabulary so future screenings recognize
+        the term, or dismiss it.
+      </p>
+
       {pending.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center text-xs text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border bg-muted/20 p-8 text-center text-[13px] text-muted-foreground">
           Nothing reported yet. Flag an entry from a screening result and it appears here.
         </p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {pending.map((r) => (
-            <div key={r.id} className="rounded-lg border border-border p-3">
+            <div key={r.id} className="rounded-xl border border-border p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold">{r.value}</p>
-                  <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                    1 · Reported term
+                  </p>
+                  <p className="mt-1 text-base font-semibold">{r.value}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {r.source}
                     {r.applicant ? ` · ${r.applicant}` : ""} · reported{" "}
                     {new Date(r.reportedAt).toLocaleString()}
@@ -525,33 +534,46 @@ export function ReportedEntitiesManager() {
                   Suggested: {REPORTED_TYPE_LABELS[r.suggestedType]}
                 </Badge>
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Select
-                  value={typeOf(r)}
-                  onValueChange={(v) =>
-                    setTypeDrafts((p) => ({ ...p, [r.id]: v as ReportedEntityType }))
-                  }
-                >
-                  <SelectTrigger className="h-8 w-40 cursor-pointer text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {REPORTED_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {REPORTED_TYPE_LABELS[t]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  className="h-8 min-w-0 flex-1 text-xs"
-                  placeholder="Aliases (comma separated, optional)"
-                  value={aliasDrafts[r.id] ?? ""}
-                  onChange={(e) => setAliasDrafts((p) => ({ ...p, [r.id]: e.target.value }))}
-                />
+              <div className="mt-5 flex flex-wrap items-end gap-3">
+                <div className="space-y-1.5">
+                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                    2 · Classify as
+                  </p>
+                  <Select
+                    value={typeOf(r)}
+                    onValueChange={(v) =>
+                      setTypeDrafts((p) => ({ ...p, [r.id]: v as ReportedEntityType }))
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-40 cursor-pointer text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {REPORTED_TYPES.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {REPORTED_TYPE_LABELS[t]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="min-w-40 flex-1 space-y-1.5">
+                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                    3 · Aliases (optional)
+                  </p>
+                  <Input
+                    className="h-9 text-xs"
+                    placeholder="Other spellings, comma separated"
+                    value={aliasDrafts[r.id] ?? ""}
+                    onChange={(e) => setAliasDrafts((p) => ({ ...p, [r.id]: e.target.value }))}
+                  />
+                </div>
+                <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  4 ·
+                </span>
                 <Button
                   size="sm"
-                  className="h-8 cursor-pointer"
+                  className="ml-auto h-9 cursor-pointer"
                   disabled={busyId === r.id}
                   onClick={() => promote(r)}
                 >
@@ -565,7 +587,7 @@ export function ReportedEntitiesManager() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-8 cursor-pointer"
+                  className="h-9 cursor-pointer"
                   disabled={busyId === r.id}
                   onClick={() => reportedEntitiesStore.dismiss(r.id)}
                 >
@@ -577,20 +599,32 @@ export function ReportedEntitiesManager() {
         </div>
       )}
       {handled.length > 0 && (
-        <div className="rounded-lg border border-border/70 bg-muted/20 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
-            <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+        <div className="rounded-xl border border-border/70 bg-muted/20 p-4 sm:p-5">
+          <button
+            type="button"
+            onClick={() => setHandledOpen((v) => !v)}
+            aria-expanded={handledOpen}
+            className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-1.5 text-left"
+          >
+            <span className="flex items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
               Handled ({handled.length})
-            </p>
-            <p className="text-[0.65rem] text-muted-foreground">
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 transition-transform",
+                  handledOpen && "rotate-180",
+                )}
+              />
+            </span>
+            <span className="text-[0.65rem] text-muted-foreground">
               Undo puts an entry back in the queue.
-            </p>
-          </div>
+            </span>
+          </button>
+          {handledOpen && (
           <ul className="mt-1.5 divide-y divide-border/60">
-            {handled.slice(0, 10).map((r) => (
+            {handled.map((r) => (
               <li
                 key={r.id}
-                className="flex flex-wrap items-center gap-2 py-1.5 text-xs text-muted-foreground"
+                className="flex flex-wrap items-center gap-2 py-2.5 text-xs text-muted-foreground"
               >
                 <CheckCircle2
                   className={r.status === "processed" ? "h-3.5 w-3.5 text-success" : "h-3.5 w-3.5"}
@@ -619,10 +653,6 @@ export function ReportedEntitiesManager() {
               </li>
             ))}
           </ul>
-          {handled.length > 10 && (
-            <p className="mt-1.5 text-[0.65rem] text-muted-foreground">
-              +{handled.length - 10} older entries — Clear handled removes them without undo.
-            </p>
           )}
         </div>
       )}
@@ -2412,6 +2442,7 @@ export function RequirementTemplateManager({
   const [bulkSaving, setBulkSaving] = useState(false);
   const [bulkDragActive, setBulkDragActive] = useState(false);
   const bulkInputRef = useRef<HTMLInputElement>(null);
+  const [userTouchedTemplate, setUserTouchedTemplate] = useState(false);
   const customInputRef = useRef<HTMLInputElement>(null);
 
   const isRecognized = (value: string) => refValues.has(value.trim().toLowerCase());
@@ -2463,6 +2494,12 @@ export function RequirementTemplateManager({
     setItemCustom(false);
     setEditorOpen(true);
   };
+
+  useEffect(() => {
+    if (userTouchedTemplate || loading || editorOpen || filtered.length === 0) return;
+    const first = filtered[0];
+    if (first) openEdit(first);
+  }, [userTouchedTemplate, loading, editorOpen, filtered]);
 
   const addItem = (type: ScreeningRequirementEntityType, value: string) => {
     const trimmed = value.trim();
@@ -2606,6 +2643,7 @@ export function RequirementTemplateManager({
         description:
           skipped > 0 ? `${skipped} group(s) skipped (duplicate or invalid).` : undefined,
       });
+      setUserTouchedTemplate(true);
       setEditorOpen(false);
       onReload();
     } catch (e) {
@@ -2658,6 +2696,7 @@ export function RequirementTemplateManager({
             "Apply it from the Job Post Builder picker below, or press “Use in job post”.",
         },
       );
+      setUserTouchedTemplate(true);
       setEditorOpen(false);
       onReload();
     } catch (e) {
@@ -2674,6 +2713,10 @@ export function RequirementTemplateManager({
       await screeningApi.requirementTemplates.remove(deleteTarget.template_id);
       toast.success(`Deleted requirement template "${deleteTarget.name}"`);
       setDeleteTarget(null);
+      if (editingId === deleteTarget.template_id) {
+        setUserTouchedTemplate(true);
+        setEditorOpen(false);
+      }
       onReload();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "The template could not be deleted.");
@@ -2682,186 +2725,171 @@ export function RequirementTemplateManager({
     }
   };
 
+  const selectedTemplate =
+    editingId !== null ? templates.find((t) => t.template_id === editingId) : undefined;
+
+  const isFormDirty = selectedTemplate
+    ? form.name !== selectedTemplate.name ||
+      form.positionId !==
+        (selectedTemplate.position_id === null ? "none" : String(selectedTemplate.position_id)) ||
+      form.description !== (selectedTemplate.description ?? "") ||
+      form.active !== selectedTemplate.active ||
+      JSON.stringify(form.items) !==
+        JSON.stringify(
+          selectedTemplate.items.map((i) => ({ entity_type: i.entity_type, value: i.value })),
+        )
+    : false;
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            className="h-9 pl-8 text-xs"
-            placeholder="Search templates…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-        <Select value={positionFilter} onValueChange={setPositionFilter}>
-          <SelectTrigger className="h-9 w-full text-xs sm:w-52">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All positions</SelectItem>
-            <SelectItem value="unassigned">Any position</SelectItem>
-            {positions
-              .filter((p) => p.dbId !== undefined)
-              .map((p) => (
-                <SelectItem key={p.id} value={String(p.dbId)}>
-                  {p.title}
-                </SelectItem>
-              ))}
-          </SelectContent>
-        </Select>
-        <span className="shrink-0 text-[0.7rem] text-muted-foreground">
-          {filtered.length} of {templates.length} template{templates.length === 1 ? "" : "s"}
-        </span>
-        <Button size="sm" className="shrink-0 cursor-pointer" onClick={openCreate}>
+    <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      <aside className="max-h-[42%] w-full shrink-0 overflow-y-auto border-b border-border bg-muted/10 p-4 md:max-h-none md:w-[320px] md:border-b-0 md:border-r">
+        <h3 className="text-sm font-semibold">Requirement Templates</h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          Select a template to edit it here.
+        </p>
+        <Button
+          size="sm"
+          className="mt-3 w-full cursor-pointer"
+          onClick={() => {
+            setUserTouchedTemplate(true);
+            openCreate();
+          }}
+        >
           <Plus className="mr-1.5 h-3.5 w-3.5" /> New template
         </Button>
-      </div>
-      {loading ? (
-        <p className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-6 text-xs text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Loading requirement templates…
-        </p>
-      ) : error ? (
-        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm text-destructive">
-          {error}
-          <Button size="sm" variant="outline" className="ml-3 cursor-pointer" onClick={onReload}>
-            Retry
-          </Button>
+        <div className="mt-3 space-y-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="h-9 pl-8 text-xs"
+              placeholder="Search templates…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <Select value={positionFilter} onValueChange={setPositionFilter}>
+            <SelectTrigger className="h-9 w-full text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All positions</SelectItem>
+              <SelectItem value="unassigned">Any position</SelectItem>
+              {positions
+                .filter((p) => p.dbId !== undefined)
+                .map((p) => (
+                  <SelectItem key={p.id} value={String(p.dbId)}>
+                    {p.title}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <span className="block text-[0.7rem] text-muted-foreground">
+            {filtered.length} of {templates.length} template{templates.length === 1 ? "" : "s"} · ✓ in vocabulary
+          </span>
         </div>
-      ) : filtered.length === 0 ? (
-        <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-          {templates.length === 0
-            ? "No requirement templates yet."
-            : "No templates match your filters."}
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((template) => (
-            <div
-              key={template.template_id}
-              className={cn(
-                "rounded-md border p-3",
-                template.active ? "border-border" : "border-dashed border-border bg-muted/30",
-              )}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                    {template.name}
-                    <Badge variant="outline">{template.position_title ?? "Any position"}</Badge>
-                    {!template.active && <Badge variant="secondary">Inactive</Badge>}
-                  </p>
-                  {template.description && (
-                    <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
-                      {template.description}
-                    </p>
+        <div className="mt-3">
+          {loading ? (
+            <p className="flex items-center gap-2 rounded-md border border-dashed border-border px-3 py-6 text-xs text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+            </p>
+          ) : error ? (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+              {error}
+              <Button size="sm" variant="outline" className="ml-2 cursor-pointer" onClick={onReload}>
+                Retry
+              </Button>
+            </div>
+          ) : filtered.length === 0 ? (
+            <p className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+              {templates.length === 0
+                ? "No requirement templates yet."
+                : "No templates match your filters."}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {filtered.map((template) => (
+                <button
+                  key={template.template_id}
+                  type="button"
+                  aria-pressed={editorOpen && editingId === template.template_id}
+                  onClick={() => {
+                    setUserTouchedTemplate(true);
+                    openEdit(template);
+                  }}
+                  className={cn(
+                    "w-full cursor-pointer rounded-lg border p-3 text-left transition-colors",
+                    editorOpen && editingId === template.template_id
+                      ? "border-primary bg-primary/5"
+                      : "border-border bg-card hover:bg-muted/50",
+                    !template.active && "opacity-70",
                   )}
-                </div>
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                      {template.name}
+                    </span>
+                    {!template.active && (
+                      <Badge variant="secondary" className="shrink-0 text-[0.6rem]">
+                        Inactive
+                      </Badge>
+                    )}
+                  </span>
+                  <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                    {template.position_title ?? "Any position"} · {template.items.length}{" "}
+                    requirement{template.items.length === 1 ? "" : "s"}
+                  </span>
+
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </aside>
+      <section className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-7">
+        {editorOpen ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold">
+                  {editingId !== null ? "Edit template" : "New template"}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Requirements a resume must satisfy. Applying the template seeds the job
+                  post's screening panel and qualification blocks.
+                </p>
+              </div>
+              {selectedTemplate && (
                 <div className="flex items-center gap-1.5">
                   <Button
                     size="sm"
                     variant="outline"
                     className="h-8 cursor-pointer"
-                    disabled={!template.active}
+                    disabled={!selectedTemplate.active || isFormDirty}
                     title={
-                      template.active
-                        ? "Apply this template's requirements to the job post draft"
-                        : "Activate the template to use it in a job post"
+                      isFormDirty
+                        ? "Save the template first — unsaved changes are not applied"
+                        : selectedTemplate.active
+                          ? "Apply this template's requirements to the job post draft"
+                          : "Activate the template to use it in a job post"
                     }
-                    onClick={() => onUseTemplate(template)}
+                    onClick={() => onUseTemplate(selectedTemplate)}
                   >
-                    <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Use
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 cursor-pointer"
-                    title="Edit template"
-                    onClick={() => openEdit(template)}
-                  >
-                    <PencilRuler className="h-3.5 w-3.5" />
+                    <FilePlus2 className="mr-1.5 h-3.5 w-3.5" /> Use in job post
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
                     className="h-8 cursor-pointer text-destructive"
                     title="Delete template"
-                    onClick={() => setDeleteTarget(template)}
+                    onClick={() => setDeleteTarget(selectedTemplate)}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
-                  <Switch
-                    checked={template.active}
-                    disabled={busyId === template.template_id}
-                    onCheckedChange={() => onToggleActive(template)}
-                  />
                 </div>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1.5">
-                {REQUIREMENT_ENTITY_META.flatMap((meta) => {
-                  const values = template.items.filter((i) => i.entity_type === meta.value);
-                  if (values.length === 0) return [];
-                  return [
-                    <span
-                      key={`${template.template_id}-${meta.value}`}
-                      className="flex flex-wrap items-center gap-1"
-                    >
-                      <Badge variant="outline" className={cn("text-[0.65rem]", meta.className)}>
-                        {meta.label}
-                      </Badge>
-                      {values.map((item) => (
-                        <Badge
-                          key={item.item_id}
-                          variant="secondary"
-                          className="gap-1 text-[0.65rem]"
-                          title={
-                            isRecognized(item.value)
-                              ? "Recognized by the screening model"
-                              : "Not in the screening vocabulary yet"
-                          }
-                        >
-                          {item.value}
-                          {isRecognized(item.value) ? (
-                            <span className="text-success">✓</span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyId !== null}
-                              title={`Add "${item.value}" to the screening vocabulary`}
-                              className="cursor-pointer font-bold text-primary hover:underline disabled:opacity-50"
-                              onClick={() =>
-                                onAddToVocabulary(item.value, guessRefType(item.value))
-                              }
-                            >
-                              +
-                            </button>
-                          )}
-                        </Badge>
-                      ))}
-                    </span>,
-                  ];
-                })}
-                {template.items.length === 0 && (
-                  <span className="text-[0.7rem] text-muted-foreground">No requirements yet.</span>
-                )}
-              </div>
+              )}
             </div>
-          ))}
-        </div>
-      )}
-      <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>
-              {editingId !== null ? "Edit requirement template" : "New requirement template"}
-            </DialogTitle>
-            <DialogDescription>
-              Requirements a resume must satisfy. Applying the template seeds the job post's
-              screening panel and qualification blocks.
-            </DialogDescription>
-          </DialogHeader>
-
           <div className="space-y-4">
+            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">Basics</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs">Template name</Label>
@@ -2902,14 +2930,22 @@ export function RequirementTemplateManager({
               />
             </div>
 
-            <div className="space-y-3 rounded-md border border-border p-3">
+            <div className="space-y-4 rounded-xl border border-border p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label className="text-xs">Requirement entities</Label>
+                <Label className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">Requirements by type</Label>
                 <label className="flex items-center gap-2 text-[0.7rem] text-muted-foreground">
                   Active
                   <Switch
                     checked={form.active}
-                    onCheckedChange={(v) => setForm({ ...form, active: v })}
+                    disabled={
+                      selectedTemplate ? busyId === selectedTemplate.template_id : false
+                    }
+                    onCheckedChange={(v) => {
+                      setForm({ ...form, active: v });
+                      if (selectedTemplate && v !== selectedTemplate.active) {
+                        onToggleActive(selectedTemplate);
+                      }
+                    }}
                   />
                 </label>
               </div>
@@ -3038,7 +3074,7 @@ export function RequirementTemplateManager({
                       item.entity_type === meta.value ? (
                         <div
                           key={`${item.entity_type}-${index}`}
-                          className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5"
+                          className="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5"
                         >
                           <Badge variant="outline" className={cn("text-[0.65rem]", meta.className)}>
                             {meta.label}
@@ -3144,11 +3180,14 @@ export function RequirementTemplateManager({
             </details>
           </div>
 
-          <DialogFooter>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
             <Button
               variant="outline"
               className="cursor-pointer"
-              onClick={() => setEditorOpen(false)}
+              onClick={() => {
+                setUserTouchedTemplate(true);
+                setEditorOpen(false);
+              }}
             >
               Cancel
             </Button>
@@ -3163,9 +3202,28 @@ export function RequirementTemplateManager({
                 "Create template"
               )}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+          </div>
+        ) : (
+          <div className="flex h-full min-h-48 flex-col items-center justify-center gap-2 text-center">
+            <p className="font-display text-sm font-semibold">No template selected</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              Select a template from the list to edit it here, or create a new one.
+            </p>
+            <Button
+              size="sm"
+              className="cursor-pointer"
+              onClick={() => {
+                setUserTouchedTemplate(true);
+                openCreate();
+              }}
+            >
+              <Plus className="mr-1.5 h-3.5 w-3.5" /> New template
+            </Button>
+          </div>
+        )}
+      </section>
+
 
       <Dialog open={deleteTarget !== null} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <DialogContent className="sm:max-w-md">
@@ -10201,7 +10259,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
       {/* SCREENING SETUP DIALOG — moved from Applicant Management header */}
       <Dialog open={screeningOpen} onOpenChange={setScreeningOpen}>
-        <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden p-0 sm:max-w-4xl">
+        <DialogContent className="flex max-h-[88vh] flex-col overflow-hidden p-0 sm:max-w-6xl">
           <Tabs
             value={screeningTab}
             onValueChange={setScreeningTab}
@@ -10249,7 +10307,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 </div>
               </DialogHeader>
 
-              <TabsList className="mt-3">
+              <TabsList className="mt-4 h-10">
                 {[
                   { value: "templates", label: "Templates", icon: ClipboardList },
                   { value: "scoring", label: "Scoring", icon: Sliders },
@@ -10268,59 +10326,99 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             </div>
 
             {/* Scrollable tab content */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6">
-              <TabsContent value="scoring" className="mt-0">
-                {/* Position scope selector — lets HR customise weights per role */}
-                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 px-4 py-3">
-                  <div className="mr-auto space-y-0.5">
-                    <p className="text-xs font-semibold text-foreground">Configuration scope</p>
-                    <p className="text-[0.7rem] leading-snug text-muted-foreground">
-                      {scoringPositionId === "general"
-                        ? "Applies to every position without a specific override."
-                        : "Override for this position only — others use the general config."}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <TabsContent value="scoring" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
+                <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+                  <aside className="max-h-[42%] w-full shrink-0 overflow-y-auto border-b border-border bg-muted/10 p-4 md:max-h-none md:w-[320px] md:border-b-0 md:border-r">
+                    <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Applies to
                     </p>
-                  </div>
-                  <Select value={scoringPositionId} onValueChange={handleScoringPositionChange}>
-                    <SelectTrigger className="h-8 w-56 text-xs">
-                      <SelectValue placeholder="Select scope" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="general" className="text-xs">
-                        General (all positions)
-                      </SelectItem>
+                    <p className="mt-1 text-[0.7rem] leading-relaxed text-muted-foreground">
+                      General covers all positions. Select one to override its weights.
+                    </p>
+                    <div className="mt-3 space-y-2">
+                      <button
+                        type="button"
+                        aria-pressed={scoringPositionId === "general"}
+                        onClick={() => handleScoringPositionChange("general")}
+                        className={cn(
+                          "w-full cursor-pointer rounded-lg border p-3 text-left transition-colors",
+                          scoringPositionId === "general"
+                            ? "border-primary bg-primary/5"
+                            : "border-border bg-card hover:bg-muted/50",
+                        )}
+                      >
+                        <span className="block text-sm font-medium">General</span>
+                        <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                          All positions
+                        </span>
+                      </button>
                       {knownPositions
                         .filter((p) => p.dbId != null)
                         .map((p) => (
-                          <SelectItem key={p.dbId} value={String(p.dbId)} className="text-xs">
-                            <span className="flex items-center gap-1.5">
-                              {p.title}
+                          <button
+                            key={p.dbId}
+                            type="button"
+                            aria-pressed={scoringPositionId === String(p.dbId)}
+                            onClick={() => handleScoringPositionChange(String(p.dbId))}
+                            className={cn(
+                              "w-full cursor-pointer rounded-lg border p-3 text-left transition-colors",
+                              scoringPositionId === String(p.dbId)
+                                ? "border-primary bg-primary/5"
+                                : "border-border bg-card hover:bg-muted/50",
+                            )}
+                          >
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                {p.title}
+                              </span>
                               {String(p.dbId) in positionOverrides && (
                                 <Badge
                                   variant="secondary"
-                                  className="ml-1 px-1 py-0 text-[0.6rem] leading-tight"
+                                  className="shrink-0 px-1 py-0 text-[0.6rem] leading-tight"
                                 >
                                   Custom
                                 </Badge>
                               )}
                             </span>
-                          </SelectItem>
+                            <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                              {String(p.dbId) in positionOverrides
+                                ? "Has its own weights"
+                                : "Uses General"}
+                            </span>
+                          </button>
                         ))}
-                    </SelectContent>
-                  </Select>
-                  {hasPositionOverride && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 cursor-pointer gap-1.5 text-xs text-muted-foreground hover:text-destructive"
-                      disabled={savingConfig}
-                      onClick={resetPositionOverride}
-                    >
-                      <Undo2 className="h-3.5 w-3.5" /> Reset to general
-                    </Button>
-                  )}
-                </div>
-
-                <div className="grid gap-5 lg:grid-cols-2">
+                    </div>
+                  </aside>
+                  <section className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-7">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-semibold">
+                          {scoringPositionId === "general"
+                            ? "General configuration"
+                            : (knownPositions.find(
+                                (p) => p.dbId === Number(scoringPositionId),
+                              )?.title ?? `Position #${scoringPositionId}`)}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {scoringPositionId === "general"
+                            ? "Applies to every position without a specific override."
+                            : "Override for this position only — others use the general config."}
+                        </p>
+                      </div>
+                      {hasPositionOverride && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 cursor-pointer gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+                          disabled={savingConfig}
+                          onClick={resetPositionOverride}
+                        >
+                          <Undo2 className="h-3.5 w-3.5" /> Reset to general
+                        </Button>
+                      )}
+                    </div>
+                <div className="mt-6 grid gap-6 xl:gap-8 lg:grid-cols-2">
                   {/* Criteria weights */}
                   <div className="space-y-3">
                     <div>
@@ -10333,7 +10431,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       <div
                         key={c.name}
                         className={cn(
-                          "rounded-md border p-3 transition-colors",
+                          "rounded-lg border p-4 transition-colors",
                           c.enabled ? "border-border" : "border-dashed border-border bg-muted/30",
                         )}
                       >
@@ -10383,27 +10481,43 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     ))}
                     <div
                       className={cn(
-                        "flex items-center justify-between rounded-md border px-3 py-2 text-xs font-medium",
+                        "rounded-md border px-3 py-2 text-xs font-medium",
                         totalWeight === 100
                           ? "border-success/40 bg-success/10 text-success"
                           : "border-destructive/40 bg-destructive/10 text-destructive",
                       )}
                     >
-                      <span>Total weight</span>
-                      <span className="font-display text-sm tabular-nums">{totalWeight}%</span>
+                      <div className="flex items-center justify-between">
+                        <span>Total weight</span>
+                        <span className="font-display text-sm tabular-nums">
+                          {totalWeight}%{totalWeight === 100 ? " ✓" : ""}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all",
+                            totalWeight === 100 ? "bg-success" : "bg-destructive",
+                          )}
+                          style={{ width: `${Math.min(100, totalWeight)}%` }}
+                        />
+                      </div>
+                      {totalWeight !== 100 && (
+                        <p className="mt-1 text-[0.65rem]">Enabled weights must total 100% to save.</p>
+                      )}
                     </div>
                   </div>
 
                   {/* Thresholds */}
                   <div className="space-y-3">
                     <div>
-                      <h3 className="text-sm font-semibold">Thresholds</h3>
+                      <h3 className="text-sm font-semibold">Pass / fail rules</h3>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         When a resume counts as a pass.
                       </p>
                     </div>
 
-                    <div className="space-y-2 rounded-lg border border-border px-3 py-2.5">
+                    <div className="space-y-3 rounded-xl border border-border p-4">
                       <div className="flex items-baseline justify-between">
                         <Label className="text-xs">Passing score</Label>
                         <span className="font-display text-sm font-semibold text-primary tabular-nums">
@@ -10417,11 +10531,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         onValueChange={(v) => setPassing(v[0] ?? passing)}
                       />
                       <p className="text-[0.7rem] text-muted-foreground">
-                        Resumes scoring below this are flagged for review.
+                        A resume needs {passing}% or higher to pass. Below this, it is flagged
+                        for review.
                       </p>
                     </div>
 
-                    <div className="space-y-2 rounded-lg border border-border px-3 py-2.5">
+                    <div className="space-y-3 rounded-xl border border-border p-4">
                       <div className="flex items-baseline justify-between">
                         <Label className="text-xs">Required-skills coverage</Label>
                         <span className="font-display text-sm font-semibold text-primary tabular-nums">
@@ -10435,14 +10550,21 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         onValueChange={(v) => setCoverageMin(v[0] ?? coverageMin)}
                       />
                       <p className="text-[0.7rem] text-muted-foreground">
-                        Share of required skills a resume must match.
+                        Must match at least {coverageMin}% of the required skills.
                       </p>
                     </div>
+
+                    <p className="rounded-md border border-dashed border-border px-3 py-2 text-[0.7rem] text-muted-foreground">
+                      Example — a resume scoring <strong>{passing}%</strong> with{" "}
+                      <strong>{coverageMin}%</strong> skill coverage just passes.
+                    </p>
                   </div>
+                </div>
+                  </section>
                 </div>
               </TabsContent>
 
-              <TabsContent value="templates" className="mt-0">
+              <TabsContent value="templates" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
                 <RequirementTemplateManager
                   templates={requirementTemplates}
                   loading={templatesLoading}
@@ -10458,11 +10580,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 />
               </TabsContent>
 
-              <TabsContent value="reference" className="mt-0">
+              <TabsContent value="reference" className="mt-0 min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
                 <ScreeningReferenceManager />
               </TabsContent>
 
-              <TabsContent value="reported" className="mt-0">
+              <TabsContent value="reported" className="mt-0 min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-7">
                 <ReportedEntitiesManager />
               </TabsContent>
             </div>

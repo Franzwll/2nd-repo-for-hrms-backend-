@@ -71,6 +71,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--font-dir", nargs="+", default=[])
     parser.add_argument("--retry-failed", action="store_true")
     parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Re-render ids that already have an ok file (use with --ids).",
+    )
+    parser.add_argument(
         "--results", type=Path, default=Path("data/synthetic/results.jsonl")
     )
     parser.add_argument(
@@ -101,7 +106,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         previous = latest.get(job.id)
         if previous is not None:
             target = Path(args.out_dir) / f"{job.id}.{job.plan.file_extension}"
-            if previous.get("status") == "ok" and target.is_file() and target.stat().st_size > 0:
+            if (
+                not args.overwrite
+                and previous.get("status") == "ok"
+                and target.is_file()
+                and target.stat().st_size > 0
+            ):
                 continue
             if previous.get("status") != "ok" and not args.retry_failed:
                 continue

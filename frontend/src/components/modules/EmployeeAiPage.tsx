@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
 } from "lucide-react";
 import { PageHeader } from "@/components/portal/PageHeader";
+import { EssPageHeaderIcon } from "@/components/modules/ess/shared/essPageIcons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -375,6 +376,7 @@ export function EmployeeAiPage() {
   return (
     <div className="space-y-5">
       <PageHeader
+        icon={<EssPageHeaderIcon page="ai" />}
         title="HR AI Assistant"
         description="Your 24/7 personal HR assistant for policy guidance, leave balances, payroll cut-offs, and request shortcuts."
       />

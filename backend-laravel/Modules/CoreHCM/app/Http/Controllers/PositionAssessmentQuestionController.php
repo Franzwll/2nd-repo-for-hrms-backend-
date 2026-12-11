@@ -5,6 +5,7 @@ namespace Modules\CoreHCM\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\Position;
 use App\Models\PositionAssessmentQuestion;
+use App\Services\AiUsageTracker;
 use App\Services\AssessmentQuestionGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -229,15 +230,29 @@ class PositionAssessmentQuestionController extends Controller
 
         $count = $validated['count'] ?? 10;
 
+        // Settings switch / daily cap for the AI question generator.
+        $tracker = app(AiUsageTracker::class);
+        if (($blocked = $tracker->blocked('assessment_questions')) !== null) {
+            return response()->json([
+                'message' => $blocked === 'disabled'
+                    ? 'AI question generation is turned off in Settings. An admin can re-enable it under Settings > AI Features.'
+                    : "Today's AI question limit has been reached. It resets after midnight — write questions manually meanwhile.",
+                'code' => $blocked === 'disabled' ? 'ai_disabled' : 'daily_limit',
+            ], 422);
+        }
+
         try {
             $result = $this->generator->forPosition($position, $count);
 
             if (! $result['ok']) {
+                $tracker->record('assessment_questions', 'failure');
                 return response()->json([
                     'message' => $result['error'] ?? 'AI generation failed.',
                     'code' => $result['code'] ?? 'generation_failed',
                 ], 422);
             }
+
+            $tracker->record('assessment_questions', 'success', (int) ($result['tokens'] ?? 0), $result['via']['service'] ?? ($result['generated_by'] ?? null), $result['via']['model'] ?? null);
 
             return response()->json([
                 'message' => 'Draft questions generated.',

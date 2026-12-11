@@ -4,6 +4,10 @@ import { FileQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EssHeroBanner } from "@/components/modules/ess/EssHeroBanner";
 import { EssBrandMark } from "@/components/modules/ess/shared/EssBrandMark";
+import {
+  EssPageHeaderIcon,
+  type EssPageIconKey,
+} from "@/components/modules/ess/shared/essPageIcons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { QuickClockModal } from "@/components/modules/ess/modals/QuickClockModal";
 import { EssAiAssistantModal } from "@/components/modules/ess/modals/EssAiAssistantModal";
@@ -161,6 +165,32 @@ export function EmployeeEss() {
 
   const attendanceInitialTab = categoryParam === "Schedule" ? "roster" : "clocking";
 
+  const pageIconKey: EssPageIconKey | null = (() => {
+    switch (categoryParam) {
+      case "Attendance":
+      case "Schedule":
+      case "Clocking":
+      case "Leave":
+        return "attendance";
+      case "Payroll":
+      case "Payslip":
+        return "payroll";
+      case "Performance":
+      case "Promotion":
+        return "performance";
+      case "Documents":
+      case "RequestDoc":
+        return "documents";
+      case "Recognition":
+        return "feed";
+      case "Requests":
+      case "COE":
+        return "request";
+      default:
+        return null;
+    }
+  })();
+
   const isDocumentsPage = categoryParam === "Documents" || categoryParam === "RequestDoc";
   const isPayrollPage = categoryParam === "Payroll" || categoryParam === "Payslip";
 
@@ -191,7 +221,11 @@ export function EmployeeEss() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4">
               <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
-                <EssBrandMark className="h-11 w-11" />
+                {pageIconKey ? (
+                  <EssPageHeaderIcon page={pageIconKey} />
+                ) : (
+                  <EssBrandMark className="h-11 w-11" />
+                )}
               </span>
               <div>
                 <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">

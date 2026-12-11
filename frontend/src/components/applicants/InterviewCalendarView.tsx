@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,24 +32,6 @@ const MONTH_NAMES = [
 const WEEKDAY_SHORT = ["M", "T", "W", "T", "F", "S", "S"];
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
-
-const toIsoDate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-
-const shiftIsoDays = (iso: string, days: number) => {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() + days);
-  return toIsoDate(d);
-};
-
-const shiftIsoMonths = (iso: string, months: number) => {
-  const d = new Date(`${iso}T00:00:00`);
-  const day = d.getDate();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + months);
-  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  d.setDate(Math.min(day, lastDay));
-  return toIsoDate(d);
-};
 
 export type WeekGridItem = {
   iv: Interview;
@@ -109,6 +92,8 @@ export function InterviewCalendarView({
   onClickInterviewBlock,
 }: InterviewCalendarViewProps) {
   const anchorDate = new Date(`${interviewWeekAnchor}T00:00:00`);
+  /** Same-start overflow panel currently open: `${dayIso}|${top}`. */
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [yearView, setYearView] = useState(false);
   const [viewYear, setViewYear] = useState(anchorDate.getFullYear());
 
@@ -133,50 +118,22 @@ export function InterviewCalendarView({
     year: "numeric",
   });
 
-  const handleStep = (delta: -1 | 1) => {
-    onClearFocus?.();
-    if (scheduleView === "month") {
-      setInterviewWeekAnchor(shiftIsoMonths(interviewWeekAnchor, delta));
-    } else {
-      setInterviewWeekAnchor(shiftIsoDays(interviewWeekAnchor, delta * 7));
-    }
-  };
-
   const renderCalendarBar = () => (
     <div className="flex items-center justify-between gap-2 border-b border-border/50 bg-muted/25 px-3 py-2">
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={() => handleStep(-1)}
-          aria-label={scheduleView === "month" ? "Previous month" : "Previous week"}
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border/60 bg-background text-foreground transition-colors hover:bg-muted"
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
           onClick={() => {
             setViewYear(anchorDate.getFullYear());
-            setYearView((v) => !v);
+            setYearView(true);
           }}
           aria-expanded={yearView}
+          aria-label={`Show all months in ${anchorDate.getFullYear()}`}
+          title={`Show all months in ${anchorDate.getFullYear()}`}
           className="flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 font-display text-sm font-bold text-foreground transition-colors hover:bg-muted"
         >
           <span>{monthYearLabel}</span>
-          <ChevronDown
-            className={cn(
-              "h-3.5 w-3.5 text-muted-foreground transition-transform",
-              yearView && "rotate-180",
-            )}
-          />
-        </button>
-        <button
-          type="button"
-          onClick={() => handleStep(1)}
-          aria-label={scheduleView === "month" ? "Next month" : "Next week"}
-          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-border/60 bg-background text-foreground transition-colors hover:bg-muted"
-        >
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         </button>
       </div>
       <div className="flex items-center gap-2">
@@ -452,7 +409,7 @@ export function InterviewCalendarView({
                 <div className="min-w-[620px]">
                   <div ref={weekScrollRef} className="max-h-[288px] overflow-y-auto">
                     <div
-                      className="sticky top-0 z-10 grid border-b border-border/50 bg-muted/25"
+                      className="sticky top-0 z-20 grid border-b border-border bg-white"
                       style={{ gridTemplateColumns: "56px repeat(7, minmax(0, 1fr))" }}
                     >
                       <div className="flex items-end justify-end px-2 pb-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -528,7 +485,7 @@ export function InterviewCalendarView({
                           </div>
                         ))}
                       </div>
-                      {interviewWeekGrid.days.map((day) => {
+                      {interviewWeekGrid.days.map((day, dayIndex) => {
                         const isToday = day.iso === todayIso;
                         return (
                           <div
@@ -555,70 +512,176 @@ export function InterviewCalendarView({
                                 />
                               ),
                             )}
-                            {day.items.map(({ iv, top, height, lane, laneCount }) => {
-                              const applicant = rows.find((r) => r.name === iv.applicant);
-                              const virtual = iv.mode === "Virtual";
-                              const verdict = interviewOutcomes.get(iv.id);
-                              const isFocused = focusedInterviewId === iv.id;
-                              return (
-                                <button
-                                  key={iv.id}
-                                  type="button"
-                                  onClick={() => onClickInterviewBlock(iv, applicant)}
-                                  title={`${iv.applicant} · ${iv.time}${iv.endTime ? ` – ${iv.endTime}` : ""} · ${iv.mode}${iv.interviewer ? ` · ${iv.interviewer}` : ""}${verdict ? ` · ${verdict}` : ""}`}
-                                  className={cn(
-                                    "absolute cursor-pointer overflow-hidden rounded-md border px-1.5 py-1 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
-                                    isFocused && "ring-2 ring-primary ring-offset-1 shadow-md",
-                                    verdict === "Passed"
-                                      ? "border-emerald-300/80 bg-emerald-100/80 dark:border-emerald-900 dark:bg-emerald-950/50"
-                                      : verdict === "Failed"
-                                        ? "border-destructive/40 bg-destructive/10"
-                                        : verdict === "Completed"
-                                          ? "border-border bg-muted/70"
-                                          : virtual
-                                            ? "border-primary/30 bg-primary/[0.07]"
-                                            : "border-sky-300/80 bg-sky-100/70 dark:border-sky-900 dark:bg-sky-950/40",
-                                  )}
-                                  style={{
-                                    top,
-                                    height,
-                                    left: `calc(${(lane / laneCount) * 100}% + 2px)`,
-                                    width: `calc(${100 / laneCount}% - 4px)`,
-                                  }}
-                                >
-                                  <span className="block truncate text-[0.68rem] font-semibold leading-tight text-foreground">
-                                    {iv.applicant}
-                                  </span>
-                                  <span className="block truncate text-[0.62rem] leading-tight text-muted-foreground">
-                                    {iv.time}
-                                    {iv.endTime ? ` – ${iv.endTime}` : ""}
-                                  </span>
-                                  {height >= 48 && (
-                                    <span
-                                      className={cn(
-                                        "mt-0.5 block truncate text-[0.6rem] font-medium",
-                                        verdict === "Passed"
-                                          ? "text-emerald-700 dark:text-emerald-300"
-                                          : verdict === "Failed"
-                                            ? "text-destructive"
-                                            : "text-primary",
-                                      )}
-                                    >
-                                      {verdict === "Passed"
-                                        ? "Passed"
+                            {/* Same-start bookings collapse to one full-width block plus a
+                                "+N more" list. Side-by-side lanes for 3+ simultaneous
+                                interviews made names illegible — and 30 lanes at one
+                                slot produced ~3px blocks spilling over the column. */}
+                            {(() => {
+                              const groups = new Map<number, WeekGridItem[]>();
+                              day.items.forEach((item) => {
+                                const g = groups.get(item.top) ?? [];
+                                g.push(item);
+                                groups.set(item.top, g);
+                              });
+                              const renderBlock = (item: WeekGridItem, fullWidth: boolean) => {
+                                const { iv, top, height, lane, laneCount } = item;
+                                const applicant = rows.find((r) => r.name === iv.applicant);
+                                const virtual = iv.mode === "Virtual";
+                                const verdict = interviewOutcomes.get(iv.id);
+                                const isFocused = focusedInterviewId === iv.id;
+                                return (
+                                  <button
+                                    key={iv.id}
+                                    type="button"
+                                    onClick={() => onClickInterviewBlock(iv, applicant)}
+                                    title={`${iv.applicant} · ${iv.time}${iv.endTime ? ` – ${iv.endTime}` : ""} · ${iv.mode}${iv.interviewer ? ` · ${iv.interviewer}` : ""}${verdict ? ` · ${verdict}` : ""}`}
+                                    className={cn(
+                                      "absolute cursor-pointer overflow-hidden rounded-md border px-1.5 py-1 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
+                                      isFocused && "ring-2 ring-primary ring-offset-1 shadow-md",
+                                      verdict === "Passed"
+                                        ? "border-emerald-300/80 bg-emerald-100/80 dark:border-emerald-900 dark:bg-emerald-950/50"
                                         : verdict === "Failed"
-                                          ? "Failed"
+                                          ? "border-destructive/40 bg-destructive/10"
                                           : verdict === "Completed"
-                                            ? "Interviewed"
+                                            ? "border-border bg-muted/70"
                                             : virtual
-                                              ? "Online"
-                                              : "On-site"}
-                                      {iv.interviewer ? ` · ${iv.interviewer}` : ""}
+                                              ? "border-primary/30 bg-primary/[0.07]"
+                                              : "border-sky-300/80 bg-sky-100/70 dark:border-sky-900 dark:bg-sky-950/40",
+                                    )}
+                                    style={{
+                                      top,
+                                      height,
+                                      left: fullWidth
+                                        ? 2
+                                        : `calc(${(lane / laneCount) * 100}% + 2px)`,
+                                      width: fullWidth
+                                        ? "calc(100% - 4px)"
+                                        : `calc(${100 / laneCount}% - 4px)`,
+                                    }}
+                                  >
+                                    <span className="block truncate text-[0.68rem] font-semibold leading-tight text-foreground">
+                                      {iv.applicant}
                                     </span>
-                                  )}
-                                </button>
-                              );
-                            })}
+                                    <span className="block truncate text-[0.62rem] leading-tight text-muted-foreground">
+                                      {iv.time}
+                                      {iv.endTime ? ` – ${iv.endTime}` : ""}
+                                    </span>
+                                    {height >= 48 && (
+                                      <span
+                                        className={cn(
+                                          "mt-0.5 block truncate text-[0.6rem] font-medium",
+                                          verdict === "Passed"
+                                            ? "text-emerald-700 dark:text-emerald-300"
+                                            : verdict === "Failed"
+                                              ? "text-destructive"
+                                              : "text-primary",
+                                        )}
+                                      >
+                                        {verdict === "Passed"
+                                          ? "Passed"
+                                          : verdict === "Failed"
+                                            ? "Failed"
+                                            : verdict === "Completed"
+                                              ? "Interviewed"
+                                              : virtual
+                                                ? "Online"
+                                                : "On-site"}
+                                        {iv.interviewer ? ` · ${iv.interviewer}` : ""}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              };
+                              return [...groups.entries()].map(([top, group]) => {
+                                const first = group[0]!;
+                                const overflow = group.length > 1;
+                                const groupKey = `${day.iso}|${top}`;
+                                const isOpen = openGroup === groupKey;
+                                return (
+                                  <Fragment key={top}>
+                                    {renderBlock(first, overflow)}
+                                    {overflow && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={() => setOpenGroup(isOpen ? null : groupKey)}
+                                          aria-expanded={isOpen}
+                                          aria-label={`${group.length - 1} more interviews at ${first.iv.time} — list all ${group.length}`}
+                                          title={`Show all ${group.length} interviews at ${first.iv.time}`}
+                                          className="absolute z-30 flex h-5 cursor-pointer items-center justify-center rounded-md border border-dashed border-border bg-card px-1 text-[0.62rem] font-semibold text-primary shadow-sm transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                                          style={{
+                                            top: first.top + first.height + 2,
+                                            left: 2,
+                                            width: "calc(100% - 4px)",
+                                          }}
+                                        >
+                                          +{group.length - 1} more
+                                        </button>
+                                        {isOpen && (
+                                          <div
+                                            className="absolute z-40 max-h-48 w-[260px] overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+                                            style={{
+                                              top,
+                                              left: dayIndex >= 5 ? undefined : 0,
+                                              right: dayIndex >= 5 ? 0 : undefined,
+                                            }}
+                                          >
+                                            <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/40 px-2.5 py-1.5">
+                                              <span className="truncate text-[0.65rem] font-semibold">
+                                                {group.length} interviews · {first.iv.time}
+                                              </span>
+                                              <button
+                                                type="button"
+                                                aria-label="Close interview list"
+                                                onClick={() => setOpenGroup(null)}
+                                                className="cursor-pointer rounded p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                              >
+                                                <X className="h-3.5 w-3.5" />
+                                              </button>
+                                            </div>
+                                            <div className="max-h-40 overflow-y-auto p-1 pr-2">
+                                              {group.map((item) => {
+                                                const ap = rows.find(
+                                                  (r) => r.name === item.iv.applicant,
+                                                );
+                                                return (
+                                                  <button
+                                                    key={item.iv.id}
+                                                    type="button"
+                                                    title={`${item.iv.applicant} · ${item.iv.time}${item.iv.endTime ? ` – ${item.iv.endTime}` : ""} · ${item.iv.mode}${item.iv.interviewer ? ` · ${item.iv.interviewer}` : ""}`}
+                                                    onClick={() => {
+                                                      setOpenGroup(null);
+                                                      onClickInterviewBlock(item.iv, ap);
+                                                    }}
+                                                    className="flex w-full cursor-pointer flex-col rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/60"
+                                                  >
+                                                    <span className="w-full break-words text-xs font-semibold leading-tight">
+                                                      {item.iv.applicant}
+                                                    </span>
+                                                    <span className="w-full truncate text-[0.65rem] leading-tight text-muted-foreground">
+                                                      {item.iv.time}
+                                                      {item.iv.endTime
+                                                        ? ` – ${item.iv.endTime}`
+                                                        : ""}{" "}
+                                                      · {item.iv.mode}
+                                                    </span>
+                                                    {item.iv.interviewer && (
+                                                      <span className="w-full truncate text-[0.65rem] leading-tight text-muted-foreground">
+                                                        {item.iv.interviewer}
+                                                      </span>
+                                                    )}
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                          </div>
+                                        )}
+                                      </>
+                                    )}
+                                  </Fragment>
+                                );
+                              });
+                            })()}
                           </div>
                         );
                       })}

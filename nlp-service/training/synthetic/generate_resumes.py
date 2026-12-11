@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import threading
 import time
 from collections.abc import Sequence
@@ -39,6 +40,57 @@ from training.synthetic.verify import verify_resume
 _PERSONAL_DETAILS_HEADINGS = frozenset(
     heading.strip().lower() for heading in SECTION_NAME_OPTIONS["personal_details"]
 )
+
+_MAX_CONSECUTIVE_PROVIDER_ERRORS = 5
+
+
+def _feedback_suffix(reasons: Sequence[str]) -> str:
+    """Retry instruction listing missing strings and forbidden words, max 10 each."""
+    missing = [
+        reason.split(":", 1)[1]
+        for reason in reasons
+        if reason.startswith("missing_fact:")
+    ][:10]
+    forbidden = [
+        reason.split(":", 1)[1]
+        for reason in reasons
+        if reason.startswith("leaked_internal_name:")
+    ][:10]
+    if not missing and not forbidden:
+        return ""
+    return (
+        "\n\nYour previous reply was rejected. It was missing these exact "
+        f"strings: {missing}. It also used these forbidden words: {forbidden}. "
+        "Rewrite the resume and include each missing string exactly, character "
+        "for character, in the right section (projects and awards go under "
+        "their own heading). Do not use the forbidden words."
+    )
+
+
+class _ErrorLimitReached(Exception):
+    """Raised inside the provider callback to stop the run after too many errors."""
+
+
+def _error_reason(exc: ProviderError) -> str:
+    """Short plain-words reason for a provider error progress line."""
+    lowered = str(exc).lower()
+    if isinstance(exc, QuotaExhausted):
+        return "http 429 tokens per day"
+    if isinstance(exc, RateLimited):
+        return "http 429 rate limited"
+    if isinstance(exc, AuthError):
+        return "http 401/403 authentication error"
+    if isinstance(exc, ServerError):
+        if "timeout" in lowered or "timed out" in lowered:
+            return "timeout"
+        match = re.search(r"http (\d{3})", lowered)
+        if match:
+            return f"http {match.group(1)} server error"
+        return "network error"
+    match = re.search(r"http (\d{3})", lowered)
+    if match:
+        return f"http {match.group(1)} bad request"
+    return "bad request"
 
 
 @dataclass(frozen=True)
@@ -256,6 +308,7 @@ def generate_resumes(
     limit: int | None = None,
     rotate_start: bool = False,
     retry_failed: bool = False,
+    regenerate_ids: set[str] | None = None,
     max_attempts: int = 4,
 ) -> RunSummary:
     """Generate and verify synthetic resumes from `profiles_path` into `results_path`."""
@@ -279,9 +332,18 @@ def generate_resumes(
             latest_status[rid] = status
 
     all_profiles = read_jsonl(profiles_path)
+    forced = set(regenerate_ids or ())
+    known_ids = {profile["id"] for profile in all_profiles}
+    unknown = forced - known_ids
+    if unknown:
+        raise ValueError(f"unknown ids: {sorted(unknown)}")
+
     pending: list[tuple[int, dict]] = []
     skipped = 0
     for idx, profile in enumerate(all_profiles):
+        if profile["id"] in forced:
+            pending.append((idx, profile))
+            continue
         status = latest_status.get(profile["id"])
         if status == "verified" or (status == "failed_final" and not retry_failed):
             skipped += 1
@@ -294,6 +356,8 @@ def generate_resumes(
     write_lock = threading.Lock()
     stop_event = threading.Event()
     per_model: dict[str, dict[str, int]] = {}
+    error_lock = threading.Lock()
+    error_streak = 0
 
     def record_row(row: dict) -> None:
         with write_lock:
@@ -301,19 +365,53 @@ def generate_resumes(
             _record_model_stat(per_model, row)
 
     def process_one(item: tuple[int, dict]) -> tuple[bool, bool, bool]:
+        nonlocal error_streak
         idx, profile = item
         if stop_event.is_set():
             return False, False, False
 
         profile_id = profile["id"]
         user_prompt = build_user_prompt(profile)
+        retry_note = ""
         start_index = idx if rotate_start else 0
 
         first_provider: str | None = None
         third_provider: str | None = None
         had_recorded_attempt = False
+        attempt = 1
 
-        for attempt in range(1, max_attempts + 1):
+        def on_provider_error(provider_name: str, exc: Exception) -> None:
+            nonlocal had_recorded_attempt, error_streak
+            reason = _error_reason(exc)  # type: ignore[arg-type]
+            print(
+                f"[{profile_id}] attempt {attempt}/{max_attempts} -> "
+                f"{provider_name} error: {reason}"
+            )
+            row = _make_row(
+                profile_id=profile_id,
+                attempt=attempt,
+                provider=getattr(exc, "provider", provider_name),
+                model=getattr(exc, "model", None),
+                status="error",
+                reasons=[str(exc)],
+                raw="",
+                text="",
+                spans=[],
+            )
+            record_row(row)
+            had_recorded_attempt = True
+            with error_lock:
+                error_streak += 1
+                streak = error_streak
+            if streak >= _MAX_CONSECUTIVE_PROVIDER_ERRORS:
+                stop_event.set()
+                print(
+                    f"Stopping: {streak} provider errors in a row with no "
+                    "verified or rejected reply."
+                )
+                raise _ErrorLimitReached
+
+        while attempt <= max_attempts:
             if stop_event.is_set():
                 return had_recorded_attempt, False, False
 
@@ -322,37 +420,23 @@ def generate_resumes(
             try:
                 completion = pool.complete(
                     SYSTEM_PROMPT,
-                    user_prompt,
+                    user_prompt + retry_note,
                     start_index=start_index,
                     prefer=prefer,
                     exclude=exclude,
+                    on_error=on_provider_error,
                 )
                 elapsed = time.time() - attempt_start
-                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → {completion.provider}/{completion.model} ({elapsed:.2f}s)")
+                print(f"[{profile_id}] attempt {attempt}/{max_attempts} -> {completion.provider}/{completion.model} ({elapsed:.2f}s)")
+            except _ErrorLimitReached:
+                return had_recorded_attempt, False, False
+            except BadRequest:
+                continue
             except AllProvidersExhausted:
                 elapsed = time.time() - attempt_start
-                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → all providers exhausted ({elapsed:.2f}s)")
+                print(f"[{profile_id}] attempt {attempt}/{max_attempts} -> all providers exhausted ({elapsed:.2f}s)")
                 stop_event.set()
                 return had_recorded_attempt, False, False
-            except BadRequest as exc:
-                elapsed = time.time() - attempt_start
-                provider_str = getattr(exc, "provider", "unknown")
-                model_str = getattr(exc, "model", "unknown")
-                print(f"[{profile_id}] attempt {attempt}/{max_attempts} → {provider_str}/{model_str} error ({elapsed:.2f}s)")
-                row = _make_row(
-                    profile_id=profile_id,
-                    attempt=attempt,
-                    provider=getattr(exc, "provider", None),
-                    model=getattr(exc, "model", None),
-                    status="error",
-                    reasons=[str(exc)],
-                    raw="",
-                    text="",
-                    spans=[],
-                )
-                record_row(row)
-                had_recorded_attempt = True
-                continue
 
             if attempt == 1:
                 first_provider = completion.provider
@@ -375,6 +459,10 @@ def generate_resumes(
                 )
                 record_row(row)
                 had_recorded_attempt = True
+                with error_lock:
+                    error_streak = 0
+                retry_note = ""
+                attempt += 1
                 continue
 
             sections = insert_personal_details(profile, sections)
@@ -392,6 +480,8 @@ def generate_resumes(
                     spans=verdict.spans,
                 )
                 record_row(row)
+                with error_lock:
+                    error_streak = 0
                 return True, True, False
 
             row = _make_row(
@@ -407,6 +497,10 @@ def generate_resumes(
             )
             record_row(row)
             had_recorded_attempt = True
+            with error_lock:
+                error_streak = 0
+            retry_note = _feedback_suffix(verdict.reasons)
+            attempt += 1
 
         final_row = _make_row(
             profile_id=profile_id,
@@ -503,6 +597,22 @@ def _format_summary_table(table: dict[str, dict[str, float]]) -> str:
     return "\n".join(lines)
 
 
+def _print_provider_states(pool: ProviderPool) -> None:
+    """Print each provider's state and when it should be usable again."""
+    print("Provider state:")
+    for item in pool.state_report():
+        if item.usable_at is None or item.seconds_left is None:
+            when = "not usable again this run"
+        else:
+            stamp = datetime.fromtimestamp(item.usable_at, tz=timezone.utc)
+            when = (
+                f"usable again at {stamp.isoformat(timespec='seconds')} "
+                f"(in {item.seconds_left:.0f} s)"
+            )
+        reason = f" ({item.reason})" if item.reason else ""
+        print(f"  {item.name:<12} {item.state:<10} {when}{reason}")
+
+
 def _load_runtime_env() -> dict[str, str]:
     env = dict(os.environ)
     env_file = Path(".env")
@@ -563,6 +673,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Reprocess ids whose latest row is failed_final",
     )
     parser.add_argument(
+        "--regenerate-ids",
+        nargs="+",
+        default=None,
+        metavar="ID",
+        help="Reprocess these ids even if their latest row is verified",
+    )
+    parser.add_argument(
         "--check-providers",
         action="store_true",
         help="Test each provider with a tiny prompt and exit",
@@ -592,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit,
         rotate_start=args.rotate_start,
         retry_failed=args.retry_failed,
+        regenerate_ids=set(args.regenerate_ids or ()),
     )
     print(
         f"Run complete: attempted={summary.attempted}, verified={summary.verified}, "
@@ -599,6 +717,8 @@ def main(argv: list[str] | None = None) -> int:
         f"stopped_early={summary.stopped_early}"
     )
     print(_format_summary_table(summarize(args.results)))
+    if summary.stopped_early:
+        _print_provider_states(pool)
     return 0
 
 

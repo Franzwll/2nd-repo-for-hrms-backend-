@@ -62,6 +62,7 @@ TRASH/
 
 # Local reference datasets with >260-char paths (Windows "Filename too long"
 # on push/fetch) вЂ” never commit these; they are untracked test fixtures.
+.tmp.drivedownload
 .tmp.driveupload
 /other files/
 .superpowers/

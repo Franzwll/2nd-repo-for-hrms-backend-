@@ -3,6 +3,7 @@
 namespace Modules\RecruitmentManagement\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Services\AiUsageTracker;
 use App\Services\AuditLogger;
 use App\Services\JobContentGenerator;
 use App\Services\PosterTextMetrics;
@@ -586,6 +587,18 @@ class RecruitmentManagementController extends Controller
             ], 422);
         }
 
+        // Settings switch / daily cap for AI job-post drafts (unified tracker).
+        $tracker = app(AiUsageTracker::class);
+        if (($blocked = $tracker->blocked('job_post')) !== null) {
+            return response()->json([
+                'message' => $blocked === 'disabled'
+                    ? 'AI job-post generation is turned off in Settings. An admin can re-enable it under Settings > AI Features.'
+                    : "Today's AI draft limit has been reached. It resets after midnight — apply a Content Template meanwhile.",
+                'code' => $blocked === 'disabled' ? 'ai_disabled' : 'daily_limit',
+                'usage' => $generator->usageSnapshot(),
+            ], $blocked === 'disabled' ? 422 : 429);
+        }
+
         // Screening vocabulary — the same terms applicant screening scores
         // against. Falls back to empty lists when the table is unavailable.
         $skillsMap = [];
@@ -631,6 +644,7 @@ class RecruitmentManagementController extends Controller
         ], $vocabulary);
 
         if (! $result['ok']) {
+            $tracker->record('job_post', 'failure');
             $code = (string) ($result['code'] ?? 'provider');
             $retryAfter = $result['retry_after_seconds'] ?? null;
 
@@ -656,6 +670,8 @@ class RecruitmentManagementController extends Controller
                 'usage' => $result['usage'] ?? $generator->usageSnapshot(),
             ], $status);
         }
+
+        $tracker->record('job_post', 'success', (int) ($result['tokens'] ?? 0), $result['via']['service'] ?? null, $result['via']['model'] ?? null);
 
         $data = $result['data'];
 

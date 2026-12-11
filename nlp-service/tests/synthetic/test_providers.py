@@ -267,3 +267,76 @@ def test_configured_providers_json_loads_in_order():
         ("openrouter", "google/gemma-4-31b-it:free"),
         ("groq", "openai/gpt-oss-120b"),
     ]
+    assert specs[0].max_tokens == 8192
+    assert specs[0].extra_body == {"reasoning_effort": "low"}
+    assert specs[1].max_tokens is None and specs[1].extra_body is None
+    assert specs[2].max_tokens is None and specs[2].extra_body is None
+
+
+def test_call_sends_per_provider_max_tokens_and_extra_body(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["json"] = json
+        return _FakeResponse(
+            200, payload={"choices": [{"message": {"content": '{"sections": []}'}}]}
+        )
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    spec = ProviderSpec(
+        name="gemini",
+        base_url="https://g.example/v1",
+        model="m",
+        api_key_env="GEMINI_API_KEY",
+        min_gap_seconds=6.0,
+        max_tokens=8192,
+        extra_body={"reasoning_effort": "low"},
+    )
+    call_openai_compat(spec, "k", "sys", "usr")
+    assert captured["json"]["max_tokens"] == 8192
+    assert captured["json"]["reasoning_effort"] == "low"
+
+
+def test_load_providers_reads_optional_overrides(tmp_path):
+    cfg = tmp_path / "providers.json"
+    cfg.write_text(
+        json.dumps(
+            {
+                "providers": [
+                    {
+                        "name": "p1",
+                        "base_url": "https://p1.example/v1",
+                        "model": "m1",
+                        "api_key_env": "P1_KEY",
+                        "min_gap_seconds": 1,
+                        "max_tokens": 4096,
+                        "extra_body": {"reasoning_effort": "low"},
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    specs = load_providers(cfg, {"P1_KEY": "k"})
+    assert specs[0].max_tokens == 4096
+    assert specs[0].extra_body == {"reasoning_effort": "low"}
+
+    cfg.write_text(
+        json.dumps(
+            {
+                "providers": [
+                    {
+                        "name": "p1",
+                        "base_url": "https://p1.example/v1",
+                        "model": "m1",
+                        "api_key_env": "P1_KEY",
+                        "min_gap_seconds": 1,
+                        "extra_body": "not-an-object",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="extra_body"):
+        load_providers(cfg, {"P1_KEY": "k"})

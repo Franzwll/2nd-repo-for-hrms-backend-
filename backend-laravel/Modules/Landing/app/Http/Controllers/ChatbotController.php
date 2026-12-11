@@ -7,6 +7,7 @@ use App\Models\ChatbotFaq;
 use App\Models\ChatbotMessage;
 use App\Models\JobPost;
 use App\Models\SystemSetting;
+use App\Services\AiUsageTracker;
 use App\Services\ChatbotEngine;
 use App\Services\GeminiChatService;
 use Illuminate\Http\JsonResponse;
@@ -75,10 +76,16 @@ class ChatbotController extends Controller
         [$context, $contextFaqIds] = $this->buildContext($role, $message);
         $hadFaqContext = count($contextFaqIds) > 0;
 
+        // Landing vs ESS chatbot share this endpoint; the role (already
+        // derived safely above) decides which tracked feature this is.
+        $feature = in_array($role, ['guest', 'applicant'], true) ? 'landing_chatbot' : 'ess_chatbot';
+        $tracker = app(AiUsageTracker::class);
+
         // Try real AI first (backend proxy keeps keys server-side: Groq ->
         // OpenRouter -> shared Gemini). The circuit breaker drops to the rule
-        // engine after repeated failures.
-        if ($gemini->configured() && $gemini->available()) {
+        // engine after repeated failures. A feature switched off / capped in
+        // Settings skips the provider entirely and the rule engine answers.
+        if ($gemini->configured() && $gemini->available() && $tracker->blocked($feature) === null) {
             $history = collect($request->input('history', []))
                 ->map(fn ($t) => ['role' => $t['role'] ?? 'user', 'text' => (string) ($t['text'] ?? '')])
                 ->filter(fn ($t) => $t['text'] !== '')
@@ -88,6 +95,7 @@ class ChatbotController extends Controller
             $result = $gemini->chat(GeminiChatService::systemPrompt($role, $context), $history, $message);
 
             if ($result['ok'] ?? false) {
+                $tracker->record($feature, 'success', (int) ($result['tokens'] ?? 0), $result['via'] ?? null, $result['model'] ?? null);
                 // Only honour SOURCES the model actually saw: intersect with the
                 // FAQ ids present in this request's context (citation-forgery
                 // guard — a smuggled "SOURCES: FAQ-1" can't conjure trust).
@@ -117,6 +125,7 @@ class ChatbotController extends Controller
                     'sources' => $sources,
                 ]);
             }
+            $tracker->record($feature, 'failure');
             // Fall through to the rule engine when every AI provider is unavailable.
         }
 

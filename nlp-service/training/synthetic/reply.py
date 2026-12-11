@@ -13,12 +13,44 @@ class ReplyFormatError(ValueError):
 _FENCE_RE = re.compile(r"```[A-Za-z0-9_+-]*")
 
 
+def _is_truncated(body: str) -> bool:
+    """True when `body` starts JSON but ends inside an object or string."""
+    depth = 0
+    in_string = False
+    escaped = False
+    opened = False
+    for char in body:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            depth += 1
+            opened = True
+        elif char in "}]":
+            depth = max(0, depth - 1)
+            if opened and depth == 0:
+                return False
+    return opened and (in_string or depth > 0)
+
+
 def parse_reply(raw: str) -> list[dict]:
     """Parse a reply into validated sections, tolerating fences and chatter."""
     text = _FENCE_RE.sub("", raw)
     start = text.find("{")
+    if start < 0:
+        raise ReplyFormatError("not_json")
+    body = text[start:]
+    if _is_truncated(body):
+        raise ReplyFormatError("truncated")
     end = text.rfind("}")
-    if start < 0 or end < start:
+    if end < start:
         raise ReplyFormatError("not_json")
     try:
         payload = json.loads(text[start : end + 1])
