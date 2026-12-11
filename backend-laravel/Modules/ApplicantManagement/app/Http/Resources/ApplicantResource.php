@@ -130,6 +130,8 @@ class ApplicantResource extends JsonResource
                 'profile'            => $this->latestScreening->profile_json,
                 'missing_information'=> $this->latestScreening->missing_information_json ?? [],
                 'validation'         => $this->latestScreening->validation_json,
+                'stage_events'       => $this->latestScreening->validation_json['stage_events'] ?? [],
+                'stage_recompute_count' => $this->latestScreening->validation_json['stage_recompute_count'] ?? 0,
                 'alternative_job'    => $this->latestScreening->alternative_job_json,
                 'reasons'            => $this->latestScreening->reasons_json ?? [],
                 'model_info'         => $this->latestScreening->model_info_json,

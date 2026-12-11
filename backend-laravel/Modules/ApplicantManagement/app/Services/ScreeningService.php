@@ -517,6 +517,7 @@ class ScreeningService
             $checks = [];
             $summary = null;
             $extracted = null;
+            $data = null;
             $status = 'UNABLE_TO_VERIFY';
 
             try {
@@ -568,6 +569,7 @@ class ScreeningService
                     'verification_status' => $status,
                     'checks' => $checks,
                     'summary' => $summary,
+                    'stage_events' => $data['stage_events'] ?? [],
                 ],
                 'extracted_profile' => $extracted,
                 'verified_at' => null,
@@ -613,6 +615,29 @@ class ScreeningService
         } catch (\Throwable $e) {
             Log::warning('Preview ranking reclassify failed: ' . $e->getMessage());
         }
+
+        // Merge stage events with the same policy as the saved-screening
+        // recompute: keep original extract/entities, splice in this run's
+        // verify events, and use the blended match/score when reclassified.
+        $keptEvents = array_values(array_filter(
+            $result['stage_events'] ?? [],
+            fn ($event) => in_array($event['stage'] ?? null, ['extract', 'preprocess', 'entities'], true)
+        ));
+        $verifyEvents = [];
+        foreach ($previewDocs as $previewDoc) {
+            foreach (($previewDoc['verification_result']['stage_events'] ?? []) as $event) {
+                if (($event['stage'] ?? null) === 'verify') {
+                    $verifyEvents[] = $event;
+                }
+            }
+        }
+        $matchScoreEvents = is_array($blended['stage_events'] ?? null)
+            ? $blended['stage_events']
+            : array_values(array_filter(
+                $result['stage_events'] ?? [],
+                fn ($event) => in_array($event['stage'] ?? null, ['match', 'score'], true)
+            ));
+        $result['stage_events'] = self::mergeStageEvents($keptEvents, $verifyEvents, $matchScoreEvents);
 
         $result['preview_documents'] = $previewDocs;
 
@@ -719,6 +744,10 @@ class ScreeningService
         $official = $result['screening_status'] ?? null;
         $statusValue = self::STATUS_MAP[$official] ?? null;
 
+        $validation = is_array($result['validation'] ?? null) ? $result['validation'] : [];
+        $validation['stage_events'] = is_array($result['stage_events'] ?? null) ? $result['stage_events'] : [];
+        $validation['stage_recompute_count'] = 0;
+
         $screening = ApplicantScreening::create([
             'applicant_id' => $applicant->applicant_id,
             'job_post_id' => $jobPost->job_post_id,
@@ -732,7 +761,7 @@ class ScreeningService
             'profile_json' => $result['profile'] ?? null,
             'entities_json' => $result['entities'] ?? null,
             'missing_information_json' => $result['validation']['missing_information'] ?? [],
-            'validation_json' => $result['validation'] ?? null,
+            'validation_json' => $validation,
             'alternative_job_json' => $result['alternative_job'] ?? null,
             'document_verification_json' => $result['document_verification'] ?? null,
             'reasons_json' => $result['screening_reasons'] ?? [],
@@ -819,6 +848,34 @@ class ScreeningService
     }
 
     /**
+     * Stage-event merge policy for one saved screening run: the original
+     * extract/preprocess/entities events are kept verbatim, supporting-
+     * document verify events come from the documents' stored verification
+     * results, and match/score events are replaced by the latest
+     * reclassification — so the displayed stages always describe the
+     * numbers currently stored.
+     */
+    public static function mergeStageEvents(array $kept, array $verifyEvents, array $matchScoreEvents): array
+    {
+        return [...$kept, ...$verifyEvents, ...$matchScoreEvents];
+    }
+
+    /** Verify-stage events from the applicant's stored document verifications. */
+    protected function verifyStageEvents(Applicant $applicant): array
+    {
+        $events = [];
+        foreach ($applicant->documents()->whereNotNull('verification_status')->orderBy('applicant_document_id')->get() as $document) {
+            foreach (($document->verification_result_json['stage_events'] ?? []) as $event) {
+                if (($event['stage'] ?? null) === 'verify') {
+                    $events[] = $event;
+                }
+            }
+        }
+
+        return $events;
+    }
+
+    /**
      * Recomputes the applicant's latest screening result with the CURRENT
      * supporting-document evidence. Called after a document is uploaded,
      * re-verified or deleted, so the candidate's ranking percentage, rank
@@ -874,7 +931,21 @@ class ScreeningService
 
         $statusValue = self::STATUS_MAP[$data['screening_status'] ?? ''] ?? null;
 
+        $oldValidation = is_array($screening->validation_json) ? $screening->validation_json : [];
+        $keptEvents = array_values(array_filter(
+            $oldValidation['stage_events'] ?? [],
+            fn ($event) => in_array($event['stage'] ?? null, ['extract', 'preprocess', 'entities'], true)
+        ));
+        $newValidation = $oldValidation;
+        $newValidation['stage_events'] = self::mergeStageEvents(
+            $keptEvents,
+            $this->verifyStageEvents($applicant),
+            is_array($data['stage_events'] ?? null) ? $data['stage_events'] : []
+        );
+        $newValidation['stage_recompute_count'] = (int) ($oldValidation['stage_recompute_count'] ?? 0) + 1;
+
         $screening->update([
+            'validation_json' => $newValidation,
             'screening_result' => $statusValue ?? $screening->screening_result,
             'match_score' => $data['match_score'] ?? $screening->match_score,
             'resume_match_score' => $data['resume_match_score'] ?? $screening->resume_match_score,
