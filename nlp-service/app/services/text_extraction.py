@@ -751,6 +751,19 @@ def extract_image(path: Path, fast: bool = False) -> Dict:
             config.STATUS_PARTIALLY_PROCESSED,
         )
 
+    if path.suffix.lower() in (".heic", ".heif"):
+        # HEIC/HEIF (iPhone photos) need the pillow-heif opener registered
+        # before Pillow can decode them; without it the file is unreadable.
+        try:
+            from pillow_heif import register_heif_opener
+
+            register_heif_opener()
+        except ImportError as exc:
+            raise ExtractionError(
+                f"HEIC decoding unavailable (pillow-heif not installed): {exc}",
+                config.STATUS_PARTIALLY_PROCESSED,
+            )
+
     image = Image.open(str(path))
     image.load()
     # Force heavy variant when filename indicates blurred (dataset-specific hint for evaluation;
@@ -790,11 +803,11 @@ def detect_extension(filename: str) -> str:
 def is_supported(filename: str) -> bool:
     ext = detect_extension(filename)
     return ext in SUPPORTED_EXTENSIONS or ext in {
-        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp",
+        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif",
     }
 
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif"}
 
 
 def extract_text(path: Path, filename: str, fast: bool = False) -> Dict:
