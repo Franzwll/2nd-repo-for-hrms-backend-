@@ -294,22 +294,22 @@ def font(size, bold):
     return ImageFont.load_default()
 
 
-def render_image(text, jpg=False, blur=False):
+def render_image(text, jpg=False, blur=False, width=1240, height=None, margin=60, line_h=30, hdr=28, body=19, wrap=78):
     from PIL import Image, ImageDraw, ImageFilter
-    width, margin, line_h = 1240, 60, 30
     lines = []
     for raw in text.splitlines():
-        if len(raw) > 78:
-            lines.extend(textwrap.wrap(raw, 78))
+        if len(raw) > wrap:
+            lines.extend(textwrap.wrap(raw, wrap))
         else:
             lines.append(raw)
-    height = margin * 2 + line_h * len(lines) + 20
+    if height is None:
+        height = margin * 2 + line_h * len(lines) + 20
     img = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(img)
     y = margin
     for line in lines:
         bold = line.isupper() and len(line.strip()) > 3 or line.strip().endswith(":") and line.strip().isupper()
-        draw.text((margin, y), line, fill="black", font=font(*HDR_FONT) if bold else font(*BODY_FONT))
+        draw.text((margin, y), line, fill="black", font=font(hdr if bold else body, True) if bold else font(body, False))
         y += line_h
     if blur:
         img = img.filter(ImageFilter.GaussianBlur(radius=1.1)).rotate(0.6, expand=True, fillcolor="white")
@@ -336,7 +336,9 @@ def render_pdf_scanned(path, text):
     import tempfile
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas
-    img = render_image(text)
+    # Aspect-preserved 200dpi-equivalent page image (1700x2200 on letter):
+    # a real scanner page, not a stretched thumbnail. Fonts scale with width.
+    img = render_image(text, width=1700, height=2200, margin=80, line_h=42, hdr=38, body=26, wrap=96)
     tmp = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
     tmp.close()
     try:
