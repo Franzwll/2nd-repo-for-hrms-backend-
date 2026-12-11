@@ -1,6 +1,8 @@
 """Corrupt/unreadable uploads must fail typed (ExtractionError /
 UNABLE_TO_VERIFY with a failed extract stage event), never bare 500s or
 silent empty success. (Final-review finding.)"""
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -32,6 +34,16 @@ def test_analyze_resume_file_corrupt_carries_failed_stage_event(tmp_path):
     assert result["success"] is False
     assert result["stage_events"][0]["stage"] == "extract"
     assert result["stage_events"][0]["status"] == "failed"
+
+
+def test_rotated_180_image_still_extracts_email(tmp_path):
+    from PIL import Image
+
+    src = Path(__file__).resolve().parent.parent / "data" / "dataset_v2" / "resume_png_joy_bernardo_frontdesk.png"
+    rotated = tmp_path / "resume_rotated.png"
+    Image.open(src).rotate(180).save(rotated)
+    text = extract_text(rotated, rotated.name)["text"]
+    assert "joy.bernardo@example.com" in text.lower().replace(" ", "")
 
 
 def test_verification_endpoint_corrupt_doc_is_unable_not_500(tmp_path):

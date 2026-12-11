@@ -609,6 +609,38 @@ def _ocr_fast_usable(text: str) -> bool:
     return alnum / max(1, len(text)) >= 0.55
 
 
+def _correct_orientation(image):
+    """Rotate a baked-in rotated/scanned page upright using Tesseract OSD.
+
+    Structure-score trials cannot distinguish orientations (sideways
+    gibberish scores as high as upright text), so this delegates to
+    ``image_to_osd`` (purpose-built orientation detection) and applies
+    ``rotate(-osd_rotate)`` — verified against PIL rotation direction.
+    Upright pages report rotate=0 and pass through unchanged; low OS
+    confidence (< 1.0) or missing OSD data also leaves the image as-is.
+    Small-angle skew is not corrected (known limitation)."""
+    try:
+        import pytesseract
+        from PIL import Image
+    except Exception:
+        return image
+
+    try:
+        probe = image
+        w, h = probe.size
+        if max(w, h) > 1200:
+            scale = 1200 / max(w, h)
+            probe = probe.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+        osd = pytesseract.image_to_osd(probe, output_type=pytesseract.Output.DICT)
+        rotate = int(osd.get("rotate", 0)) % 360
+        confidence = float(osd.get("orientation_conf", 0) or 0)
+        if rotate and confidence >= 1.0:
+            return image.rotate(-rotate, expand=True)
+    except Exception:
+        return image
+    return image
+
+
 def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = False, expanded_pool: bool = False, candidate_sink: list | None = None) -> str:
     """Adaptive multi-variant OCR. Fast path for clear images, heavy for blurred."""
     # Detect blur once; allow caller to force blurred mode via filename
@@ -623,6 +655,8 @@ def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = Fal
         candidate = _ocr_fast_text(image)
         if _ocr_fast_usable(candidate):
             return candidate
+
+    image = _correct_orientation(image)
 
     variants = _prepare_ocr_variants(image, is_blurred=is_blurred)
 
