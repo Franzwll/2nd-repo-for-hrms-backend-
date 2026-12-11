@@ -83,6 +83,29 @@ class NlpStageEventsTest extends TestCase
         $this->assertSame(0, $validation['stage_recompute_count'] ?? null);
     }
 
+    public function test_failed_preview_carries_stage_events_to_caller(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('resumes-tmp/bad.pdf', 'bytes');
+        $job = JobPost::where('active', 1)->firstOrFail();
+
+        Http::fake(['*' => Http::response([
+            'detail' => [
+                'success' => false,
+                'stage_events' => [
+                    ['stage' => 'extract', 'status' => 'failed', 'duration_ms' => 42, 'detail' => ['error' => 'corrupt file']],
+                ],
+            ],
+        ], 422)]);
+
+        $service = new ScreeningService(app(NlpService::class));
+        $result = $service->screenPreviewFile('resumes-tmp/bad.pdf', 'bad.pdf', (int) $job->job_post_id);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('extract', $result['stage_events'][0]['stage'] ?? null);
+        $this->assertSame('failed', $result['stage_events'][0]['status'] ?? null);
+    }
+
     public function test_recompute_merges_verify_and_replaces_match_score_events(): void
     {
         $applicant = $this->makeApplicant();

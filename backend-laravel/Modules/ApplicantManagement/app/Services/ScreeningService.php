@@ -440,10 +440,26 @@ class ScreeningService
         );
 
         if (! $response['ok']) {
-            return ['success' => false, 'processing_status' => 'FAILED', 'error' => $response['error']];
+            return [
+                'success' => false,
+                'processing_status' => 'FAILED',
+                'error' => $response['error'],
+                'stage_events' => self::failureStageEvents($response['data'] ?? null),
+            ];
         }
 
         return $response['data'];
+    }
+
+    /** Stage events buried in an NLP failure payload (top-level or FastAPI `detail`). */
+    protected static function failureStageEvents(?array $data): array
+    {
+        if (! is_array($data)) {
+            return [];
+        }
+        $events = $data['stage_events'] ?? $data['detail']['stage_events'] ?? [];
+
+        return is_array($events) ? $events : [];
     }
 
     /**
@@ -484,7 +500,12 @@ class ScreeningService
         );
 
         if (! $response['ok']) {
-            return ['success' => false, 'processing_status' => 'FAILED', 'error' => $response['error']];
+            return [
+                'success' => false,
+                'processing_status' => 'FAILED',
+                'error' => $response['error'],
+                'stage_events' => self::failureStageEvents($response['data'] ?? null),
+            ];
         }
 
         $result = $response['data'] ?? null;

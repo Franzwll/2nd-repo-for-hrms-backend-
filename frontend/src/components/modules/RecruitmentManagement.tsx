@@ -4426,6 +4426,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
       });
       const result = await applicantsApi.screenResume(fd);
       if (!result.success) {
+        // Keep the failed run visible: its real stage events (e.g. failed
+        // extract) render in Step 2 instead of vanishing behind the toast.
+        if (result.stage_events?.length) {
+          setScreenResult({
+            score: 0,
+            status: toUiStatus(result.screening_status),
+            entities: [],
+            detail: result,
+          });
+          setAddStageTab("extraction");
+          setAddStep(2);
+        }
         throw new Error(result.error_message || "The resume could not be processed.");
       }
       setScreenResult({
