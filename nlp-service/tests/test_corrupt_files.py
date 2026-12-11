@@ -46,6 +46,19 @@ def test_rotated_180_image_still_extracts_email(tmp_path):
     assert "joy.bernardo@example.com" in text.lower().replace(" ", "")
 
 
+def test_contact_unanimous_skips_second_zoom_only_on_agreement():
+    from app.services.text_extraction import _contact_unanimous
+
+    agree = [
+        "Email: ana.reyes@example.com | Phone: +63 917 555 0142",
+        "ana.reyes@example.com +63 917 555 0142",
+    ]
+    assert _contact_unanimous(agree) is True
+    disagree = agree + ["Email: ana.reyes@example.com | Phone: +63 917 595 0142"]
+    assert _contact_unanimous(disagree) is False
+    assert _contact_unanimous(["no contact info here"]) is False
+
+
 def test_verification_endpoint_corrupt_doc_is_unable_not_500(tmp_path):
     path = tmp_path / "coe.png"
     path.write_bytes(GARBAGE)

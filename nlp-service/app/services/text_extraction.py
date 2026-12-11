@@ -320,6 +320,25 @@ def _repair_email_from_name(text: str, email: str) -> str:
     return email
 
 
+def _contact_unanimous(candidates) -> bool:
+    """True when every OCR pass agrees on the contact values (or none found
+    is NOT unanimous — disagreement/absence must trigger the second pass)."""
+    phones = set()
+    emails = set()
+    for text in candidates:
+        if not text:
+            continue
+        for m in _PHONE_SPAN_RE.finditer(text):
+            canon = _canonical_phone_digits(m.group(0))
+            if canon:
+                phones.add(canon)
+        for line in text.splitlines():
+            if "@" in line:
+                for m in _EMAIL_TOKEN_RE.finditer(re.sub(r"\s+", "", line)):
+                    emails.add(m.group(0).lower())
+    return len(phones) == 1 and len(emails) <= 1 and bool(phones or emails)
+
+
 def _finalize_contact(text: str, candidates) -> str:
     consensus = _contact_consensus(candidates)
     if consensus.get("email"):
@@ -778,7 +797,10 @@ def _pdf_ocr_fallback(path: Path, fast: bool = False) -> tuple[List[str], List[s
         for page_number, image in enumerate(images, start=1):
             pool: List[str] = []
             page_text = _ocr_with_regions(image, fast=fast, expanded_pool=True, candidate_sink=pool)
-            if page_number - 1 < len(images150):
+            # Second-zoom pass only when passes disagree on contact fields
+            # (or found none): unanimous pages skip the extra OCR entirely,
+            # which keeps multi-page scans inside the screening time budget.
+            if page_number - 1 < len(images150) and not _contact_unanimous(pool):
                 alt_text = _ocr_with_regions(images150[page_number - 1], fast=fast, expanded_pool=True, candidate_sink=pool)
                 if pool:
                     page_text = _finalize_contact(page_text, pool)
