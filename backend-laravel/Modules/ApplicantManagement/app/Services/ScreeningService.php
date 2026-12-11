@@ -305,8 +305,9 @@ class ScreeningService
 
     /**
      * Maps the stored HR configuration (criteria labels + thresholds) onto the
-     * NLP service payload. Returns null when the row set is incomplete so the
-     * service falls back to its documented defaults.
+     * NLP service payload. Returns null when the row set is incomplete
+     * (missing criteria OR thresholds) so the caller falls through to the
+     * next precedence layer instead of silently mixing layers.
      */
     private static function settingsFromConfiguration(array $raw): ?array
     {
@@ -328,16 +329,15 @@ class ScreeningService
         if (count($weights) !== 4) {
             return null;
         }
-
-        $settings = ['weights' => $weights];
-        if (isset($raw['passing_score'])) {
-            $settings['passing_score'] = (float) $raw['passing_score'];
-        }
-        if (isset($raw['required_skills_coverage_min'])) {
-            $settings['required_skills_coverage_min'] = (float) $raw['required_skills_coverage_min'];
+        if (! isset($raw['passing_score']) || ! isset($raw['required_skills_coverage_min'])) {
+            return null;
         }
 
-        return $settings;
+        return [
+            'weights' => $weights,
+            'passing_score' => (float) $raw['passing_score'],
+            'required_skills_coverage_min' => (float) $raw['required_skills_coverage_min'],
+        ];
     }
 
     /* ------------------------------------------------------------------ */

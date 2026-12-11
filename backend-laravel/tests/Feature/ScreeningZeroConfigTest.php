@@ -68,6 +68,22 @@ class ScreeningZeroConfigTest extends TestCase
         $this->assertSame(55.0, (float) ScreeningService::screeningSettings((int) $position->position_id)['passing_score']);
     }
 
+    public function test_per_position_missing_thresholds_falls_through_to_general(): void
+    {
+        $position = Position::firstOrFail();
+        SystemSetting::setValue('screening.configuration', $this->configuration(['passing_score' => 66]));
+
+        $partial = $this->configuration(['passing_score' => 55]);
+        unset($partial['required_skills_coverage_min']);
+        SystemSetting::setValue('screening.position_configurations', [
+            (string) $position->position_id => $partial,
+        ]);
+
+        $settings = ScreeningService::screeningSettings((int) $position->position_id);
+        $this->assertSame(66.0, (float) $settings['passing_score']);
+        $this->assertEqualsWithDelta(0.6, (float) $settings['required_skills_coverage_min'], 0.0001);
+    }
+
     public function test_settings_seeder_writes_defaults_once_and_preserves_edits(): void
     {
         SystemSetting::where('setting_key', 'screening.configuration')->delete();
