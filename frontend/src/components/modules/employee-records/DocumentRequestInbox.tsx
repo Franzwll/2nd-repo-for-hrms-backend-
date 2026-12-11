@@ -380,7 +380,7 @@ export function DocumentRequestInbox({
                 <Input
                   id="fulfil-file"
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.heic,.heif"
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 />
               </div>

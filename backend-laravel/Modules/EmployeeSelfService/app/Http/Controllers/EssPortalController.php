@@ -772,7 +772,7 @@ class EssPortalController extends Controller
             'details' => 'required|string',
             'attachment_path' => ['nullable', 'string', 'max:255', 'regex:/^[\w\-.\/\\: ]+$/'],
             'attachments' => 'nullable|array|max:5',
-            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
             // Structured payloads used by the requests tracker (loans today,
             // other request types can add their own keys later).
             'loan_amount' => 'nullable|numeric|min:0|max:99999999',
@@ -1282,7 +1282,7 @@ class EssPortalController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'category' => 'required|string|max:100',
-            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif',
             'file_path' => 'nullable|string',
             'expiry_date' => 'nullable|date',
         ]);
@@ -1567,7 +1567,7 @@ class EssPortalController extends Controller
         $validated = $request->validate([
             'note' => 'nullable|string|max:2000',
             'attachments' => 'nullable|array|max:5',
-            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
         ]);
 
         if (trim((string) ($validated['note'] ?? '')) === '' && ! $request->hasFile('attachments')) {
@@ -2782,7 +2782,7 @@ class EssPortalController extends Controller
             'justification' => ['required', 'string', 'min:10', 'max:2000'],
             'details' => ['nullable', 'string', 'max:5000'],
             'attachments' => ['nullable', 'array', 'max:5'],
-            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,doc,docx'],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif'],
         ]);
 
         if ((int) $data['requested_position_id'] === (int) $employee->position_id) {

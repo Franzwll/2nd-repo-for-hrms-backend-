@@ -146,7 +146,7 @@ class EssModuleInboxController extends Controller
 
         $validated = $request->validate([
             'note' => 'nullable|string|max:2000',
-            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
             'document_id' => 'nullable|integer|exists:employee_documents,document_id',
             'decision' => 'nullable|in:approved,rejected,Approved,Rejected',
             'leave_type' => 'nullable|string|max:80',

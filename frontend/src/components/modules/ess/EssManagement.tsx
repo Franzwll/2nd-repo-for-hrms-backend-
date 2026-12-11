@@ -1850,7 +1850,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                   <Input
                     id="review-document"
                     type="file"
-                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                    accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.heic,.heif"
                     onChange={(e) => setReviewFile(e.target.files?.[0] ?? null)}
                   />
                   <p className="text-xs text-muted-foreground">
@@ -1968,7 +1968,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                 <Input
                   id="fulfill-document"
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.heic,.heif"
                   onChange={(e) => setFulfillFile(e.target.files?.[0] ?? null)}
                 />
                 <p className="text-xs text-muted-foreground">

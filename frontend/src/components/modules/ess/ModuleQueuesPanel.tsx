@@ -566,7 +566,7 @@ export function ModuleQueuesPanel({ onChanged }: { onChanged?: () => void }) {
                 <Label>Payslip / result file (optional)</Label>
                 <Input
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                  accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.heic,.heif"
                   onChange={(event) => setResultFile(event.target.files?.[0] ?? null)}
                 />
               </div>

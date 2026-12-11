@@ -445,7 +445,7 @@ function EmployeeSubmissionDetails({
             ref={hrFileRef}
             type="file"
             className="hidden"
-            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
+            accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx,.heic,.heif"
             disabled={hrAttachBusy}
             onChange={(e) => {
               pickHrFile(e.target.files?.[0]);
@@ -4912,7 +4912,7 @@ export function EmployeeOnboarding() {
                       <input
                         type="file"
                         className="absolute inset-0 opacity-0 cursor-pointer"
-                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
+                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx,.heic,.heif"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) setUploadFile(file);
@@ -4980,7 +4980,7 @@ export function EmployeeOnboarding() {
                       <input
                         type="file"
                         className="absolute inset-0 opacity-0 cursor-pointer"
-                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx"
+                        accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.gif,.webp,.xls,.xlsx,.heic,.heif"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) setUploadFile(file);

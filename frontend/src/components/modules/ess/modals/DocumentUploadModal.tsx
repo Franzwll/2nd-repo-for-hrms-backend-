@@ -141,7 +141,7 @@ export function DocumentUploadModal({
                 </div>
                 <input
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg"
+                  accept=".pdf,.png,.jpg,.jpeg,.heic,.heif"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];

@@ -353,7 +353,7 @@ export function PromotionRequestForm({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*,.pdf,.doc,.docx"
+          accept="image/*,.pdf,.doc,.docx,.heic,.heif"
           onChange={handleFileSelect}
           className="hidden"
           id="promotion-media-upload"
