@@ -82,6 +82,29 @@ return [
         'secret' => env('TURNSTILE_SECRET_KEY'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | NLP screening service (Python FastAPI) + zero-config scoring defaults
+    |--------------------------------------------------------------------------
+    | Layer 3 of the settings precedence (per-position override > general
+    | screening.configuration row > these defaults > Python app/config.py).
+    | Values mirror the documented Python defaults so a fresh install
+    | screens correctly with no HR configuration at all.
+    */
+    'nlp' => [
+        'url' => env('NLP_SERVICE_URL', 'http://127.0.0.1:8001'),
+        'screening_defaults' => [
+            'weights' => [
+                'skills' => (float) env('NLP_DEFAULT_WEIGHT_SKILLS', 40),
+                'experience' => (float) env('NLP_DEFAULT_WEIGHT_EXPERIENCE', 30),
+                'education' => (float) env('NLP_DEFAULT_WEIGHT_EDUCATION', 20),
+                'certifications' => (float) env('NLP_DEFAULT_WEIGHT_CERTIFICATIONS', 10),
+            ],
+            'passing_score' => (float) env('NLP_DEFAULT_PASSING_SCORE', 75),
+            'required_skills_coverage_min' => (float) env('NLP_DEFAULT_COVERAGE_MIN', 0.6),
+        ],
+    ],
+
     'openrouter' => [
         'key' => env('OPENROUTER_API_KEY'),
         // Free auto-router across all free models (not a Gemini model — it

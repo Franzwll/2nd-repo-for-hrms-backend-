@@ -86,6 +86,9 @@ class ScreeningReferenceController extends Controller
                 ],
                 // 'saved' = the HR configuration stored in the database (null when never saved)
                 'saved' => is_array($configured) && ! empty($configured) ? $configured : null,
+                // Where 'effective' comes from: a stored row, or the built-in
+                // system defaults (seeded row / config layer) on fresh installs.
+                'effective_source' => is_array($configured) && ! empty($configured) ? 'saved' : 'system_defaults',
                 // 'effective' = what screenings actually run with right now
                 'effective' => $effective,
                 'service_defaults' => $serviceDefaults,

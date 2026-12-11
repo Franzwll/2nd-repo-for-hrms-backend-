@@ -3547,6 +3547,8 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
   const [screeningTab, setScreeningTab] = useState("templates");
   const [criteria, setCriteria] = useState(screeningCriteria);
   const [passing, setPassing] = useState(75);
+  /** Zero-config: scoring weights/thresholds sit under Advanced, collapsed by default. */
+  const [scoringAdvancedOpen, setScoringAdvancedOpen] = useState(false);
   /** Minimum fraction of a post's required skills that must match (0—100%). */
   const [coverageMin, setCoverageMin] = useState(60);
   /** NLP service status shown inside the Screening Setup dialog. */
@@ -10418,6 +10420,34 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         </Button>
                       )}
                     </div>
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/40 bg-success/10 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium text-success">Ready to screen</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {criteria
+                        .filter((c) => c.enabled)
+                        .map((c) => `${c.name} ${c.weight}%`)
+                        .join(" · ")}
+                      {" · Passing "}
+                      {passing}%
+                      {" — defaults apply automatically, tuning is optional."}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="cursor-pointer gap-1.5 text-xs"
+                    aria-expanded={scoringAdvancedOpen}
+                    onClick={() => setScoringAdvancedOpen((v) => !v)}
+                  >
+                    Advanced settings
+                    <ChevronDown
+                      className={cn("h-3.5 w-3.5 transition-transform", scoringAdvancedOpen && "rotate-180")}
+                    />
+                  </Button>
+                </div>
+                {scoringAdvancedOpen && (
                 <div className="mt-6 grid gap-6 xl:gap-8 lg:grid-cols-2">
                   {/* Criteria weights */}
                   <div className="space-y-3">
@@ -10560,6 +10590,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     </p>
                   </div>
                 </div>
+                )}
                   </section>
                 </div>
               </TabsContent>

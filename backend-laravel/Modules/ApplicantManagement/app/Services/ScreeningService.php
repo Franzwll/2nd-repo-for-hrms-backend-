@@ -229,40 +229,69 @@ class ScreeningService
      * }
      *
      * Disabled criteria keep their row but contribute 0 weight, so HR can
-     * switch a criterion off without losing its value. Returns null when
-     * nothing was configured yet — the NLP service then uses its documented
-     * defaults (40/30/20/10, passing 75%, coverage 60%).
+     * switch a criterion off without losing its value.
+     *
+     * Precedence: complete per-position override > general row > Laravel
+     * config defaults (`services.nlp.screening_defaults`, mirroring the NLP
+     * service's documented 40/30/20/10, passing 75%, coverage 60%). The
+     * config layer keeps a fresh install zero-config: screening works with
+     * no stored configuration at all.
      */
     public static function screeningSettings(?int $positionId = null): ?array
     {
         try {
-            $raw = null;
+            $layers = [];
 
-            // A per-position override wins; roles without one inherit the
-            // general configuration so HR only configures what differs.
+            // A complete per-position override wins; roles without one inherit
+            // the general configuration so HR only configures what differs.
+            // Incomplete layers fall through to the next one instead of
+            // silently discarding every stored configuration.
             if ($positionId !== null) {
                 $overrides = \Modules\Settings\Models\SystemSetting::where(
                     'setting_key',
                     'screening.position_configurations'
                 )->value('setting_value');
                 if (is_array($overrides) && isset($overrides[(string) $positionId])) {
-                    $raw = $overrides[(string) $positionId];
+                    $layers[] = $overrides[(string) $positionId];
                 }
             }
 
-            if (! is_array($raw) || empty($raw)) {
-                $raw = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
-            }
-            if (! is_array($raw) || empty($raw)) {
-                return null;
-            }
+            $layers[] = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
 
-            return self::settingsFromConfiguration($raw);
+            foreach ($layers as $raw) {
+                if (! is_array($raw) || empty($raw)) {
+                    continue;
+                }
+                $parsed = self::settingsFromConfiguration($raw);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
         } catch (\Throwable $e) {
             Log::warning('Screening configuration unavailable, defaults will be used: ' . $e->getMessage());
-
-            return null;
         }
+
+        // Zero-config layer: Laravel config defaults (mirrors of the Python
+        // documented defaults), so a fresh install screens correctly with
+        // no stored configuration at all.
+        return self::configDefaults();
+    }
+
+    /** Layer-3 zero-config defaults from config/services.php (`nlp`). */
+    public static function configDefaults(): array
+    {
+        $defaults = (array) config('services.nlp.screening_defaults', []);
+
+        return [
+            'weights' => [
+                'skills' => (float) ($defaults['weights']['skills'] ?? 40),
+                'experience' => (float) ($defaults['weights']['experience'] ?? 30),
+                'education' => (float) ($defaults['weights']['education'] ?? 20),
+                'certifications' => (float) ($defaults['weights']['certifications'] ?? 10),
+            ],
+            'passing_score' => (float) ($defaults['passing_score'] ?? 75),
+            'required_skills_coverage_min' => (float) ($defaults['required_skills_coverage_min'] ?? 0.6),
+        ];
     }
 
     /**

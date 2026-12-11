@@ -115,6 +115,20 @@ class SettingsDatabaseSeeder extends Seeder
             // auto-regularization (admin ticker + employee countdown).
             // Scalar on purpose — readers do Number(setting_value).
             'onboarding.auto_regularize_days' => 180,
+
+            // HR screening scoring configuration defaults (Screening Setup).
+            // Written only when absent (loop below), so HR edits survive
+            // re-seeding. Mirrors services.nlp.screening_defaults.
+            'screening.configuration' => [
+                'criteria' => [
+                    'Skills' => ['weight' => 40, 'enabled' => true],
+                    'Work Experience' => ['weight' => 30, 'enabled' => true],
+                    'Educational Background' => ['weight' => 20, 'enabled' => true],
+                    'Certifications' => ['weight' => 10, 'enabled' => true],
+                ],
+                'passing_score' => 75,
+                'required_skills_coverage_min' => 0.6,
+            ],
         ];
 
         foreach ($defaults as $key => $value) {
