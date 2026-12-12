@@ -9,14 +9,11 @@ class ServiceTestUiEndpointTest extends TestCase
 {
     use RefreshesSeededDatabase;
 
-    public function test_catalog_requires_auth_and_lists_services(): void
+    public function test_catalog_lists_services_without_login_in_testing_env(): void
     {
-        $this->getJson('/api/v1/dev/service-tests')->assertUnauthorized();
-
-        $token = $this->superAdminToken();
-        $response = $this->withHeaders($this->authHeaders($token))
-            ->getJson('/api/v1/dev/service-tests')
-            ->assertOk();
+        // No auth header: dev tester pages (like the test-nlp-* consoles)
+        // open without login; the controllers' env guard is the boundary.
+        $response = $this->getJson('/api/v1/dev/service-tests')->assertOk();
 
         $keys = array_column($response->json('data.services'), 'key');
         $this->assertContains('handbook-text-cleaner', $keys);

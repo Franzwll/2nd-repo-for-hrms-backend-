@@ -10,10 +10,11 @@ use Symfony\Component\Process\Process;
 /**
  * Dev-only service tester API behind the /test-services UI page.
  *
- * Guarded twice: routes sit behind Sanctum auth, and every action 404s
- * unless the app runs in local/testing. The service_key is resolved only
- * against the fixed catalog below (built from app/Services on disk) —
- * request input never becomes a path or a shell argument.
+ * Every action 404s unless the app runs in local/testing — that env guard
+ * is the security boundary (same exposure class as the unauthenticated
+ * Python debug consoles). The service_key is resolved only against the
+ * fixed catalog below (built from app/Services on disk) — request input
+ * never becomes a path or a shell argument.
  */
 class ServiceTestController extends Controller
 {
