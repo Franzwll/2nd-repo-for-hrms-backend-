@@ -46,11 +46,17 @@ def norm(s):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--scope", choices=["primary", "variants", "all"], default="all")
+    ap.add_argument("--json", action="store_true", help="print a single JSON report (for the tester UI)")
     args = ap.parse_args()
 
     from app.services.text_extraction import extract_text, ExtractionError
 
     rows = [json.loads(l) for l in (DATA / "manifest.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()]
+    if args.scope == "primary":
+        rows = [r for r in rows if "variant_of" not in r]
+    elif args.scope == "variants":
+        rows = [r for r in rows if "variant_of" in r]
     if args.limit:
         rows = rows[: args.limit]
 
@@ -63,7 +69,8 @@ def main():
             text = out.get("text", "")
         except ExtractionError as e:
             failures.append((row["file"], str(e)))
-            print(f"FAIL {row['file']}: {e}")
+            if not args.json:
+                print(f"FAIL {row['file']}: {e}")
             continue
         checks = {}
         if row.get("email"):
@@ -73,18 +80,31 @@ def main():
         if row.get("name"):
             checks["name"] = norm(row["name"]) in norm(text)
         rec = recall(text, gt)
-        results.append({**checks, "recall": rec})
-        print(f"{row['file']}: recall={rec} method={out.get('method')} checks={checks}")
+        results.append({**checks, "recall": rec, "file": row["file"], "method": out.get("method")})
+        if not args.json:
+            print(f"{row['file']}: recall={rec} method={out.get('method')} checks={checks}")
 
+    overall = {}
     if results:
         keys = ["recall"] + [k for k in ("email", "phone", "name") if any(k in r for r in results)]
-        print("\n=== OVERALL ===")
+        if not args.json:
+            print("\n=== OVERALL ===")
         for k in keys:
             vals = [r[k] for r in results if k in r]
             avg = sum(vals) / len(vals) if vals else 0
-            print(f"{k}: {avg:.3f} over {len(vals)} files")
-    if failures:
+            overall[k] = {"value": round(avg, 3), "count": len(vals)}
+            if not args.json:
+                print(f"{k}: {avg:.3f} over {len(vals)} files")
+    if failures and not args.json:
         print(f"\n{len(failures)} extraction failures (OCR missing? see README)")
+
+    if args.json:
+        print(json.dumps({
+            "scope": args.scope,
+            "results": results,
+            "failures": [{"file": f, "error": e} for f, e in failures],
+            "overall": overall,
+        }))
     return 1 if failures else 0
 
 

@@ -1087,6 +1087,59 @@ export const screeningApi = {
   },
 };
 
+/** Dev-only service tester (see /test-services page). Endpoints 404 outside local/testing. */
+export interface DevServiceEntry {
+  key: string;
+  label: string;
+  service_file: string;
+  tester_files: string[];
+}
+
+export interface DevServiceTestCase {
+  name: string;
+  status: "passed" | "failed" | "error" | "skipped";
+  duration_ms: number;
+  message: string | null;
+}
+
+export interface DevServiceTestRun {
+  key: string;
+  label: string;
+  tester_files: string[];
+  accuracy: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+  duration_ms: number;
+  tests: DevServiceTestCase[];
+}
+
+export interface DevNlpAccuracyRun {
+  checker: "extraction" | "screening";
+  scope: string | null;
+  mode: string | null;
+  duration_ms: number;
+  exit_code: number | null;
+  report: Record<string, any>;
+}
+
+export const devApi = {
+  services: () =>
+    request<{ success: boolean; data: { services: DevServiceEntry[]; environment: string } }>(
+      "/dev/service-tests",
+    ),
+  runService: (key: string) =>
+    request<{ success: boolean; data: DevServiceTestRun }>(`/dev/service-tests/${key}/run`, {
+      method: "POST",
+    }),
+  runNlpAccuracy: (payload: { checker: "extraction" | "screening"; scope?: string; mode?: string }) =>
+    request<{ success: boolean; data: DevNlpAccuracyRun }>("/dev/nlp-accuracy/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
 export const interviewsApi = {
   list: (params?: Record<string, any>) => {
     const qs = toQueryString(params);

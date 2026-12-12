@@ -161,9 +161,11 @@ def run_mode(client, mode, reference_payload, manifest, full_sweep=False):
             if not r["match_score"] < min(strong_scores):
                 failures.append(f"{r['file']}: weak score {r['match_score']} not below min strong {min(strong_scores)}")
 
+    verified = []
     for row in docs:
         profile = profiles.get(row.get("matches_resume") or "", {})
         result = verify_document(client, row, profile, reference_payload)
+        verified.append(result)
         print(f"{result['file']}: verdict={result.get('verification_status')} expected={result.get('expected_verdict')}{result.get('error', '')}")
         if result.get("error"):
             failures.append(f"{result['file']}: {result['error']}")
@@ -182,7 +184,21 @@ def run_mode(client, mode, reference_payload, manifest, full_sweep=False):
     print(f"=== MODE {mode}: {'PASS' if not failures else 'FAIL'} ({len(failures)} failures) ===")
     for f in failures:
         print(f"  FAIL {f}")
-    return failures
+
+    structured = {
+        "mode": mode,
+        "pass": not failures,
+        "failures": failures,
+        "resumes": [
+            {k: r.get(k) for k in ("file", "match_score", "screening_status", "alternative_job", "expected_match", "intended_job", "error")}
+            for r in scored
+        ],
+        "documents": [
+            {k: r.get(k) for k in ("file", "verification_status", "expected_verdict", "matches_resume", "error")}
+            for r in verified
+        ],
+    }
+    return failures, structured
 
 
 def main():
@@ -190,6 +206,7 @@ def main():
     parser.add_argument("--mode", choices=["bundled", "db", "both"], default="both")
     parser.add_argument("--full-sweep", action="store_true")
     parser.add_argument("--limit", type=int, default=0, help="limit base resumes per mode (smoke runs)")
+    parser.add_argument("--json", action="store_true", help="print a single JSON report (for the tester UI)")
     args = parser.parse_args()
 
     from fastapi.testclient import TestClient
@@ -212,11 +229,28 @@ def main():
         modes.append(("db", json.loads(db_path.read_text(encoding="utf-8"))))
 
     all_failures = []
+    structured_modes = {}
     with TestClient(app) as client:
         for mode, payload in modes:
-            all_failures.extend(run_mode(client, mode, payload, manifest, full_sweep=args.full_sweep))
+            if args.json:
+                import contextlib
+                import io
 
-    print(f"\nOVERALL: {'PASS' if not all_failures else 'FAIL'} ({len(all_failures)} failures)")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    failures, structured = run_mode(client, mode, payload, manifest, full_sweep=args.full_sweep)
+            else:
+                failures, structured = run_mode(client, mode, payload, manifest, full_sweep=args.full_sweep)
+            structured_modes[mode] = structured
+            all_failures.extend(failures)
+
+    if args.json:
+        print(json.dumps({
+            "modes": structured_modes,
+            "overall_pass": not all_failures,
+            "failures": all_failures,
+        }))
+    else:
+        print(f"\nOVERALL: {'PASS' if not all_failures else 'FAIL'} ({len(all_failures)} failures)")
     return 1 if all_failures else 0
 
 

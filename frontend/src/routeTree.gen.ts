@@ -23,6 +23,7 @@ import { Route as TestNlpProfileBuilderRouteImport } from './routes/test-nlp-pro
 import { Route as TestNlpScreeningRouteImport } from './routes/test-nlp-screening'
 import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
 import { Route as TestNlpVerificationScoringRouteImport } from './routes/test-nlp-verification-scoring'
+import { Route as TestServicesRouteImport } from './routes/test-services'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
 import { Route as LandingAboutRouteImport } from './routes/_landing/about'
 import { Route as LandingContactRouteImport } from './routes/_landing/contact'
@@ -149,6 +150,11 @@ const TestNlpVerificationScoringRoute =
     path: '/test-nlp-verification-scoring',
     getParentRoute: () => rootRouteImport,
   } as any)
+const TestServicesRoute = TestServicesRouteImport.update({
+  id: '/test-services',
+  path: '/test-services',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LandingIndexRoute = LandingIndexRouteImport.update({
   id: '/_landing/',
   path: '/',
@@ -457,6 +463,7 @@ export interface FileRoutesByFullPath {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-services': typeof TestServicesRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -523,6 +530,7 @@ export interface FileRoutesByTo {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-services': typeof TestServicesRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
   '/cookies': typeof LandingCookiesRoute
@@ -593,6 +601,7 @@ export interface FileRoutesById {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-services': typeof TestServicesRoute
   '/_landing/about': typeof LandingAboutRoute
   '/_landing/contact': typeof LandingContactRoute
   '/_landing/cookies': typeof LandingCookiesRoute
@@ -664,6 +673,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-services'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -730,6 +740,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-services'
     | '/about'
     | '/contact'
     | '/cookies'
@@ -799,6 +810,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-services'
     | '/_landing/about'
     | '/_landing/contact'
     | '/_landing/cookies'
@@ -869,6 +881,7 @@ export interface RootRouteChildren {
   TestNlpScreeningRoute: typeof TestNlpScreeningRoute
   TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
   TestNlpVerificationScoringRoute: typeof TestNlpVerificationScoringRoute
+  TestServicesRoute: typeof TestServicesRoute
   LandingAboutRoute: typeof LandingAboutRoute
   LandingContactRoute: typeof LandingContactRoute
   LandingCookiesRoute: typeof LandingCookiesRoute
@@ -984,6 +997,13 @@ declare module '@tanstack/react-router' {
       path: '/test-nlp-verification-scoring'
       fullPath: '/test-nlp-verification-scoring'
       preLoaderRoute: typeof TestNlpVerificationScoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-services': {
+      id: '/test-services'
+      path: '/test-services'
+      fullPath: '/test-services'
+      preLoaderRoute: typeof TestServicesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_landing/': {
@@ -1489,6 +1509,7 @@ const rootRouteChildren: RootRouteChildren = {
   TestNlpScreeningRoute: TestNlpScreeningRoute,
   TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
   TestNlpVerificationScoringRoute: TestNlpVerificationScoringRoute,
+  TestServicesRoute: TestServicesRoute,
   LandingAboutRoute: LandingAboutRoute,
   LandingContactRoute: LandingContactRoute,
   LandingCookiesRoute: LandingCookiesRoute,
