@@ -23,6 +23,7 @@ import { Route as TestNlpProfileBuilderRouteImport } from './routes/test-nlp-pro
 import { Route as TestNlpScreeningRouteImport } from './routes/test-nlp-screening'
 import { Route as TestNlpTextExtractionRouteImport } from './routes/test-nlp-text-extraction'
 import { Route as TestNlpVerificationScoringRouteImport } from './routes/test-nlp-verification-scoring'
+import { Route as TestRecruitmentFlowRouteImport } from './routes/test-recruitment-flow'
 import { Route as TestServicesRouteImport } from './routes/test-services'
 import { Route as LandingIndexRouteImport } from './routes/_landing/index'
 import { Route as LandingAboutRouteImport } from './routes/_landing/about'
@@ -150,6 +151,11 @@ const TestNlpVerificationScoringRoute =
     path: '/test-nlp-verification-scoring',
     getParentRoute: () => rootRouteImport,
   } as any)
+const TestRecruitmentFlowRoute = TestRecruitmentFlowRouteImport.update({
+  id: '/test-recruitment-flow',
+  path: '/test-recruitment-flow',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TestServicesRoute = TestServicesRouteImport.update({
   id: '/test-services',
   path: '/test-services',
@@ -463,6 +469,7 @@ export interface FileRoutesByFullPath {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-recruitment-flow': typeof TestRecruitmentFlowRoute
   '/test-services': typeof TestServicesRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
@@ -530,6 +537,7 @@ export interface FileRoutesByTo {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-recruitment-flow': typeof TestRecruitmentFlowRoute
   '/test-services': typeof TestServicesRoute
   '/about': typeof LandingAboutRoute
   '/contact': typeof LandingContactRoute
@@ -601,6 +609,7 @@ export interface FileRoutesById {
   '/test-nlp-screening': typeof TestNlpScreeningRoute
   '/test-nlp-text-extraction': typeof TestNlpTextExtractionRoute
   '/test-nlp-verification-scoring': typeof TestNlpVerificationScoringRoute
+  '/test-recruitment-flow': typeof TestRecruitmentFlowRoute
   '/test-services': typeof TestServicesRoute
   '/_landing/about': typeof LandingAboutRoute
   '/_landing/contact': typeof LandingContactRoute
@@ -673,6 +682,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-recruitment-flow'
     | '/test-services'
     | '/about'
     | '/contact'
@@ -740,6 +750,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-recruitment-flow'
     | '/test-services'
     | '/about'
     | '/contact'
@@ -810,6 +821,7 @@ export interface FileRouteTypes {
     | '/test-nlp-screening'
     | '/test-nlp-text-extraction'
     | '/test-nlp-verification-scoring'
+    | '/test-recruitment-flow'
     | '/test-services'
     | '/_landing/about'
     | '/_landing/contact'
@@ -881,6 +893,7 @@ export interface RootRouteChildren {
   TestNlpScreeningRoute: typeof TestNlpScreeningRoute
   TestNlpTextExtractionRoute: typeof TestNlpTextExtractionRoute
   TestNlpVerificationScoringRoute: typeof TestNlpVerificationScoringRoute
+  TestRecruitmentFlowRoute: typeof TestRecruitmentFlowRoute
   TestServicesRoute: typeof TestServicesRoute
   LandingAboutRoute: typeof LandingAboutRoute
   LandingContactRoute: typeof LandingContactRoute
@@ -997,6 +1010,13 @@ declare module '@tanstack/react-router' {
       path: '/test-nlp-verification-scoring'
       fullPath: '/test-nlp-verification-scoring'
       preLoaderRoute: typeof TestNlpVerificationScoringRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/test-recruitment-flow': {
+      id: '/test-recruitment-flow'
+      path: '/test-recruitment-flow'
+      fullPath: '/test-recruitment-flow'
+      preLoaderRoute: typeof TestRecruitmentFlowRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/test-services': {
@@ -1509,6 +1529,7 @@ const rootRouteChildren: RootRouteChildren = {
   TestNlpScreeningRoute: TestNlpScreeningRoute,
   TestNlpTextExtractionRoute: TestNlpTextExtractionRoute,
   TestNlpVerificationScoringRoute: TestNlpVerificationScoringRoute,
+  TestRecruitmentFlowRoute: TestRecruitmentFlowRoute,
   TestServicesRoute: TestServicesRoute,
   LandingAboutRoute: LandingAboutRoute,
   LandingContactRoute: LandingContactRoute,
