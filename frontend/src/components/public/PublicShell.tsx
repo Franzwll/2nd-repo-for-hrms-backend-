@@ -102,7 +102,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
           </Link>
 
           {/* Clean Typographic Nav */}
-          <nav aria-label="Main navigation" className="hidden items-center gap-8 lg:flex">
+          <nav aria-label="Main navigation" className="hidden items-center gap-5 md:flex xl:gap-8">
             {links.map((l) => (
               <Link
                 key={l.to}
@@ -125,14 +125,14 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
           </nav>
 
           {/* Single Action */}
-          <div className="hidden lg:block">
+          <div className="hidden md:block">
             <Button asChild size="sm" className="rounded-full px-5">
               <Link to="/login">Login</Link>
             </Button>
           </div>
 
           {/* Mobile Controls */}
-          <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex items-center gap-2 md:hidden">
             <Button
               asChild
               size="sm"
@@ -162,7 +162,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
         {/* Minimal Mobile Menu */}
         {menuOpen && (
           <div
-            className={`border-t px-4 py-4 backdrop-blur-md lg:hidden ${
+            className={`border-t px-4 py-4 backdrop-blur-md md:hidden ${
               isTransparent
                 ? "border-white/15 bg-black/85"
                 : "border-border/40 bg-background/95"
@@ -197,7 +197,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
       <main className="flex-1">{children}</main>
 
       <footer className="border-t border-border/70 bg-secondary/35">
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 py-16 md:grid-cols-12 md:px-8">
+        <div className="mx-auto grid max-w-7xl gap-12 px-4 py-12 md:py-16 md:grid-cols-12 md:px-8">
           {/* Brand Column */}
           <div className="space-y-4 md:col-span-5">
             <Logo mark="maroon" />

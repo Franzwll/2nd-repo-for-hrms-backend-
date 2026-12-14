@@ -60,5 +60,9 @@ countAtLeast("components/modules/UserManagement.tsx", "md:hidden", 1, "User rost
   if (!ok) failures++;
 }
 
+// Task 1: PublicShell inline nav from md, footer padding scale
+has("components/public/PublicShell.tsx", "hidden items-center gap-5 md:flex xl:gap-8", "PublicShell inline nav from md");
+has("components/public/PublicShell.tsx", "py-12 md:py-16", "PublicShell footer padding scale");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
