@@ -81,10 +81,18 @@ function Landing() {
         @media (hover: none) {
           .oxford-five-marquee .oxford-marquee-overlay {
             opacity: 1;
-            background: linear-gradient(to bottom, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.55) 34%, rgb(0 0 0 / 0.12) 52%, rgb(0 0 0 / 0.85) 100%);
+            justify-content: flex-end;
+            backdrop-filter: none;
+            background: linear-gradient(to top, rgb(0 0 0 / 0.85), rgb(0 0 0 / 0.45) 45%, transparent 75%);
           }
           .oxford-five-marquee .oxford-marquee-overlay .mq-detail {
             display: none;
+          }
+          .oxford-five-marquee .oxford-marquee-overlay h3 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
           }
           .oxford-five-marquee .oxford-marquee-overlay * {
             color: #fff !important;

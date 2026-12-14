@@ -101,5 +101,9 @@ has("routes/_landing/faq.tsx", "overflow-x-auto border-b border-border pb-4 sm:f
 has("routes/_login/login.tsx", "grid h-9 w-9 place-items-center", "Login show-password 36px target");
 has("routes/_login/login.tsx", "w-full max-w-md lg:max-w-md", "Login form capped below lg");
 
+// Final review fix: touch caption bottom-anchored, no backdrop blur, title wraps 2 lines
+has("routes/_landing/index.tsx", "backdrop-filter: none", "Touch caption poster visible");
+has("routes/_landing/index.tsx", "justify-content: flex-end", "Touch caption bottom anchored");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
