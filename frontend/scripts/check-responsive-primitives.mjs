@@ -112,5 +112,10 @@ has("components/modules/Settings.tsx", "grid grid-cols-1 items-stretch gap-4 lg:
 // Portal Task 2: Recruitment toolbar actions wrap on phone (Add applicant overflowed 2px)
 has("components/modules/RecruitmentManagement.tsx", "flex flex-wrap w-full items-center gap-2 sm:ml-auto sm:w-auto", "Recruitment toolbar wraps");
 
+// Portal Task 3: Employee dashboard feed/announcements cards shrink and wrap
+has("routes/employee/index.tsx", "flex min-w-0 flex-col justify-between border-border/70 shadow-xs", "Employee feed card min-w-0");
+has("components/portal/AnnouncementsCard.tsx", "border-border/70 flex flex-col justify-between shadow-xs min-w-0", "AnnouncementsCard min-w-0");
+has("components/portal/AnnouncementsCard.tsx", "flex flex-wrap items-center justify-between gap-3", "AnnouncementsCard header wraps");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

@@ -58,9 +58,9 @@ export function AnnouncementsCard({ role, className }: { role: Role; className?:
   };
 
   return (
-    <Card className={cn("border-border/70 flex flex-col justify-between shadow-xs", className)}>
+    <Card className={cn("border-border/70 flex flex-col justify-between shadow-xs min-w-0", className)}>
       <CardContent className="p-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center text-primary rounded-xl bg-primary/10">
               <Megaphone className="h-4 w-4" />

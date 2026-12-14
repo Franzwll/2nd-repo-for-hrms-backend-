@@ -476,9 +476,9 @@ function EmployeeDashboard() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* My Feed & Wall of Fame Card */}
-        <Card className="flex flex-col justify-between border-border/70 shadow-xs">
+        <Card className="flex min-w-0 flex-col justify-between border-border/70 shadow-xs">
           <CardContent className="p-4 sm:p-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-display text-base font-bold">
                 <Award className="h-4 w-4 text-primary" />
                 My Feed
