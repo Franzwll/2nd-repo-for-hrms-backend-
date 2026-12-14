@@ -78,5 +78,10 @@ has("routes/_landing/index.tsx", "@media (hover: none)", "Marquee touch caption"
 has("routes/_landing/index.tsx", "prefers-reduced-motion", "Marquee reduced motion");
 has("routes/_landing/index.tsx", "w-full sm:w-auto", "Hero CTAs full width on phone");
 
+// Task 5: Jobs list phone card scale + drawer close target
+has("routes/_landing/jobs.index.tsx", "h-52 sm:h-full", "Jobs poster capped on phone");
+has("routes/_landing/jobs.index.tsx", "p-4 sm:p-6", "Jobs card padding scale");
+has("routes/_landing/jobs.index.tsx", "grid h-9 w-9 place-items-center", "Jobs drawer close 36px target");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

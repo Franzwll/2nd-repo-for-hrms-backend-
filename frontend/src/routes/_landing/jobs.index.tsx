@@ -348,7 +348,7 @@ function FindJobs() {
                     type="button"
                     onClick={() => setMobileFiltersOpen(false)}
                     aria-label="Close filters"
-                    className="rounded-full p-1 hover:bg-muted"
+                    className="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -377,7 +377,7 @@ function FindJobs() {
                   key={i}
                   className="flex flex-col gap-6 rounded-xl border border-border/80 bg-white p-6 shadow-xs sm:flex-row"
                 >
-                  <div className="h-44 w-full shrink-0 animate-pulse rounded-md bg-muted sm:w-48" />
+                  <div className="h-52 w-full shrink-0 animate-pulse rounded-md bg-muted sm:h-44 sm:w-48" />
                   <div className="flex-1 space-y-3">
                     <div className="h-6 w-1/3 animate-pulse rounded bg-muted" />
                     <div className="h-4 w-1/4 animate-pulse rounded bg-muted" />
@@ -401,13 +401,13 @@ function FindJobs() {
                             <img
                               src={job.picture}
                               alt={`${job.title} hiring poster`}
-                              className="h-auto max-h-64 w-full object-contain sm:h-full sm:max-h-none"
+                              className="h-52 sm:h-full w-full object-contain"
                               loading="lazy"
                             />
                           </div>
                         )}
 
-                        <div className="flex-1 p-6">
+                        <div className="flex-1 p-4 sm:p-6">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
                               <h2 className="font-display text-2xl font-semibold transition-colors group-hover:text-primary">
