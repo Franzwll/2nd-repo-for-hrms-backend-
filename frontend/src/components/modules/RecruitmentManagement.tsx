@@ -7304,7 +7304,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   Clear filters
                 </Button>
               )}
-              <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+              <div className="flex flex-wrap w-full items-center gap-2 sm:ml-auto sm:w-auto">
                 <div className="flex items-center gap-1 rounded-md border border-border bg-card p-0.5">
                   <Button
                     type="button"

@@ -109,5 +109,8 @@ has("routes/_landing/index.tsx", "justify-content: flex-end", "Touch caption bot
 countAtLeast("components/modules/Settings.tsx", "flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between", 5, "Settings preference rows stack on phone");
 has("components/modules/Settings.tsx", "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2", "Settings grid track shrinks on phone");
 
+// Portal Task 2: Recruitment toolbar actions wrap on phone (Add applicant overflowed 2px)
+has("components/modules/RecruitmentManagement.tsx", "flex flex-wrap w-full items-center gap-2 sm:ml-auto sm:w-auto", "Recruitment toolbar wraps");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
