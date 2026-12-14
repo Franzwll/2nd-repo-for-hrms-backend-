@@ -186,9 +186,11 @@ function JobDetail() {
         </Link>
 
         {/* Two-column layout — apply form on the right, top-aligned with the header */}
-        <div className="mt-6 grid gap-8 md:grid-cols-[1fr_400px]">
-          {/* Left column — poster header, gold rule, and job details */}
-          <div className="min-w-0">
+        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_400px]">
+          {/* Header column — poster header and gold rule. On mobile the apply
+              form (order-2) renders between this header and the details
+              (order-3), so applicants reach it without scrolling the posting. */}
+          <div className="order-1 min-w-0 lg:order-none lg:col-start-1">
             {/* Header — poster on the left, vacancy info on the right */}
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
               {job.picture && (
@@ -217,9 +219,11 @@ function JobDetail() {
             </div>
 
             <div className="gold-rule mt-6" />
+          </div>
 
-            {/* Job details */}
-            <div className="mt-8">
+          {/* Details column — below the form on mobile, below the header at lg */}
+          <div className="order-3 min-w-0 lg:order-none lg:col-start-1">
+            <div className="mt-8 lg:mt-0">
               <section>
                 <h2 className="font-display text-2xl font-semibold">Job Description</h2>
                 <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
@@ -287,7 +291,7 @@ function JobDetail() {
           </div>
 
           {/* Application form — top-aligned with the header, above the gold rule level */}
-          <aside className="h-fit md:sticky md:top-24">
+          <aside className="order-2 h-fit lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-24">
             <Card className="border-border/70">
               <CardContent className="p-6">
                 {submitted ? (

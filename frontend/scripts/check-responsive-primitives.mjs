@@ -83,5 +83,15 @@ has("routes/_landing/jobs.index.tsx", "h-52 sm:h-full", "Jobs poster capped on p
 has("routes/_landing/jobs.index.tsx", "p-4 sm:p-6", "Jobs card padding scale");
 has("routes/_landing/jobs.index.tsx", "grid h-9 w-9 place-items-center", "Jobs drawer close 36px target");
 
+// Task 6: Job detail two-column only at lg, apply form ordered after header on mobile
+has("routes/_landing/jobs.$jobId.tsx", "lg:grid-cols-[1fr_400px]", "Job detail lg two-column");
+{
+  const src = read("routes/_landing/jobs.$jobId.tsx");
+  const bad = src.includes("md:grid-cols-[1fr_400px]");
+  console.log(`${bad ? "FAIL" : "PASS"} Job detail md breakpoint removed`);
+  if (bad) failures++;
+}
+has("routes/_landing/jobs.$jobId.tsx", "order-3 min-w-0 lg:order-none", "Job detail details ordered after form on mobile");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
