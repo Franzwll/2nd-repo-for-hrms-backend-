@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Loader2, Play } from "lucide-react";
 
@@ -117,21 +117,26 @@ function Page() {
   const [result, setResult] = useState<ApiScreeningPreview | null>(null);
   const [runId, setRunId] = useState(0);
 
-  useEffect(() => {
-    coreHcmApi.salaryGrades
-      .list()
-      .then((res) => {
-        const grades = res.data ?? [];
-        setSalaryGrades(grades);
-        if (grades[0]) setSalaryGradeId(String(grades[0].salary_grade_id));
-      })
-      .catch(() => setSalaryGrades([]));
-  }, []);
+  // Salary grades load lazily on first create attempt — NOT on mount — so
+  // the page renders like the other test consoles instead of bouncing to
+  // /login on the salary-grades 401 before the user can read anything.
+  const loadSalaryGrades = async () => {
+    if (salaryGrades.length > 0) return salaryGrades;
+    const res = await coreHcmApi.salaryGrades.list();
+    const grades = res.data ?? [];
+    setSalaryGrades(grades);
+    if (grades[0] && !salaryGradeId) setSalaryGradeId(String(grades[0].salary_grade_id));
+    return grades;
+  };
 
   const createSetup = async () => {
     setSetupError(null);
     setSetupBusy(true);
     try {
+      if (!salaryGradeId) {
+        const grades = await loadSalaryGrades();
+        if (!grades[0]) throw new Error("No salary grades found — seed Core HCM salary grades first.");
+      }
       const suffix = Math.floor(1000 + Math.random() * 9000);
       const dept = await coreHcmApi.createDepartment({
         code: `TST-${suffix}`,
