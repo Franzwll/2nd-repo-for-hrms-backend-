@@ -93,5 +93,9 @@ has("routes/_landing/jobs.$jobId.tsx", "lg:grid-cols-[1fr_400px]", "Job detail l
 }
 has("routes/_landing/jobs.$jobId.tsx", "order-3 min-w-0 lg:order-none", "Job detail details ordered after form on mobile");
 
+// Task 7: About stats fit phone, FAQ pills single scrollable row
+has("routes/_landing/about.tsx", "text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl", "About stat values fit phone");
+has("routes/_landing/faq.tsx", "overflow-x-auto border-b border-border pb-4 sm:flex-wrap", "FAQ pills single row on phone");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

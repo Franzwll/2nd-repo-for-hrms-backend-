@@ -129,7 +129,7 @@ function Faq() {
           <>
             {/* Minimalist Category Bar */}
             <div
-              className="mt-10 flex flex-wrap gap-2 border-b border-border pb-4"
+              className="mt-10 flex gap-2 overflow-x-auto border-b border-border pb-4 sm:flex-wrap sm:overflow-visible"
               role="group"
               aria-label="FAQ categories"
             >
@@ -143,8 +143,8 @@ function Faq() {
                     aria-pressed={selected}
                     className={
                       selected
-                        ? "rounded-lg bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground shadow-xs"
-                        : "rounded-lg px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        ? "shrink-0 whitespace-nowrap rounded-lg bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground shadow-xs"
+                        : "shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     }
                   >
                     {category}

@@ -99,26 +99,26 @@ function About() {
         {/* Architectural Fact Bar */}
         <div className="grid grid-cols-3 border-b border-border py-8">
           <div className="pr-4">
-            <span className="block font-display text-3xl font-semibold tracking-tight text-foreground md:text-5xl">
+            <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               {new Date().getFullYear() - 1995}+
             </span>
-            <span className="mt-1.5 block text-xs uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
               Years in Makati
             </span>
           </div>
           <div className="border-x border-border px-4 md:px-8">
-            <span className="block font-display text-3xl font-semibold tracking-tight text-foreground md:text-5xl">
+            <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               128
             </span>
-            <span className="mt-1.5 block text-xs uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
               Suites & Rooms
             </span>
           </div>
           <div className="pl-4 md:pl-8">
-            <span className="block font-display text-3xl font-semibold tracking-tight text-foreground md:text-5xl">
+            <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               {company.hours}
             </span>
-            <span className="mt-1.5 block text-xs uppercase tracking-[0.16em] text-muted-foreground">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
               Concierge & Desk
             </span>
           </div>
@@ -232,8 +232,9 @@ function About() {
           </div>
 
           {/* Interactive Year Selector Track */}
+          <div className="relative mt-10">
           <div
-            className="mt-10 flex gap-2 overflow-x-auto border-b border-border pb-4"
+            className="flex gap-2 overflow-x-auto border-b border-border pb-4"
             role="tablist"
             aria-label="History milestones by year"
           >
@@ -256,6 +257,11 @@ function About() {
                 </button>
               );
             })}
+          </div>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-background to-transparent md:hidden"
+          />
           </div>
 
           {/* Active Milestone Stage */}
