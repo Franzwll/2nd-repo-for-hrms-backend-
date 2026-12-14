@@ -97,5 +97,9 @@ has("routes/_landing/jobs.$jobId.tsx", "order-3 min-w-0 lg:order-none", "Job det
 has("routes/_landing/about.tsx", "text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl", "About stat values fit phone");
 has("routes/_landing/faq.tsx", "overflow-x-auto border-b border-border pb-4 sm:flex-wrap", "FAQ pills single row on phone");
 
+// Task 8: Login show-password 36px target, form width consistent below lg
+has("routes/_login/login.tsx", "grid h-9 w-9 place-items-center", "Login show-password 36px target");
+has("routes/_login/login.tsx", "w-full max-w-md lg:max-w-md", "Login form capped below lg");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

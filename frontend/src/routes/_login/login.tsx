@@ -333,7 +333,7 @@ function LoginPage() {
 
       {/* Right Credential Panel (Unchanged) */}
       <div className="mb-auto flex items-start justify-center bg-background px-5 pt-3 pb-9 sm:px-10 lg:mb-0 lg:items-center lg:px-12 lg:py-12">
-        <div className="w-full max-w-md sm:max-w-lg lg:max-w-md">
+        <div className="w-full max-w-md lg:max-w-md">
           <h2 className="mt-1.5 text-center font-display text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
             Sign in
           </h2>
@@ -369,7 +369,7 @@ function LoginPage() {
                     type="button"
                     onClick={() => setShow((v) => !v)}
                     aria-label={show ? "Hide password" : "Show password"}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
+                    className="-mr-2 grid h-9 w-9 place-items-center text-muted-foreground transition-colors hover:text-foreground"
                   >
                     {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
