@@ -475,7 +475,7 @@ export function AuditLogs() {
 
                   return (
                     <TableRow key={a.audit_log_id}>
-                      <TableCell className="text-xs text-muted-foreground">
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                         {formatTimestamp(a.occurred_at || a.timestamp)}
                       </TableCell>
                       <TableCell className="text-xs">

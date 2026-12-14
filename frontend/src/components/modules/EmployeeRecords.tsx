@@ -1184,8 +1184,8 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                                     {initials(e.name)}
                                   </AvatarFallback>
                                 </Avatar>
-                                <div>
-                                  <p className="text-sm font-medium">{e.name}</p>
+                                <div className="min-w-[170px]">
+                                  <p className="whitespace-nowrap text-sm font-medium">{e.name}</p>
                                   <p className="text-xs text-muted-foreground">{e.id}</p>
                                 </div>
                               </div>

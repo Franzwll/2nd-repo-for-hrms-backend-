@@ -117,5 +117,10 @@ has("routes/employee/index.tsx", "flex min-w-0 flex-col justify-between border-b
 has("components/portal/AnnouncementsCard.tsx", "border-border/70 flex flex-col justify-between shadow-xs min-w-0", "AnnouncementsCard min-w-0");
 has("components/portal/AnnouncementsCard.tsx", "flex flex-wrap items-center justify-between gap-3", "AnnouncementsCard header wraps");
 
+// Portal Task 4: table first cells keep one-line names/timestamps on phone
+has("components/modules/AuditLogs.tsx", "text-xs whitespace-nowrap text-muted-foreground", "Audit timestamp one line");
+has("components/modules/NewHireOnboarding.tsx", "min-w-[170px]", "Onboarding name column min width");
+has("components/modules/EmployeeRecords.tsx", "min-w-[170px]", "Employee name column min width");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

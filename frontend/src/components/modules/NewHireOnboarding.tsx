@@ -2282,8 +2282,8 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                         {h.initials}
                                       </AvatarFallback>
                                     </Avatar>
-                                    <div>
-                                      <p className="text-sm font-medium">{h.name}</p>
+                                    <div className="min-w-[170px]">
+                                      <p className="whitespace-nowrap text-sm font-medium">{h.name}</p>
                                       <p className="text-xs text-muted-foreground">
                                         {h.department}
                                       </p>
