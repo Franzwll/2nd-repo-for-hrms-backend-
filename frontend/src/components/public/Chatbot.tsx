@@ -181,7 +181,7 @@ export function Chatbot() {
         <div
           role="dialog"
           aria-label="Oxford Suites Careers Concierge"
-          className="fixed bottom-24 right-4 z-50 flex h-[33rem] w-[min(24.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-bottom-3 duration-200"
+          className="fixed bottom-20 right-4 z-50 flex h-[min(33rem,calc(100dvh-7rem))] w-[min(24.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/95 shadow-2xl backdrop-blur-xl animate-in fade-in slide-in-from-bottom-3 duration-200 sm:bottom-24"
         >
           {/* Minimalist Hospitality Header */}
           <div className="flex items-center justify-between border-b border-border/60 bg-background/80 px-4 py-3.5 backdrop-blur-md">
@@ -387,7 +387,7 @@ export function Chatbot() {
           "fixed bottom-6 right-4 z-50 flex items-center justify-center bg-primary text-primary-foreground shadow-lg ring-1 ring-primary/20 transition-all duration-200 hover:scale-[1.03] active:scale-[0.98]",
           open
             ? "h-12 w-12 rounded-full"
-            : "h-12 gap-2.5 rounded-full px-4 sm:px-5",
+            : "h-12 w-12 gap-2.5 rounded-full px-0 sm:w-auto sm:px-5",
         )}
       >
         {open ? (
@@ -395,7 +395,7 @@ export function Chatbot() {
         ) : (
           <>
             <MessageSquareText className="h-4 w-4 shrink-0" />
-            <span className="text-sm font-medium tracking-tight">Ask Careers</span>
+            <span className="hidden text-sm font-medium tracking-tight sm:inline">Ask Careers</span>
           </>
         )}
 

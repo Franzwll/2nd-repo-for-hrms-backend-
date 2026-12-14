@@ -64,5 +64,9 @@ countAtLeast("components/modules/UserManagement.tsx", "md:hidden", 1, "User rost
 has("components/public/PublicShell.tsx", "hidden items-center gap-5 md:flex xl:gap-8", "PublicShell inline nav from md");
 has("components/public/PublicShell.tsx", "py-12 md:py-16", "PublicShell footer padding scale");
 
+// Task 2: Chatbot panel fits short viewports, label hidden on phone
+has("components/public/Chatbot.tsx", "h-[min(33rem,calc(100dvh-7rem))]", "Chatbot panel fits short viewports");
+has("components/public/Chatbot.tsx", "hidden text-sm font-medium tracking-tight sm:inline", "Chatbot label hidden on phone");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
