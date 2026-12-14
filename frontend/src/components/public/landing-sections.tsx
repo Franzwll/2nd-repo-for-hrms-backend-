@@ -107,7 +107,7 @@ const benefitIcons = [TrendingUp, Heart, Sparkles, MapPin];
 
 export function BenefitGrid() {
   return (
-    <section className="mx-auto max-w-7xl px-4 py-20 md:px-8">
+    <section className="mx-auto max-w-7xl px-4 py-14 md:px-8 md:py-20">
       <SectionHeading
         eyebrow="Why Oxford"
         title="A workplace built around people"
@@ -184,7 +184,7 @@ const lifeImages = [
 
 export function LifeAtOxford() {
   return (
-    <section className="bg-secondary/40 py-20">
+    <section className="bg-secondary/40 py-14 md:py-20">
       <div className="mx-auto max-w-7xl px-4 md:px-8">
         <SectionHeading
           eyebrow="Life at Oxford"
@@ -220,14 +220,14 @@ const stepIcons = [FileText, Search, MessageSquare, ClipboardCheck, CheckCircle2
 
 export function HiringProcess() {
   return (
-    <section className="mx-auto max-w-7xl px-4 py-20 md:px-8">
+    <section className="mx-auto max-w-7xl px-4 py-14 md:px-8 md:py-20">
       <SectionHeading
         eyebrow="Hiring process"
         title="From application to first day"
         body="A clear, human process. Most applicants hear from us within 3-5 working days."
         align="center"
       />
-      <div className="mt-10 grid gap-5 md:grid-cols-5">
+      <div className="mt-10 grid gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         {hiringSteps.map((step, index) => {
           const Icon = stepIcons[index] ?? CheckCircle2;
           return (
@@ -268,7 +268,7 @@ export function AnnouncementsSection({
   loading?: boolean;
 }) {
   return (
-    <section className="mx-auto max-w-7xl px-4 py-20 md:px-8">
+    <section className="mx-auto max-w-7xl px-4 py-14 md:px-8 md:py-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHeading
           eyebrow="Newsroom"
@@ -318,7 +318,7 @@ export function AnnouncementsSection({
 
 export function FaqPreview({ faqs, contactEmail }: { faqs: LandingFaq[]; contactEmail: string }) {
   return (
-    <section className="bg-secondary/40 py-20">
+    <section className="bg-secondary/40 py-14 md:py-20">
       <div className="mx-auto max-w-4xl px-4 md:px-8">
         <SectionHeading
           eyebrow="FAQ"

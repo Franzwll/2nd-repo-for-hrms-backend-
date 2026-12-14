@@ -68,5 +68,9 @@ has("components/public/PublicShell.tsx", "py-12 md:py-16", "PublicShell footer p
 has("components/public/Chatbot.tsx", "h-[min(33rem,calc(100dvh-7rem))]", "Chatbot panel fits short viewports");
 has("components/public/Chatbot.tsx", "hidden text-sm font-medium tracking-tight sm:inline", "Chatbot label hidden on phone");
 
+// Task 3: HiringProcess tablet columns, landing section padding scale
+has("components/public/landing-sections.tsx", "sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5", "HiringProcess tablet columns");
+has("components/public/landing-sections.tsx", "py-14 md:py-20", "Landing section padding scale");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
