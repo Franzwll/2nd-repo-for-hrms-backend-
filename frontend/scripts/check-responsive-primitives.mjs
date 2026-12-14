@@ -105,5 +105,9 @@ has("routes/_login/login.tsx", "w-full max-w-md lg:max-w-md", "Login form capped
 has("routes/_landing/index.tsx", "backdrop-filter: none", "Touch caption poster visible");
 has("routes/_landing/index.tsx", "justify-content: flex-end", "Touch caption bottom anchored");
 
+// Portal Task 1: Settings preference rows stack on phone (card overflowed at 360px)
+countAtLeast("components/modules/Settings.tsx", "flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between", 5, "Settings preference rows stack on phone");
+has("components/modules/Settings.tsx", "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2", "Settings grid track shrinks on phone");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

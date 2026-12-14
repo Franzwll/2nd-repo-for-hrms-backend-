@@ -96,9 +96,9 @@ function SettingsCard({
   footer?: { label: string; onClick?: () => void };
 }) {
   return (
-    <Card className={cn("flex flex-col rounded-xl border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
+    <Card className={cn("flex min-w-0 flex-col rounded-xl border-border/60 bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)}>
       <CardContent className="flex flex-1 flex-col p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <h2 className="flex items-center gap-2 font-display text-base font-bold">
             <span className="text-primary">{icon}</span>
             {title}
@@ -511,7 +511,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
         </div>
       </div>
 
-      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
         {/* Preferences — edited inline on the card */}
         <SettingsCard
           className="h-full"
@@ -519,7 +519,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
           title={t("Preferences")}
         >
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <span className="block text-sm font-medium text-foreground">{t("Theme")}</span>
                 <span className="text-[11px] text-muted-foreground">Select system appearance</span>
@@ -541,7 +541,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
               </Select>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <span className="block text-sm font-medium text-foreground">{t("Language")}</span>
                 <span className="text-[11px] text-muted-foreground">Display language</span>
@@ -560,7 +560,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
               </Select>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <span className="block text-sm font-medium text-foreground">{t("Date format")}</span>
                 <span className="text-[11px] text-muted-foreground">Calendar display style</span>
@@ -580,7 +580,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
               </Select>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <span className="block text-sm font-medium text-foreground">{t("Time format")}</span>
                 <span className="text-[11px] text-muted-foreground">Clock display format</span>
@@ -599,7 +599,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
               </Select>
             </div>
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
               <div>
                 <span className="block text-sm font-medium text-foreground">{t("Time zone")}</span>
                 <span className="text-[11px] text-muted-foreground">System time offset</span>
