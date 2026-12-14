@@ -64,12 +64,36 @@ function Landing() {
       <style>{`
         .oxford-five-marquee {
           container-type: inline-size;
-          --row-cols: 5;
+          --row-cols: 2;
           --row-gap: 12px;
+        }
+        @media (min-width: 480px) {
+          .oxford-five-marquee {
+            --row-cols: 3;
+          }
         }
         @media (min-width: 768px) {
           .oxford-five-marquee {
+            --row-cols: 5;
             --row-gap: 14px;
+          }
+        }
+        @media (hover: none) {
+          .oxford-five-marquee .oxford-marquee-overlay {
+            opacity: 1;
+            background: linear-gradient(to bottom, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.55) 34%, rgb(0 0 0 / 0.12) 52%, rgb(0 0 0 / 0.85) 100%);
+          }
+          .oxford-five-marquee .oxford-marquee-overlay .mq-detail {
+            display: none;
+          }
+          .oxford-five-marquee .oxford-marquee-overlay * {
+            color: #fff !important;
+            border-color: rgb(255 255 255 / 0.35) !important;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .oxford-marquee-track-left {
+            animation: none;
           }
         }
         .oxford-marquee-card {
@@ -118,7 +142,7 @@ function Landing() {
         }
         actions={
           <div className="mt-8 flex flex-wrap gap-3">
-            <Button asChild size="lg">
+            <Button asChild size="lg" className="w-full sm:w-auto">
               <Link to="/jobs">
                 Browse open roles <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
@@ -127,7 +151,7 @@ function Landing() {
               asChild
               size="lg"
               variant="outline"
-              className="border-primary-foreground/35 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+              className="w-full border-primary-foreground/35 bg-transparent text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground sm:w-auto"
             >
               <Link to="/about">Why Oxford Suites</Link>
             </Button>
@@ -140,7 +164,7 @@ function Landing() {
       <HiringProcess />
 
       {/* Featured Job Openings — 1 Larger Row, 5 Posters Per Row, Overall Info on Hover */}
-      <section className="py-24">
+      <section className="py-16 md:py-24">
         <div className="mx-auto max-w-7xl px-4 text-center md:px-8">
           <div className="inline-flex items-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
             <span>Recruitment</span>
@@ -235,7 +259,7 @@ function Landing() {
                             )}
 
                             {/* Overall Job Info Overlay on Hover */}
-                            <div className="absolute inset-0 flex flex-col justify-between rounded-2xl bg-white/95 p-4 opacity-0 backdrop-blur-[2px] transition-opacity duration-250 group-hover:opacity-100 group-focus-visible:opacity-100">
+                            <div className="oxford-marquee-overlay absolute inset-0 flex flex-col justify-between rounded-2xl bg-white/95 p-4 opacity-0 backdrop-blur-[2px] transition-opacity duration-250 group-hover:opacity-100 group-focus-visible:opacity-100">
                               <div>
                                 <div className="flex items-center justify-between gap-1.5">
                                   <span className="truncate text-[10px] font-semibold uppercase tracking-wider text-gold">
@@ -250,7 +274,7 @@ function Landing() {
                                   {job.title}
                                 </h3>
 
-                                <div className="mt-1.5 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
+                                <div className="mq-detail mt-1.5 space-y-0.5 text-[11px] leading-tight text-muted-foreground">
                                   <p className="truncate">
                                     <span className="font-medium text-foreground">
                                       {job.employmentType}
@@ -264,7 +288,7 @@ function Landing() {
                                   )}
                                 </div>
 
-                                <p className="mt-2 line-clamp-3 border-t border-dashed border-border/80 pt-2 text-[11px] leading-snug text-muted-foreground">
+                                <p className="mq-detail mt-2 line-clamp-3 border-t border-dashed border-border/80 pt-2 text-[11px] leading-snug text-muted-foreground">
                                   {job.description || job.summary}
                                 </p>
                               </div>

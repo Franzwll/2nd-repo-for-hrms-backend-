@@ -72,5 +72,11 @@ has("components/public/Chatbot.tsx", "hidden text-sm font-medium tracking-tight 
 has("components/public/landing-sections.tsx", "sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5", "HiringProcess tablet columns");
 has("components/public/landing-sections.tsx", "py-14 md:py-20", "Landing section padding scale");
 
+// Task 4: Home marquee responsive columns, touch caption, hero CTA widths
+has("routes/_landing/index.tsx", "--row-cols: 2", "Marquee 2 cols on small phones");
+has("routes/_landing/index.tsx", "@media (hover: none)", "Marquee touch caption");
+has("routes/_landing/index.tsx", "prefers-reduced-motion", "Marquee reduced motion");
+has("routes/_landing/index.tsx", "w-full sm:w-auto", "Hero CTAs full width on phone");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");
