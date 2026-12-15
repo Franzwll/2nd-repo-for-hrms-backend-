@@ -390,8 +390,8 @@ function EmployeeDashboard() {
                     variant="outline"
                     className={
                       todayShift.is_rest_day
-                        ? "border-slate-500/30 bg-slate-500/10 text-[10px] text-slate-600"
-                        : "border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-600"
+                        ? "border-slate-500/30 bg-slate-500/10 text-[10px] text-slate-600 dark:border-slate-400/20 dark:bg-slate-400/10 dark:text-slate-400"
+                        : "border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-400 dark:border-emerald-400/20"
                     }
                   >
                     {todayShift.is_rest_day ? "Rest day" : "On shift"}

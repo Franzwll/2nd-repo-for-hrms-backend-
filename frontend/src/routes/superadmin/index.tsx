@@ -144,7 +144,7 @@ function severityBadgeClass(severity: string): string {
   if (severity === "Critical")
     return "border-destructive/30 bg-destructive/15 text-destructive text-[10px]";
   if (severity === "Warning")
-    return "border-warning/40 bg-warning/20 text-warning-foreground text-[10px]";
+    return "border-warning/40 bg-warning/20 text-warning-foreground text-[10px] dark:text-warning";
   return "border-border text-muted-foreground text-[10px]";
 }
 

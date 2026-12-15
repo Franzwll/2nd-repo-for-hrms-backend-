@@ -71,7 +71,7 @@ export function AnnouncementsCard({ role, className }: { role: Role; className?:
                 {unread.length > 0 && (
                   <Badge
                     variant="outline"
-                    className="text-xs bg-gold/15 text-gold-foreground border-gold/40"
+                    className="text-xs bg-gold/15 text-gold-foreground border-gold/40 dark:text-gold"
                   >
                     {unread.length} new
                   </Badge>

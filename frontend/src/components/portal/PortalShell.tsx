@@ -1004,7 +1004,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadAnnouncements.length > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[0.6rem] font-semibold text-primary-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[0.6rem] font-semibold text-gold-foreground">
 
                       {unreadAnnouncements.length}
 
@@ -1212,7 +1212,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadCount > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.6rem] font-semibold text-primary-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-strong px-1 text-[0.6rem] font-semibold text-primary-foreground">
 
                       {unreadCount}
 
@@ -1459,7 +1459,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                       suppressHydrationWarning
 
-                      className="bg-primary text-[0.7rem] text-primary-foreground font-semibold"
+                      className="bg-primary-strong text-[0.7rem] text-primary-foreground font-semibold"
 
                     >
 

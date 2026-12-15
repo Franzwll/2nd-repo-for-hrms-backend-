@@ -122,5 +122,19 @@ has("components/modules/AuditLogs.tsx", "text-xs whitespace-nowrap text-muted-fo
 has("components/modules/NewHireOnboarding.tsx", "min-w-[170px]", "Onboarding name column min width");
 has("components/modules/EmployeeRecords.tsx", "min-w-[170px]", "Employee name column min width");
 
+// Dark Task 1: dark primary/destructive tokens bright enough for small text on espresso
+has("styles.css", "--primary: oklch(0.63 0.18 22)", "Dark primary token lightness");
+has("styles.css", "--destructive: oklch(0.7 0.18 23)", "Dark destructive token lightness");
+has("components/portal/PortalShell.tsx", "bg-gold px-1 text-[0.6rem] font-semibold text-gold-foreground", "Gold badge dark text");
+countAtLeast("components/portal/PortalShell.tsx", "bg-primary-strong", 2, "Portal badges/avatar on primary-strong");
+has("routes/superadmin/index.tsx", "dark:text-warning", "Warning chip dark text");
+has("components/modules/ess/EssManagement.tsx", "dark:text-rose-400", "ESS queue Rejected dark pair");
+has("components/modules/ess/EssManagement.tsx", "dark:text-sky-400", "ESS queue Under Review dark pair");
+has("components/modules/ess/EssManagement.tsx", "dark:text-emerald-400", "ESS queue Completed dark pair");
+
+// Dark Task 2: Announcements unread badge + employee shift badge readable in dark
+has("components/portal/AnnouncementsCard.tsx", "dark:text-gold", "Announcements unread badge dark text");
+has("routes/employee/index.tsx", "text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-400", "On-shift badge dark pair");
+
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

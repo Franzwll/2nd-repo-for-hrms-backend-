@@ -107,17 +107,28 @@ type Row = Omit<ESSRequest, "status" | "note"> & {
 };
 
 const statusClass: Record<Status, string> = {
-  Pending: "bg-amber-500/10 text-amber-600 border-amber-500/30",
-  "Under Review": "bg-sky-500/10 text-sky-600 border-sky-500/30",
-  "For Dispatch": "bg-sky-500/10 text-sky-600 border-sky-500/30",
-  "With Module": "bg-primary/10 text-primary border-primary/30",
-  "For Release": "bg-primary/10 text-primary border-primary/30",
-  Approved: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
-  "For Fulfillment": "bg-primary/10 text-primary border-primary/30",
-  Rejected: "bg-rose-500/10 text-rose-600 border-rose-500/30",
-  Completed: "bg-emerald-500/10 text-emerald-600 border-emerald-500/30",
-  Cancelled: "bg-slate-500/10 text-slate-600 border-slate-500/30",
-  "Returned for Clarification": "bg-amber-500/10 text-amber-600 border-amber-500/30",
+  Pending:
+    "bg-amber-500/10 text-amber-600 border-amber-500/30 dark:bg-amber-400/10 dark:text-amber-400 dark:border-amber-400/20",
+  "Under Review":
+    "bg-sky-500/10 text-sky-600 border-sky-500/30 dark:bg-sky-400/10 dark:text-sky-400 dark:border-sky-400/20",
+  "For Dispatch":
+    "bg-sky-500/10 text-sky-600 border-sky-500/30 dark:bg-sky-400/10 dark:text-sky-400 dark:border-sky-400/20",
+  "With Module":
+    "bg-primary/10 text-primary border-primary/30 dark:bg-primary/15 dark:border-primary/30",
+  "For Release":
+    "bg-primary/10 text-primary border-primary/30 dark:bg-primary/15 dark:border-primary/30",
+  Approved:
+    "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:border-emerald-400/20",
+  "For Fulfillment":
+    "bg-primary/10 text-primary border-primary/30 dark:bg-primary/15 dark:border-primary/30",
+  Rejected:
+    "bg-rose-500/10 text-rose-600 border-rose-500/30 dark:bg-rose-400/10 dark:text-rose-400 dark:border-rose-400/20",
+  Completed:
+    "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 dark:bg-emerald-400/10 dark:text-emerald-400 dark:border-emerald-400/20",
+  Cancelled:
+    "bg-slate-500/10 text-slate-600 border-slate-500/30 dark:bg-slate-400/10 dark:text-slate-400 dark:border-slate-400/20",
+  "Returned for Clarification":
+    "bg-amber-500/10 text-amber-600 border-amber-500/30 dark:bg-amber-400/10 dark:text-amber-400 dark:border-amber-400/20",
 };
 
 /** Mirrors EssRequestWorkflow::requiresFulfillment for row-level UI choices. */

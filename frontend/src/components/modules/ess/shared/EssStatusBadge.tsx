@@ -160,13 +160,19 @@ export function EssStatusBadge({ status }: { status: string }) {
       );
     case "On leave":
       return (
-        <Badge variant="outline" className="bg-sky-500/10 text-sky-600 border-sky-500/30 font-medium">
+        <Badge
+          variant="outline"
+          className="bg-sky-500/10 text-sky-600 border-sky-500/30 font-medium dark:bg-sky-400/10 dark:text-sky-400 dark:border-sky-400/20"
+        >
           On leave
         </Badge>
       );
     case "Rest day":
       return (
-        <Badge variant="outline" className="bg-slate-500/10 text-slate-600 border-slate-500/30 font-medium">
+        <Badge
+          variant="outline"
+          className="bg-slate-500/10 text-slate-600 border-slate-500/30 font-medium dark:bg-slate-400/10 dark:text-slate-400 dark:border-slate-400/20"
+        >
           Rest day
         </Badge>
       );

@@ -137,7 +137,7 @@
   --popover: oklch(0.285 0.012 55);
   --popover-foreground: oklch(0.93 0.015 60);
 
-  --primary: oklch(0.56 0.18 22);
+  --primary: oklch(0.63 0.18 22);
   --primary-foreground: oklch(0.97 0.01 58);
   /* Deep maroon for solid CTAs — keeps the bright crimson above for text,
    * links, icons and charts where it needs to stay legible on espresso. */
@@ -154,7 +154,7 @@
   --gold-foreground: oklch(0.17 0.009 55);
   --gold-soft: oklch(0.345 0.04 93);
 
-  --destructive: oklch(0.66 0.18 23);
+  --destructive: oklch(0.7 0.18 23);
   --destructive-foreground: oklch(0.17 0.03 23);
   --success: oklch(0.66 0.14 152);
   --success-foreground: oklch(0.17 0.03 152);
