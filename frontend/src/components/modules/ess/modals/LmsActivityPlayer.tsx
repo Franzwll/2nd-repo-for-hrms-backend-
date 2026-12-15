@@ -912,7 +912,7 @@ export function LmsActivityPlayer({
                           <span
                             className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
                               selected
-                                ? "border-primary bg-primary text-primary-foreground"
+                                ? "border-primary bg-primary-strong text-primary-foreground"
                                 : "border-border"
                             }`}
                           >

@@ -395,7 +395,7 @@ export function RequestTimelineModal({
           <div className="ml-2 space-y-4 border-l-2 border-primary/20 pl-6">
             {timeline.map((entry, index) => (
               <div key={`${entry.status}-${index}`} className="relative">
-                <div className="absolute -left-[31px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                <div className="absolute -left-[31px] top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary-strong text-primary-foreground">
                   {statusIcon(entry.status)}
                 </div>
                 <p className="text-xs font-semibold text-foreground">{entry.status}</p>

@@ -513,7 +513,7 @@ export function ProfilePage({ role }: { role: Role }) {
                 type="button"
                 aria-label="Change profile photo"
                 onClick={() => fileRef.current?.click()}
-                className="absolute bottom-0 right-0 grid h-9 w-9 cursor-pointer place-items-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow-md ring-1 ring-gold/20 transition-all hover:bg-primary/90 hover:scale-105"
+                className="absolute bottom-0 right-0 grid h-9 w-9 cursor-pointer place-items-center rounded-full border-2 border-card bg-primary-strong text-primary-foreground shadow-md ring-1 ring-gold/20 transition-all hover:bg-primary-strong/90 hover:scale-105"
               >
                 <Camera className="h-4 w-4" />
               </button>
@@ -615,21 +615,21 @@ export function ProfilePage({ role }: { role: Role }) {
               <TabsList>
                 <TabsTrigger
                   value="profile"
-                  className="cursor-pointer data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="cursor-pointer data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground"
                 >
                   <User className="mr-1.5 h-4 w-4" /> Profile Information
                 </TabsTrigger>
 
                 <TabsTrigger
                   value="full-info"
-                  className="cursor-pointer data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="cursor-pointer data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground"
                 >
                   <IdCard className="mr-1.5 h-4 w-4" /> Full Employee Information
                 </TabsTrigger>
 
                 <TabsTrigger
                   value="account"
-                  className="cursor-pointer data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  className="cursor-pointer data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground"
                 >
                   <Lock className="mr-1.5 h-4 w-4" /> Account Details
                 </TabsTrigger>
@@ -641,7 +641,7 @@ export function ProfilePage({ role }: { role: Role }) {
               <TabsContent value="profile" className="mt-6">
                 <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-xs">
                   <div className="flex items-center gap-3 border-b border-border/50 bg-muted/30 px-6 py-4">
-                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary-strong text-primary-foreground shadow-sm">
                       <User className="h-4 w-4" />
                     </span>
                     <div>
@@ -808,7 +808,7 @@ export function ProfilePage({ role }: { role: Role }) {
                               Cancel
                             </Button>
                             <Button
-                              className="cursor-pointer shadow-sm bg-primary hover:bg-primary/90"
+                              className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
                               onClick={() => {
                                 setProfile(draft);
                                 setEditing(false);
@@ -820,7 +820,7 @@ export function ProfilePage({ role }: { role: Role }) {
                           </>
                         ) : (
                           <Button
-                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary/90"
+                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
                             onClick={() => {
                               setDraft(profile);
                               setEditing(true);
@@ -843,7 +843,7 @@ export function ProfilePage({ role }: { role: Role }) {
                 <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-xs flex flex-col">
                   {/* Fixed Card Header (identical to Profile Information card) */}
                   <div className="flex items-center gap-3 border-b border-border/50 bg-muted/30 px-6 py-4">
-                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary-strong text-primary-foreground shadow-sm">
                       <IdCard className="h-4 w-4" />
                     </span>
                     <div>
@@ -1179,7 +1179,7 @@ export function ProfilePage({ role }: { role: Role }) {
                                   Primary Emergency Contact
                                 </span>
                               </div>
-                              <Badge className="bg-primary text-primary-foreground text-[10px] px-2 py-0.5">
+                              <Badge className="bg-primary-strong text-primary-foreground text-[10px] px-2 py-0.5">
                                 First Dial
                               </Badge>
                             </div>
@@ -1507,7 +1507,7 @@ export function ProfilePage({ role }: { role: Role }) {
                             Cancel
                           </Button>
                           <Button
-                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary/90"
+                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
                             onClick={() => {
                               setProfile(draft);
                               setEditing(false);
@@ -1519,7 +1519,7 @@ export function ProfilePage({ role }: { role: Role }) {
                         </>
                       ) : (
                         <Button
-                          className="cursor-pointer shadow-sm bg-primary hover:bg-primary/90"
+                          className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
                           onClick={() => {
                             setDraft(profile);
                             setEditing(true);
@@ -1540,7 +1540,7 @@ export function ProfilePage({ role }: { role: Role }) {
               <TabsContent value="account" className="mt-6">
                 <div className="rounded-xl border border-border/60 bg-card overflow-hidden shadow-xs">
                   <div className="flex items-center gap-3 border-b border-border/50 bg-muted/30 px-6 py-4">
-                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                    <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary-strong text-primary-foreground shadow-sm">
                       <Lock className="h-4 w-4" />
                     </span>
                     <div>

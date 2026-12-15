@@ -582,7 +582,7 @@ export function EssPerformanceTab() {
                         <button
                           type="button"
                           onClick={() => openModuleDetail(c)}
-                          className="mt-1 w-full cursor-pointer rounded-lg bg-primary py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                          className="mt-1 w-full cursor-pointer rounded-lg bg-primary-strong py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary-strong/90"
                         >
                           Open Module →
                         </button>

@@ -34,7 +34,7 @@ export function WorkflowTabs({
         <TabsTrigger
           key={tab.value}
           value={tab.value}
-          className="group flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
+          className="group flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm"
         >
           <tab.icon className="h-3.5 w-3.5" />
           <span>{tab.label}</span>

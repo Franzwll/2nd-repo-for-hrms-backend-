@@ -643,12 +643,12 @@ export function EmployeeAiPage() {
                       className={`flex items-start gap-3.5 ${isUser ? "flex-row-reverse" : "flex-row"}`}
                     >
                       <Avatar
-                        className={`h-8 w-8 shrink-0 border ${isUser ? "bg-primary text-primary-foreground border-primary" : "bg-muted border-border"}`}
+                        className={`h-8 w-8 shrink-0 border ${isUser ? "bg-primary-strong text-primary-foreground border-primary" : "bg-muted border-border"}`}
                       >
                         <AvatarFallback
                           className={
                             isUser
-                              ? "bg-primary text-primary-foreground font-bold text-xs"
+                              ? "bg-primary-strong text-primary-foreground font-bold text-xs"
                               : "bg-amber-500/15 dark:bg-amber-400/10 text-amber-600 dark:text-amber-400 font-bold text-xs"
                           }
                         >
@@ -664,7 +664,7 @@ export function EmployeeAiPage() {
                         <div
                           className={`rounded-2xl p-4 text-xs sm:text-sm leading-relaxed shadow-xs ${
                             isUser
-                              ? "bg-primary text-primary-foreground rounded-tr-xs"
+                              ? "bg-primary-strong text-primary-foreground rounded-tr-xs"
                               : "bg-card border border-border/80 text-foreground rounded-tl-xs whitespace-pre-line"
                           }`}
                         >

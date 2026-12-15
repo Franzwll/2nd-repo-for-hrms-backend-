@@ -214,7 +214,7 @@ function AdminDashboard() {
                 className={cn(
                   "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   activeView === "dashboard"
-                    ? "bg-primary text-primary-foreground shadow-xs"
+                    ? "bg-primary-strong text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
@@ -229,7 +229,7 @@ function AdminDashboard() {
                 className={cn(
                   "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                   activeView === "announcement"
-                    ? "bg-primary text-primary-foreground shadow-xs"
+                    ? "bg-primary-strong text-primary-foreground shadow-xs"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >

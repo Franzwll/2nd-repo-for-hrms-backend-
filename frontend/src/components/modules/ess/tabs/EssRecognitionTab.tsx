@@ -90,7 +90,7 @@ const CORE_VALUES = [
     label: "Guest Delight",
     icon: Star,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Exceeding guest expectations with warmth and prompt hospitality.",
   },
   {
@@ -98,7 +98,7 @@ const CORE_VALUES = [
     label: "Teamwork & Malasakit",
     icon: Users,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Cross-departmental care, collaboration, and supporting teammates.",
   },
   {
@@ -106,7 +106,7 @@ const CORE_VALUES = [
     label: "Going the Extra Mile",
     icon: Sparkles,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Taking initiative beyond duty to resolve urgent guest or operational needs.",
   },
   {
@@ -114,7 +114,7 @@ const CORE_VALUES = [
     label: "Operational Excellence",
     icon: TrendingUp,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Flawless standards in cleanliness, kitchen prep, and hotel safety.",
   },
   {
@@ -122,7 +122,7 @@ const CORE_VALUES = [
     label: "Integrity & Trust",
     icon: ShieldCheck,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Honesty, punctuality, and unwavering professionalism in hotel service.",
   },
 ] as const;
@@ -664,7 +664,7 @@ export function EssRecognitionTab() {
                     onClick={() => setActiveFilter("all")}
                     className={`text-xs px-2.5 py-1 rounded-md font-medium transition-all cursor-pointer ${
                       activeFilter === "all"
-                        ? "bg-primary text-primary-foreground shadow-2xs font-semibold"
+                        ? "bg-primary-strong text-primary-foreground shadow-2xs font-semibold"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -675,7 +675,7 @@ export function EssRecognitionTab() {
                     onClick={() => setActiveFilter("received")}
                     className={`text-xs px-2.5 py-1 rounded-md font-medium transition-all cursor-pointer ${
                       activeFilter === "received"
-                        ? "bg-primary text-primary-foreground shadow-2xs font-semibold"
+                        ? "bg-primary-strong text-primary-foreground shadow-2xs font-semibold"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -938,7 +938,7 @@ export function EssRecognitionTab() {
                           size="sm"
                           className={`h-8 w-8 p-0 text-xs font-semibold ${
                             page === currentPage
-                              ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90"
+                              ? "bg-primary-strong text-primary-foreground shadow-2xs hover:bg-primary-strong/90"
                               : "border-border/70 hover:border-primary hover:text-primary"
                           }`}
                           onClick={() => setCurrentPage(page)}
@@ -1092,7 +1092,7 @@ export function EssRecognitionTab() {
                 type="submit"
                 size="sm"
                 disabled={isSubmittingPost || !praiseMessage.trim()}
-                className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
+                className="h-8 text-xs bg-primary-strong text-primary-foreground hover:bg-primary-strong/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{isSubmittingPost ? "Posting..." : "Post to Wall of Fame"}</span>
@@ -1238,7 +1238,7 @@ export function EssRecognitionTab() {
                     size="sm"
                     onClick={handleShareToFeed}
                     disabled={isSharing}
-                    className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
+                    className="h-8 text-xs bg-primary-strong text-primary-foreground hover:bg-primary-strong/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span>{isSharing ? "Sharing..." : "Share Now"}</span>

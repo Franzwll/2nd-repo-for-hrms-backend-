@@ -105,7 +105,7 @@ function StatusDayButton({
         compact ? "h-8 gap-0 rounded-md text-[11px]" : "h-16 gap-1 rounded-xl text-sm",
         !modifiers["selected"] && !status && "hover:bg-muted",
         !modifiers["selected"] && status && TINT_CLASS[status],
-        modifiers["selected"] && "bg-primary font-bold text-primary-foreground shadow-sm",
+        modifiers["selected"] && "bg-primary-strong font-bold text-primary-foreground shadow-sm",
         !modifiers["selected"] &&
           modifiers["today"] &&
           "font-bold text-primary ring-1 ring-inset ring-primary/50",

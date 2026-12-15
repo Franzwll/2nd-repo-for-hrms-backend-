@@ -333,7 +333,7 @@ export function EssAttendanceTab(_props: EssAttendanceTabProps) {
                           {s.day.slice(0, 3)}
                         </span>
                         {isToday ? (
-                          <Badge className="bg-primary text-primary-foreground text-[11px] px-2 py-0.5 rounded-full font-bold shadow-2xs">
+                          <Badge className="bg-primary-strong text-primary-foreground text-[11px] px-2 py-0.5 rounded-full font-bold shadow-2xs">
                             Today
                           </Badge>
                         ) : (

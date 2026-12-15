@@ -2127,7 +2127,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                             "group flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-medium transition-all",
                             "hover:scale-105 hover:ring-4 hover:ring-primary/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/40",
                             active
-                              ? "border-primary bg-primary text-primary-foreground"
+                              ? "border-primary bg-primary-strong text-primary-foreground"
                               : "border-border bg-card text-muted-foreground hover:border-primary/60 hover:text-primary",
                             current && "ring-4 ring-primary/20",
                           )}

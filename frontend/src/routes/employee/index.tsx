@@ -355,7 +355,7 @@ function EmployeeDashboard() {
               to="/employee/ai"
               className="group flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-gradient-to-b from-primary/10 to-card px-2 py-2.5 text-center transition-all hover:border-primary hover:bg-primary/15 hover:shadow-2xs"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs transition-transform group-hover:scale-105">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-strong text-primary-foreground shadow-2xs transition-transform group-hover:scale-105">
                 <Bot className="h-4 w-4" />
               </div>
               <span className="max-w-full truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
@@ -635,7 +635,7 @@ function EmployeeDashboard() {
             <Button
               asChild
               size="sm"
-              className="mt-4 w-full bg-primary text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 sm:w-auto"
+              className="mt-4 w-full bg-primary-strong text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary-strong/90 sm:w-auto"
             >
               <Link to="/employee/ess" search={{ category: "Recognition" }}>
                 Explore Wall of Fame <ArrowRight className="ml-1.5 h-3.5 w-3.5" />

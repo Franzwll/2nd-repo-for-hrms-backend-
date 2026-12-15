@@ -123,7 +123,7 @@ has("components/modules/NewHireOnboarding.tsx", "min-w-[170px]", "Onboarding nam
 has("components/modules/EmployeeRecords.tsx", "min-w-[170px]", "Employee name column min width");
 
 // Dark Task 1: dark primary/destructive tokens bright enough for small text on espresso
-has("styles.css", "--primary: oklch(0.63 0.18 22)", "Dark primary token lightness");
+has("styles.css", "--primary: oklch(0.66 0.18 22)", "Dark primary token lightness");
 has("styles.css", "--destructive: oklch(0.7 0.18 23)", "Dark destructive token lightness");
 has("components/portal/PortalShell.tsx", "bg-gold px-1 text-[0.6rem] font-semibold text-gold-foreground", "Gold badge dark text");
 countAtLeast("components/portal/PortalShell.tsx", "bg-primary-strong", 2, "Portal badges/avatar on primary-strong");
@@ -135,6 +135,19 @@ has("components/modules/ess/EssManagement.tsx", "dark:text-emerald-400", "ESS qu
 // Dark Task 2: Announcements unread badge + employee shift badge readable in dark
 has("components/portal/AnnouncementsCard.tsx", "dark:text-gold", "Announcements unread badge dark text");
 has("routes/employee/index.tsx", "text-emerald-600 dark:bg-emerald-400/10 dark:text-emerald-400", "On-shift badge dark pair");
+
+// Dark fix pass: solid fills use primary-strong (white text contrast), text primary raised
+has("components/ui/tabs.tsx", "data-[state=active]:bg-primary-strong", "Tabs active fill primary-strong");
+has("components/ui/badge.tsx", "bg-primary-strong text-primary-foreground", "Badge default fill primary-strong");
+has("components/portal/WorkflowTabs.tsx", "data-[state=active]:bg-primary-strong", "WorkflowTabs active fill primary-strong");
+has("components/modules/ess/EssManagement.tsx", "dark:text-amber-400", "ESS queue Pending dark pair");
+has("components/modules/ess/EssManagement.tsx", "dark:text-slate-400", "ESS queue Cancelled dark pair");
+countAtLeast("components/modules/ess/shared/EssStatusBadge.tsx", "dark:text-sky-400", 8, "EssStatusBadge sky dark pairs");
+has("routes/employee/index.tsx", "dark:text-slate-400", "Employee shift slate dark pair");
+
+// Dark fix pass 2: two non-contiguous solid fills the sweep pattern missed
+has("routes/superadmin/index.tsx", "bg-primary-strong px-2.5", "Dashboard range toggle solid strong");
+has("routes/employee/index.tsx", "w-full bg-primary-strong text-xs", "Employee Wall of Fame CTA solid strong");
 
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

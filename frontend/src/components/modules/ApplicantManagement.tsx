@@ -1226,7 +1226,7 @@ function ProfileStageRail({
                   done
                     ? "border-emerald-500 bg-emerald-500 text-white"
                     : current
-                      ? "border-primary bg-primary text-primary-foreground ring-4 ring-primary/15"
+                      ? "border-primary bg-primary-strong text-primary-foreground ring-4 ring-primary/15"
                       : "border-border bg-card text-muted-foreground group-hover:border-primary/50 group-hover:text-primary",
                   selected && "outline outline-2 outline-offset-2 outline-primary/40",
                 )}
@@ -1461,7 +1461,7 @@ function RecruitmentPipelineTracker({
                       className={cn(
                         "relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-all",
                         reached
-                          ? "border-primary bg-primary text-primary-foreground"
+                          ? "border-primary bg-primary-strong text-primary-foreground"
                           : "border-border bg-card text-muted-foreground group-hover:border-primary/60 group-hover:text-primary",
                         isActive && "shadow-md ring-4 ring-primary/15",
                       )}
@@ -4652,7 +4652,7 @@ export function ScreeningReferenceManager() {
             className={cn(
               "cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
               typeFilter === chip.value
-                ? "border-primary bg-primary text-primary-foreground"
+                ? "border-primary bg-primary-strong text-primary-foreground"
                 : "border-border bg-muted/30 text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
@@ -6152,7 +6152,7 @@ function ApplicantViewScreen({
     <div ref={rootRef} className="mt-6">
       <Card className="overflow-hidden border-border/70 shadow-xs">
         {/* Maroon title bar — same language as the right-side profile panel. */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-primary px-5 py-4 text-primary-foreground sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-primary-strong px-5 py-4 text-primary-foreground sm:px-6">
           <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 font-display text-xl font-bold tracking-tight">
             <span className="truncate">{a.name}</span>
             <span className="truncate text-xs font-medium text-primary-foreground/75">
@@ -6419,7 +6419,7 @@ function ApplicantViewScreen({
                 className={cn(
                   "flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors",
                   active
-                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                    ? "border-primary bg-primary-strong text-primary-foreground shadow-sm"
                     : "border-border bg-card text-foreground hover:bg-muted/60",
                 )}
               >
@@ -13504,7 +13504,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     {iv.time}
                                     {iv.endTime ? ` – ${iv.endTime}` : ""}
                                   </p>
-                                  <span className="shrink-0 rounded-md bg-primary px-2 py-0.5 text-[0.62rem] font-semibold leading-4 text-primary-foreground">
+                                  <span className="shrink-0 rounded-md bg-primary-strong px-2 py-0.5 text-[0.62rem] font-semibold leading-4 text-primary-foreground">
                                     {iv.mode === "Virtual" ? "Online" : "On-site"}
                                   </span>
                                 </div>
@@ -14309,7 +14309,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 <DialogContent className="max-h-[92vh] sm:max-w-3xl [&>div]:overflow-x-hidden">
                   <DialogHeader className="gap-3">
                     <div className="flex items-start gap-3 pr-8">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-strong text-primary-foreground shadow-sm">
                         <CalendarClock className="h-5 w-5" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -14529,7 +14529,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 className={cn(
                                   "flex shrink-0 cursor-pointer items-baseline gap-1 rounded-full border px-2.5 py-1.5 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-50",
                                   selected
-                                    ? "border-primary bg-primary font-semibold text-primary-foreground shadow-sm"
+                                    ? "border-primary bg-primary-strong font-semibold text-primary-foreground shadow-sm"
                                     : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5",
                                   i === 0 && !selected && "border-primary/30",
                                 )}
@@ -14601,7 +14601,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 className={cn(
                                   "flex min-w-0 cursor-pointer items-center justify-between gap-1 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
                                   selected
-                                    ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                                    ? "border-primary bg-primary-strong text-primary-foreground shadow-sm"
                                     : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/5",
                                 )}
                               >
@@ -14703,7 +14703,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 className={cn(
                                   "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
                                   selected
-                                    ? "bg-primary text-primary-foreground"
+                                    ? "bg-primary-strong text-primary-foreground"
                                     : "bg-muted text-muted-foreground",
                                 )}
                               >
@@ -16524,7 +16524,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                 : null;
               return (
                 <>
-                  <div className="flex items-center justify-between gap-3 bg-primary px-5 py-3.5 text-primary-foreground">
+                  <div className="flex items-center justify-between gap-3 bg-primary-strong px-5 py-3.5 text-primary-foreground">
                     <DialogTitle className="font-display text-xl font-semibold tracking-wide text-primary-foreground">
                       Applicant Profile
                     </DialogTitle>
@@ -16705,7 +16705,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             className={cn(
                               "flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[0.7rem] font-semibold transition-colors",
                               active
-                                ? "border-primary bg-primary text-primary-foreground"
+                                ? "border-primary bg-primary-strong text-primary-foreground"
                                 : "border-border bg-card text-foreground hover:bg-muted/60",
                             )}
                           >
@@ -17570,7 +17570,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             <>
               <DialogHeader>
                 <div className="flex items-start gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary-strong text-primary-foreground">
                     <FileText className="h-5 w-5" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -17588,7 +17588,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               {/* Applicant strip — avatar, role, status + resume file actions */}
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-4">
                 <Avatar className="h-12 w-12 shrink-0">
-                  <AvatarFallback className="bg-primary text-base font-semibold text-primary-foreground">
+                  <AvatarFallback className="bg-primary-strong text-base font-semibold text-primary-foreground">
                     {initials(review.name)}
                   </AvatarFallback>
                 </Avatar>
@@ -18153,7 +18153,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     <FileText className="mr-1.5 h-3.5 w-3.5" /> Notes
                     {zoomNotes.trim().length > 0 && zoomNotes === zoomNotesSaved && (
                       <span
-                        className="ml-1.5 rounded-full bg-primary px-1.5 text-[0.65rem] font-bold text-primary-foreground"
+                        className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[0.65rem] font-bold text-primary-foreground"
                         title="Notes saved"
                       >
                         ✓
@@ -18288,7 +18288,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     >
                       <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Chat
                       {zoomChatUnread > 0 && (
-                        <span className="ml-1.5 rounded-full bg-primary px-1.5 text-[0.65rem] font-bold text-primary-foreground">
+                        <span className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[0.65rem] font-bold text-primary-foreground">
                           {zoomChatUnread > 9 ? "9+" : zoomChatUnread}
                         </span>
                       )}
@@ -18344,7 +18344,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   className={
                                     "max-w-[85%] rounded-lg px-2.5 py-1.5 text-xs " +
                                     (m.self
-                                      ? "bg-primary text-primary-foreground"
+                                      ? "bg-primary-strong text-primary-foreground"
                                       : "bg-muted text-foreground")
                                   }
                                 >

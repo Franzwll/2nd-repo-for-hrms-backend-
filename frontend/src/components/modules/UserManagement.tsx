@@ -578,19 +578,19 @@ export function UserManagement() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-6">
         <TabsList>
           <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             value="users"
           >
             <Users className="h-3.5 w-3.5" /> User List
           </TabsTrigger>
           <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             value="matrix"
           >
             <ShieldCheck className="h-3.5 w-3.5" /> Permission Matrix
           </TabsTrigger>
           <TabsTrigger
-            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             value="auth"
           >
             <KeyRound className="h-3.5 w-3.5" /> Session Policy

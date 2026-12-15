@@ -1183,7 +1183,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                                     {requiresDocument(r) && !r.hasFulfillment ? (
                                       <Button
                                         size="sm"
-                                        className="bg-primary text-primary-foreground"
+                                        className="bg-primary-strong text-primary-foreground"
                                         onClick={() => openFulfill(r)}
                                       >
                                         <Upload className="mr-2 h-4 w-4" /> Attach &amp; release
@@ -1191,7 +1191,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                                     ) : (
                                       <Button
                                         size="sm"
-                                        className="bg-primary text-primary-foreground"
+                                        className="bg-primary-strong text-primary-foreground"
                                         onClick={() => void releaseRow(r)}
                                       >
                                         <Send className="mr-2 h-4 w-4" /> Release
@@ -1223,7 +1223,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                                 ) : r.status === "For Fulfillment" ? (
                                   <Button
                                     size="sm"
-                                    className="bg-primary text-primary-foreground"
+                                    className="bg-primary-strong text-primary-foreground"
                                     onClick={() => openFulfill(r)}
                                   >
                                     <Upload className="mr-2 h-4 w-4" /> Fulfill / Upload

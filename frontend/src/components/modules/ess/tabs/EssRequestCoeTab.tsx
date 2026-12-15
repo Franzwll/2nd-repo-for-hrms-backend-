@@ -261,7 +261,7 @@ export function EssRequestCoeTab() {
                     type="submit"
                     size="sm"
                     disabled={submitting}
-                    className="gap-1.5 bg-primary text-primary-foreground font-semibold text-xs shadow-xs"
+                    className="gap-1.5 bg-primary-strong text-primary-foreground font-semibold text-xs shadow-xs"
                   >
                     <Send className="h-3.5 w-3.5" /> {submitting ? "Submitting..." : "Submit Request"}
                   </Button>

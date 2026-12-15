@@ -722,26 +722,26 @@ export function OrgChartModule({ role = "admin" }: { role?: Role }) {
           <TabsList>
             <TabsTrigger
               value="org"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <GitBranch className="mr-1.5 h-4 w-4" /> Org Chart
             </TabsTrigger>
             <TabsTrigger
               value="employees"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <Users className="mr-1.5 h-4 w-4" /> Employee List
             </TabsTrigger>
             <TabsTrigger
               value="promotions"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <TrendingUp className="mr-1.5 h-4 w-4" /> Promotion Requests
             </TabsTrigger>
             {role === "superadmin" && (
               <TabsTrigger
                 value="logs"
-                className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+                className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
               >
                 <History className="mr-1.5 h-4 w-4" /> Lifecycle Logs
               </TabsTrigger>
@@ -2271,7 +2271,7 @@ function EmployeeListManager({
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-3">
                       <Avatar className="h-11 w-11">
-                        <AvatarFallback className="bg-primary text-primary-foreground font-semibold">
+                        <AvatarFallback className="bg-primary-strong text-primary-foreground font-semibold">
                           {initialsOf(viewingEmpInfo.name)}
                         </AvatarFallback>
                       </Avatar>
@@ -3958,25 +3958,25 @@ export function DeptPosModule({ role = "admin" }: { role?: Role }) {
           <TabsList>
             <TabsTrigger
               value="depts"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <Building2 className="mr-1.5 h-4 w-4" /> Departments
             </TabsTrigger>
             <TabsTrigger
               value="positions"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <Briefcase className="mr-1.5 h-4 w-4" /> Positions
             </TabsTrigger>
             <TabsTrigger
               value="salary"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <DollarSign className="mr-1.5 h-4 w-4" /> Salary Grade Management
             </TabsTrigger>
             <TabsTrigger
               value="reqs"
-              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
+              className="rounded-lg px-4 py-2 text-xs font-semibold transition-all data-[state=active]:bg-primary-strong data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm cursor-pointer"
             >
               <Send className="mr-1.5 h-4 w-4" /> Requisitions
             </TabsTrigger>

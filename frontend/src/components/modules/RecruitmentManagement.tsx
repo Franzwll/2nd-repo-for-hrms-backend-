@@ -9229,7 +9229,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               {/* Applicant strip — mirrors the Review dialog header */}
               <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-4">
                 <Avatar className="h-12 w-12 shrink-0">
-                  <AvatarFallback className="bg-primary text-base font-semibold text-primary-foreground">
+                  <AvatarFallback className="bg-primary-strong text-base font-semibold text-primary-foreground">
                     {addInitials(addForm.name || "Applicant")}
                   </AvatarFallback>
                 </Avatar>

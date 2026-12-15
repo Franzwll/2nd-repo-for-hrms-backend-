@@ -110,7 +110,7 @@ function AuditChips({
           onClick={() => onChange(option)}
           className={
             value === option
-              ? "cursor-pointer rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              ? "cursor-pointer rounded-full bg-primary-strong px-2.5 py-1 text-[11px] font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
               : "cursor-pointer rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
           }
         >
@@ -320,7 +320,7 @@ function SuperAdminDashboard() {
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 activeView === "dashboard"
-                  ? "bg-primary text-primary-foreground shadow-xs"
+                  ? "bg-primary-strong text-primary-foreground shadow-xs"
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
               )}
             >
@@ -335,7 +335,7 @@ function SuperAdminDashboard() {
               className={cn(
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
                 activeView === "announcement"
-                  ? "bg-primary text-primary-foreground shadow-xs"
+                  ? "bg-primary-strong text-primary-foreground shadow-xs"
                   : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
               )}
             >
@@ -448,7 +448,7 @@ function SuperAdminDashboard() {
                           onClick={() => setRange(option.id)}
                           className={
                             range === option.id
-                              ? "cursor-pointer rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                              ? "cursor-pointer rounded-md bg-primary-strong px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                               : "cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                           }
                         >
