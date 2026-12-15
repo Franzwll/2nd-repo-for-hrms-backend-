@@ -1,0 +1,136 @@
+name: hrms
+
+# Two published stacks on one VPS, sharing one MySQL container and one NLP service:
+#   production: hrms1 (frontend) + api-hrms1 (backend)      -> database hotel_hr
+#   test:       testhrms1 (frontend) + testapi-hrms1 (backend) -> database hotel_hr_test
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-hotel_hr}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env.production}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # Creates the empty hotel_hr_test database on first initialization.
+      - ./deploy/init-databases.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  nlp:
+    build:
+      context: ./nlp-service
+      dockerfile: ../deploy/Dockerfile.nlp
+    restart: unless-stopped
+    env_file: deploy/.env.production
+    volumes:
+      - nlp_data:/app/app/data
+
+  backend:
+    build:
+      context: ./backend-laravel
+      dockerfile: ../deploy/Dockerfile.backend
+    restart: unless-stopped
+    env_file: deploy/.env.production
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: ${DB_DATABASE:-hotel_hr}
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env.production}
+      NLP_SERVICE_URL: http://nlp:8000
+      APP_URL: https://api-hrms1.oxfordsuitesmakati.io
+      FRONTEND_URL: https://hrms1.oxfordsuitesmakati.io
+      CORS_ALLOWED_ORIGINS: https://hrms1.oxfordsuitesmakati.io
+    # Set RUN_MIGRATIONS=true in deploy/.env.production for the first deploy only.
+    command: >
+      sh -c 'if [ "$$RUN_MIGRATIONS" = "true" ]; then php artisan migrate --force && php artisan storage:link || true; fi; exec apache2-foreground'
+    volumes:
+      - backend_storage:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nlp:
+        condition: service_started
+
+  backend-test:
+    build:
+      context: ./backend-laravel
+      dockerfile: ../deploy/Dockerfile.backend
+    restart: unless-stopped
+    env_file: deploy/.env.production
+    environment:
+      APP_KEY: ${APP_KEY_TEST:?set APP_KEY_TEST in deploy/.env.production}
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: hotel_hr_test
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in deploy/.env.production}
+      NLP_SERVICE_URL: http://nlp:8000
+      APP_URL: https://testapi-hrms1.oxfordsuitesmakati.io
+      FRONTEND_URL: https://testhrms1.oxfordsuitesmakati.io
+      CORS_ALLOWED_ORIGINS: https://testhrms1.oxfordsuitesmakati.io
+      # Database is imported from the XAMPP dump, so migrations stay off.
+      RUN_MIGRATIONS: "false"
+    command: >
+      sh -c 'if [ "$$RUN_MIGRATIONS" = "true" ]; then php artisan migrate --force && php artisan storage:link || true; fi; exec apache2-foreground'
+    volumes:
+      - backend_storage_test:/var/www/html/storage
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nlp:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../deploy/Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-https://api-hrms1.oxfordsuitesmakati.io/api/v1}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  frontend-test:
+    build:
+      context: ./frontend
+      dockerfile: ../deploy/Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: https://testapi-hrms1.oxfordsuitesmakati.io/api/v1
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      - backend-test
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - frontend-test
+      - backend
+      - backend-test
+      - nlp
+
+volumes:
+  mysql_data:
+  backend_storage:
+  backend_storage_test:
+  nlp_data:
+  caddy_data:
+  caddy_config:

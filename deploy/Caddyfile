@@ -1,0 +1,19 @@
+hrms1.oxfordsuitesmakati.io {
+	reverse_proxy frontend:3000
+}
+
+api-hrms1.oxfordsuitesmakati.io {
+	reverse_proxy backend:80
+}
+
+testhrms1.oxfordsuitesmakati.io {
+	reverse_proxy frontend-test:3000
+}
+
+testapi-hrms1.oxfordsuitesmakati.io {
+	reverse_proxy backend-test:80
+}
+
+nlp-hrms1.oxfordsuitesmakati.io {
+	reverse_proxy nlp:8000
+}

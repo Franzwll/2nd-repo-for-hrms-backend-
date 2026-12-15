@@ -11,6 +11,8 @@ nlp-service/uvicorn_*.log
 .agent
 .agents/
 skills-lock.json
+# Local database dump for Hostinger migration (contains real user data)
+database/hotel_hr-xampp-dump.sql
 
 # Laravel 4 specific
 bootstrap/compiled.php
