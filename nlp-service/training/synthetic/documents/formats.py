@@ -72,9 +72,9 @@ def render_file(row: dict, clean_pdf: bytes, seed: int) -> tuple[bytes, dict]:
         }
 
     if file_format == "phone_photo":
-        # The planner can draw quality "clean" for a photo; the least degraded
-        # photo preset (mild) stands in for it.
-        preset_level = "mild" if quality == "clean" else quality
+        if quality == "clean":
+            raise ValueError("phone_photo has no clean preset")
+        preset_level = quality
         preset = PHOTO_PRESETS[preset_level]
         first_page = rasterize_pdf(clean_pdf, dpi=150)[0]
         photo, effects = apply_photo(

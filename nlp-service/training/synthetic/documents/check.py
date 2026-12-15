@@ -4,9 +4,12 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from training.synthetic.documents.doc_catalog import SIGNATORIES
+from training.synthetic.documents.layouts import format_issue_date
 from training.synthetic.render.pdf_backend import extract_pdf_text
 
 _TOKEN_RE = re.compile(r"[^\W\d_]+", re.UNICODE)
+_VALUE_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
 
 def normalize(text: str) -> str:
@@ -16,6 +19,33 @@ def normalize(text: str) -> str:
 
 def _tokens(text: str) -> list[str]:
     return _TOKEN_RE.findall(normalize(text))
+
+
+def _value_tokens(text: str) -> list[str]:
+    return _VALUE_TOKEN_RE.findall(normalize(text))
+
+
+def _sequence_spans(tokens: list[str], needle: list[str]) -> list[tuple[int, int]]:
+    if not needle:
+        return []
+    return [
+        (start, start + len(needle))
+        for start in range(len(tokens) - len(needle) + 1)
+        if tokens[start : start + len(needle)] == needle
+    ]
+
+
+def _contains_unexplained(
+    tokens: list[str], needle: list[str], explained_spans: list[tuple[int, int]]
+) -> bool:
+    """True when needle occurs outside every span of another printed fact."""
+    for start, end in _sequence_spans(tokens, needle):
+        if not any(
+            span_start <= start and end <= span_end
+            for span_start, span_end in explained_spans
+        ):
+            return True
+    return False
 
 
 def _name_parts(resume_name: str) -> tuple[str | None, str | None, str | None]:
@@ -60,6 +90,33 @@ def missing_facts(extracted: str, row: dict) -> list[str]:
     return missing
 
 
+def _without_printed_meta(extracted: str, row: dict) -> str:
+    """Remove reference number, issue-date forms, and signatory from text."""
+    style = row.get("style") or {}
+    removals: list[str] = []
+    if style.get("reference_no"):
+        removals.append(str(style["reference_no"]))
+    issue_date = style.get("issue_date")
+    if issue_date:
+        for date_style in ("iso", "mon_yyyy", "month_yyyy", "mm_yyyy"):
+            try:
+                removals.append(format_issue_date(str(issue_date), date_style))
+            except ValueError:
+                continue
+    signatory = style.get("signatory")
+    if signatory:
+        removals.append(str(signatory))
+        for candidate in SIGNATORIES.get(row.get("split", ""), ()):
+            if candidate.name == signatory:
+                removals.append(candidate.title_by_kind.get(row.get("kind", ""), ""))
+                break
+    cleaned = normalize(extracted)
+    for value in removals:
+        if value:
+            cleaned = cleaned.replace(normalize(value), " ")
+    return cleaned
+
+
 def absent_violations(extracted: str, row: dict) -> list[str]:
     """Return resume values that must not appear in the extracted text."""
     mutation = row.get("mutation") or {}
@@ -67,8 +124,9 @@ def absent_violations(extracted: str, row: dict) -> list[str]:
     if group not in ("discrepancy", "unable"):
         return []
 
-    normalized = normalize(extracted)
-    present_tokens = set(_tokens(extracted))
+    normalized = _without_printed_meta(extracted, row)
+    present_tokens = set(_tokens(normalized))
+    cleaned_tokens = _value_tokens(normalized)
     resume_facts = row.get("resume_facts") or {}
     violations: list[str] = []
     for field in mutation.get("fields") or []:
@@ -88,7 +146,17 @@ def absent_violations(extracted: str, row: dict) -> list[str]:
         if value is None:
             continue
         text = str(value)
-        if text and normalize(text) in normalized:
+        needle = _value_tokens(text)
+        if not needle:
+            continue
+        explained: list[tuple[int, int]] = []
+        for other_field, other_value in (row.get("facts") or {}).items():
+            if other_field == field:
+                continue
+            explained.extend(
+                _sequence_spans(cleaned_tokens, _value_tokens(str(other_value)))
+            )
+        if _contains_unexplained(cleaned_tokens, needle, explained):
             violations.append(text)
     return violations
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 import random
 
 from training.synthetic.catalog import (
@@ -27,9 +27,11 @@ from training.synthetic.documents.facts import DocApplicant
 from training.synthetic.documents.mutations import (
     MUTATIONS,
     MutationNotApplicable,
+    _parse_month,
     apply_mutation,
 )
 from training.synthetic.formatting import format_date, format_name
+from training.synthetic.render.jobs import rng_for
 
 COVERAGE_WEIGHTS: dict[str, float] = {"full": 0.40, "partial": 0.35, "none": 0.25}
 MUTATION_GROUP_WEIGHTS: dict[str, float] = {
@@ -299,6 +301,19 @@ def _format_extension(rng: random.Random) -> tuple[str, str]:
     return file_format, extension
 
 
+def _corrected_quality(
+    file_format: str, planned_quality: str, quality_rng: random.Random
+) -> str:
+    """Native is always clean; phone draws mild/medium/heavy renormalized."""
+    if file_format == "native_pdf":
+        return "clean"
+    if file_format == "phone_photo":
+        levels = ("mild", "medium", "heavy")
+        weights = [DOC_QUALITY_WEIGHTS[level] for level in levels]
+        return quality_rng.choices(levels, weights=weights)[0]
+    return planned_quality
+
+
 def _issue_date(kind: str, facts_iso: dict[str, str], rng: random.Random) -> str:
     """Pick a plausible issue date from the document's own date facts."""
     if kind == "coe":
@@ -317,6 +332,30 @@ def _issue_date(kind: str, facts_iso: dict[str, str], rng: random.Random) -> str
         else:
             year, month = int(raw), rng.randint(1, 12)
     return date(year, month, rng.randint(1, 28)).isoformat()
+
+
+def _derive_issue_date(kind: str, printed_facts: dict, rng: random.Random) -> str:
+    """Issue date derived from the document's own printed facts."""
+    if kind in ("diploma", "tor"):
+        year = int(printed_facts["END_YEAR"])
+        return date(year, rng.choice((5, 6, 7, 8)), rng.randint(1, 28)).isoformat()
+    if kind == "credential":
+        year = int(printed_facts["YEAR"])
+        return date(year, rng.randint(1, 12), rng.randint(1, 28)).isoformat()
+    end = str(printed_facts["END"])
+    if end.casefold() == "present":
+        return (REFERENCE_DATE - timedelta(days=rng.randint(1, 60))).isoformat()
+    parsed = _parse_month(end)
+    if parsed is None:
+        raise ValueError(f"Cannot parse printed END date: {end!r}")
+    year, month = parsed
+    return (date(year, month, 1) + timedelta(days=rng.randint(1, 60))).isoformat()
+
+
+def _discard_reference_draw(rng: random.Random, reference_no: str) -> str:
+    """Consume the old reference-number draw so other draws do not shift."""
+    rng.randint(1000, 9999)
+    return reference_no
 
 
 def _document_row(
@@ -338,7 +377,8 @@ def _document_row(
     spec = MUTATIONS[tag]
 
     file_format, extension = _format_extension(rng)
-    quality_level = _draw(rng, DOC_QUALITY_WEIGHTS)
+    planned_quality = _draw(rng, DOC_QUALITY_WEIGHTS)
+    quality_level = planned_quality
     if tag == "heavy_blur":
         quality_level = "heavy"
         if file_format == "native_pdf":
@@ -348,11 +388,20 @@ def _document_row(
                 if file_format == "scanned_pdf"
                 else _draw(rng, PHOTO_EXTENSION_WEIGHTS)
             )
+    else:
+        quality_level = _corrected_quality(
+            file_format,
+            planned_quality,
+            rng_for(seed, f"{applicant.id}-{kind}-{number}", "quality"),
+        )
 
     signatory = rng.choice(SIGNATORIES[applicant.split])
-    issue_date = _issue_date(kind, facts_iso, rng)
+    _issue_date(kind, facts_iso, rng)  # discarded: keeps later draws unchanged
+    rng.randint(1000, 9999)  # discarded old reference draw, see _issue_date
+    issue_rng = rng_for(seed, f"{applicant.id}-{kind}-{number}", "issue_date")
+    issue_date = _derive_issue_date(kind, facts, issue_rng)
     reference_no = (
-        f"{kind[:3].upper()}-{issue_date[:4]}-{rng.randint(1000, 9999)}"
+        f"{kind[:3].upper()}-{issue_date[:4]}-{issue_rng.randint(1000, 9999)}"
     )
 
     return {
@@ -390,15 +439,26 @@ def _unclaimed_document(
     applicant: DocApplicant,
     number: int,
     rng: random.Random,
+    seed: int,
 ) -> dict:
     kind = rng.choice(("coe", "credential"))
     name_format = rng.choice(NAME_FORMATS)
     date_style = rng.choice(DATE_STYLES)
     facts, facts_iso = _unclaimed_facts(kind, applicant, name_format, date_style, rng)
     file_format, extension = _format_extension(rng)
-    quality_level = _draw(rng, DOC_QUALITY_WEIGHTS)
+    planned_quality = _draw(rng, DOC_QUALITY_WEIGHTS)
+    quality_level = _corrected_quality(
+        file_format,
+        planned_quality,
+        rng_for(seed, f"{applicant.id}-{kind}-{number}", "quality"),
+    )
     signatory = rng.choice(SIGNATORIES[applicant.split])
-    issue_date = _issue_date(kind, facts_iso, rng)
+    _issue_date(kind, facts_iso, rng)  # discarded: keeps later draws unchanged
+    issue_rng = rng_for(seed, f"{applicant.id}-{kind}-{number}", "issue_date")
+    issue_date = _derive_issue_date(kind, facts, issue_rng)
+    reference_no = (
+        f"{kind[:3].upper()}-{issue_date[:4]}-{issue_rng.randint(1000, 9999)}"
+    )
 
     return {
         "doc_id": f"{applicant.id}-{kind}-{number}",
@@ -425,7 +485,7 @@ def _unclaimed_document(
             "name_format": name_format,
             "date_style": date_style,
             "signatory": signatory.name,
-            "reference_no": f"{kind[:3].upper()}-{issue_date[:4]}-{rng.randint(1000, 9999)}",
+            "reference_no": _discard_reference_draw(rng, reference_no),
             "issue_date": issue_date,
         },
     }
@@ -461,7 +521,7 @@ def plan_applicant(applicant: DocApplicant, seed: int) -> tuple[dict, list[dict]
         and len(documents) < MAX_DOCUMENTS
         and rng.random() < UNCLAIMED_RATE
     ):
-        documents.append(_unclaimed_document(applicant, len(documents) + 1, rng))
+        documents.append(_unclaimed_document(applicant, len(documents) + 1, rng, seed))
 
     outcome = applicant.resume_only_outcome
     if any(row["mutation"]["group"] == "discrepancy" for row in documents):

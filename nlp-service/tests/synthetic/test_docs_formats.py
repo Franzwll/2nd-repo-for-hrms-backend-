@@ -62,6 +62,11 @@ def test_native_pdf_requires_clean_quality():
         render_file(_row(quality="mild"), _clean_pdf(), seed=42)
 
 
+def test_phone_photo_clean_quality_raises():
+    with pytest.raises(ValueError):
+        render_file(_row("phone_photo", "clean", "jpg"), _clean_pdf(pages=1), seed=42)
+
+
 def test_scanned_pdf_keeps_page_count_and_has_no_text_layer():
     clean = _clean_pdf(pages=2)
     data, effects = render_file(_row("scanned_pdf", "medium"), clean, seed=42)

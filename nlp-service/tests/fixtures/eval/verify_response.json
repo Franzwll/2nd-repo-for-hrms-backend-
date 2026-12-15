@@ -1,0 +1,69 @@
+{
+  "success": true,
+  "document_type": "Certificate",
+  "verification_status": "VERIFIED",
+  "checks": {
+    "degree": {
+      "resume_value": "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent",
+      "document_value": "Diploma in Commercial Cookery & Stewarding ng San Lorenzo Vocational Ce",
+      "normalized_resume": "diploma in commercial cookery & stewarding, san lorenzo vocational cent",
+      "normalized_document": "diploma in commercial cookery & stewarding ng san lorenzo vocational ce",
+      "match_method": "degree_level",
+      "result": "MATCH"
+    },
+    "institution": {
+      "resume_value": null,
+      "document_value": null,
+      "normalized_resume": null,
+      "normalized_document": null,
+      "match_method": "unable",
+      "result": "UNABLE_TO_EXTRACT"
+    }
+  },
+  "summary": "All 1 comparable field(s) on the educational certificate match the resume claims. Institution could not be compared because the resume carries no equivalent value.",
+  "extracted_document_profile": {
+    "name": "Academic Diploma",
+    "organizations": [],
+    "job_titles_raw": [],
+    "education": [
+      "Diploma in Commercial Cookery & Stewarding ng San Lorenzo Vocational Ce"
+    ],
+    "certifications_raw": [],
+    "work_history": [],
+    "sections_detected": [
+      "education"
+    ],
+    "estimated_years_experience": 0.0,
+    "document_claims": {
+      "degree": "Diploma in Commercial Cookery & Stewarding ng San Lorenzo Vocational Ce",
+      "institution": null
+    }
+  },
+  "text_extraction": {
+    "method": "pypdfium2",
+    "pages": 1,
+    "extension": ".pdf",
+    "character_count": 273
+  },
+  "stage_events": [
+    {
+      "stage": "extract",
+      "status": "ok",
+      "duration_ms": 58,
+      "detail": {
+        "method": "pypdfium2",
+        "pages": 1,
+        "extension": ".pdf"
+      }
+    },
+    {
+      "stage": "verify",
+      "status": "ok",
+      "duration_ms": 669,
+      "detail": {
+        "doc_type": "Certificate",
+        "verification_status": "VERIFIED"
+      }
+    }
+  ]
+}

@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
+from training.synthetic.catalog import REFERENCE_DATE
 from training.synthetic.documents.doc_catalog import DOC_LAYOUT_POOLS, DOC_KINDS
 from training.synthetic.documents.facts import load_doc_applicants
-from training.synthetic.documents.mutations import MUTATIONS
+from training.synthetic.documents.mutations import MUTATIONS, _parse_month
 from training.synthetic.documents.planner import build_plan
 from training.synthetic.generate_profiles import generate_profiles
 from training.synthetic.plan_documents import main
@@ -243,3 +245,37 @@ def test_cli_writes_both_plan_files(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "by kind" in printed
     assert "by coverage" in printed
+
+
+def test_issue_dates_follow_printed_facts(plan_300):
+    _, _, documents = plan_300
+    for row in documents:
+        issue = date.fromisoformat(row["style"]["issue_date"])
+        assert row["style"]["reference_no"].split("-")[1] == str(issue.year), row["doc_id"]
+        facts = row["facts"]
+        if row["kind"] in ("diploma", "tor"):
+            assert issue.year == int(facts["END_YEAR"]), row["doc_id"]
+            assert 5 <= issue.month <= 8, row["doc_id"]
+        elif row["kind"] == "credential":
+            assert issue.year == int(facts["YEAR"]), row["doc_id"]
+        else:
+            end = facts["END"]
+            if end.casefold() == "present":
+                assert REFERENCE_DATE - timedelta(days=60) <= issue <= REFERENCE_DATE, row[
+                    "doc_id"
+                ]
+            else:
+                year, month = _parse_month(end)
+                start = date(year, month, 1)
+                assert start + timedelta(days=1) <= issue <= start + timedelta(days=60), row[
+                    "doc_id"
+                ]
+
+
+def test_native_and_phone_quality_rules(plan_300):
+    _, _, documents = plan_300
+    for row in documents:
+        if row["file_format"] == "native_pdf":
+            assert row["quality_level"] == "clean", row["doc_id"]
+        if row["file_format"] == "phone_photo":
+            assert row["quality_level"] != "clean", row["doc_id"]

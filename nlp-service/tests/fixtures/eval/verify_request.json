@@ -1,0 +1,50 @@
+{
+  "file": {
+    "filename": "app_0006-diploma-1.pdf"
+  },
+  "doc_type": "Certificate",
+  "resume_profile": {
+    "personal_information": {
+      "name": "Full Name: Valerie De Guzman",
+      "email": "valeriedeguzman560@example.com",
+      "phone": "0977-555-3613",
+      "address": "Zero-Incident Safety Commendation (2021)"
+    },
+    "education": [
+      "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent"
+    ],
+    "work_experience": [
+      {
+        "job_title": "Housekeeping Attendant",
+        "company": null,
+        "location": null,
+        "period": null,
+        "recognized_role": true
+      }
+    ],
+    "skills": [
+      "Chemical Safety",
+      "Cooking",
+      "Housekeeping Operations",
+      "Linen Handling",
+      "Public Area Cleaning",
+      "Room Turnover"
+    ],
+    "certifications": [
+      "TESDA Housekeeping NC II"
+    ],
+    "unrecognized_certifications": [],
+    "estimated_years_experience": 0.0,
+    "estimated_experience_months": 0,
+    "job_roles": {
+      "recognized": [
+        "Housekeeping Attendant"
+      ],
+      "unrecognized": []
+    },
+    "unrecognized_skills": [
+      "Breakfast Buffet Refill Pacing",
+      "Ice Machine Descaling"
+    ]
+  }
+}
