@@ -149,27 +149,32 @@ has("routes/employee/index.tsx", "dark:text-slate-400", "Employee shift slate da
 has("routes/superadmin/index.tsx", "bg-primary-strong px-2.5", "Dashboard range toggle solid strong");
 has("routes/employee/index.tsx", "w-full bg-primary-strong text-xs", "Employee Wall of Fame CTA solid strong");
 
-// Typography: no arbitrary micro rems / 15px / off-standard tracking outside brand logo lockup
+// Typography: arbitrary text sizes must be on the standard scale (allowlist, not banned list)
 {
-  const banned = ["text-[0.55rem]", "text-[0.56rem]", "text-[0.58rem]", "text-[0.6rem]", "text-[0.62rem]", "text-[0.65rem]", "text-[0.66rem]", "text-[0.68rem]", "text-[0.7rem]", "text-[0.72rem]", "text-[0.8rem]", "text-[0.84rem]", "text-[1.45rem]", "text-[1.55rem]", "text-[1.65rem]", "text-[1.8rem]", "text-[1.95rem]", "text-[2rem]", "text-[3.75rem]", "text-[5.25rem]", "text-[15px]", "tracking-[0.16em]", "tracking-[0.22em]", "tracking-[0.2em]"];
+  const allowedPx = new Set(["10", "11", "13", "32", "60", "84"]);
+  const bannedTracking = ["tracking-[0.12em]", "tracking-[0.14em]", "tracking-[0.16em]", "tracking-[0.2em]", "tracking-[0.22em]"];
   const hits = [];
   const walk = (dir) => {
     for (const name of readdirSync(dir)) {
       const p = resolve(dir, name);
       if (statSync(p).isDirectory()) walk(p);
-      else if (/\.(tsx|ts)$/.test(name)) {
+      else if (/\.(tsx|ts)$/.test(name) && name !== "routeTree.gen.ts") {
         const norm = p.split("\\").join("/");
-        if (norm.includes("brand/Logo")) continue;
+        if (norm.endsWith("brand/Logo.tsx")) continue;
         const src = readFileSync(p, "utf8");
-        for (const b of banned) if (src.includes(b)) hits.push(`${norm.split("/src/")[1]} :: ${b}`);
+        for (const m of src.matchAll(/text-\[(\d+(?:\.\d+)?)(px|rem)\]/g)) {
+          if (m[2] === "rem" || !allowedPx.has(m[1])) hits.push(`${norm.split("/src/")[1]} :: ${m[0]}`);
+        }
+        for (const b of bannedTracking) if (src.includes(b)) hits.push(`${norm.split("/src/")[1]} :: ${b}`);
       }
     }
   };
   walk(root);
-  console.log(`${hits.length ? "FAIL" : "PASS"} Typography micro-size normalization (${hits.length} banned hits)`);
+  console.log(`${hits.length ? "FAIL" : "PASS"} Typography arbitrary-size allowlist (${hits.length} off-scale hits)`);
   if (hits.length) console.log("  " + hits.slice(0, 8).join("\n  "));
   if (hits.length) failures++;
 }
+has("styles.css", "font-size: 0.6875rem", "Eyebrow utility size standard");
 has("components/ui/report-menu.tsx", 'label = "Generate report"', "Report button sentence case");
 has("routes/_landing/about.tsx", "tracking-tight md:text-5xl", "About H1 standard scale");
 has("routes/_landing/jobs.$jobId.tsx", "max-w-[68ch]", "Job detail measure cap");

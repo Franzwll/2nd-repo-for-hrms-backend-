@@ -319,7 +319,7 @@ function SystemLogo({ size = "sm", showText = false }: { size?: "sm" | "lg"; sho
       </span>
       {showText && (
         <span className="flex flex-col leading-none">
-          <span className="font-display text-base font-bold uppercase tracking-[0.14em] text-foreground">
+          <span className="font-display text-base font-bold uppercase tracking-[0.18em] text-foreground">
             HRMS
           </span>
           <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">

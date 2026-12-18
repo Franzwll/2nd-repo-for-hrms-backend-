@@ -176,7 +176,7 @@ export function NotFoundPage() {
         <h1 className="mb-2.5 text-balance font-display text-2xl font-semibold leading-tight text-foreground sm:text-[32px]">
           We can't find that page
         </h1>
-        <p className="mb-7 max-w-[420px] text-pretty text-sm leading-relaxed text-muted-foreground sm:text-[0.95rem]">
+        <p className="mb-7 max-w-[420px] text-pretty text-sm leading-relaxed text-muted-foreground sm:text-base">
           The page you're looking for doesn't exist or has been moved. Let's get you back on track.
         </p>
 

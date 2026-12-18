@@ -808,19 +808,19 @@ export function ProfilePage({ role }: { role: Role }) {
                               Cancel
                             </Button>
                             <Button
-                              className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
+                              className="cursor-pointer shadow-sm bg-primary-strong hover:bg-primary-strong/90"
                               onClick={() => {
                                 setProfile(draft);
                                 setEditing(false);
                                 toast.success("Profile details saved successfully");
                               }}
                             >
-                              Save Changes
+                              Save changes
                             </Button>
                           </>
                         ) : (
                           <Button
-                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
+                            className="cursor-pointer shadow-sm bg-primary-strong hover:bg-primary-strong/90"
                             onClick={() => {
                               setDraft(profile);
                               setEditing(true);
@@ -1507,19 +1507,19 @@ export function ProfilePage({ role }: { role: Role }) {
                             Cancel
                           </Button>
                           <Button
-                            className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
+                            className="cursor-pointer shadow-sm bg-primary-strong hover:bg-primary-strong/90"
                             onClick={() => {
                               setProfile(draft);
                               setEditing(false);
                               toast.success("Employee 201 record saved successfully");
                             }}
                           >
-                            Save Changes
+                            Save changes
                           </Button>
                         </>
                       ) : (
                         <Button
-                          className="cursor-pointer shadow-sm bg-primary hover:bg-primary-strong/90"
+                          className="cursor-pointer shadow-sm bg-primary-strong hover:bg-primary-strong/90"
                           onClick={() => {
                             setDraft(profile);
                             setEditing(true);

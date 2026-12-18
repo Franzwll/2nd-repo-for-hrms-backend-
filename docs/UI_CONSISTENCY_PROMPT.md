@@ -252,7 +252,7 @@ per row, `Close`. Anything that does not help the user pick a format is removed.
 />
 
 {/* Single-report module: same trigger, formats straight in the dropdown */}
-<ReportMenu report={buildAuditReport} recordCount={meta.total} label="Generate Report" />
+<ReportMenu report={buildAuditReport} recordCount={meta.total} label="Generate report" />
 ```
 
 The `ReportMenu` component handles everything:

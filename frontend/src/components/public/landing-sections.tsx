@@ -92,7 +92,7 @@ export function StatStrip({
               <span className="mt-1 font-display text-3xl font-semibold text-primary">
                 {stat.value}
               </span>
-              <span className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
+              <span className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
                 {stat.label}
               </span>
             </div>

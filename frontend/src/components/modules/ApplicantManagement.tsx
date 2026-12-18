@@ -13486,7 +13486,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               )}
                             >
                               <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 py-1.5">
-                                <span className="text-[10px] font-bold uppercase leading-none tracking-[0.12em] text-primary">
+                                <span className="text-[10px] font-bold uppercase leading-none tracking-[0.18em] text-primary">
                                   {valid
                                     ? d.toLocaleDateString("en-US", { month: "short" })
                                     : iv.date}
@@ -15129,7 +15129,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                             {a.isActiveBlocked && (
                                               <Badge
                                                 variant="destructive"
-                                                className="h-4 px-1 text-[9px] uppercase font-bold tracking-wider"
+                                                className="h-4 px-1 text-[10px] uppercase font-bold tracking-wider"
                                               >
                                                 Blocked
                                               </Badge>
@@ -15137,7 +15137,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                             {a.isArchived && (
                                               <Badge
                                                 variant="secondary"
-                                                className="h-4 px-1 text-[9px] uppercase font-medium"
+                                                className="h-4 px-1 text-[10px] uppercase font-medium"
                                               >
                                                 Archived
                                               </Badge>
@@ -20194,7 +20194,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />{" "}
                   Result history will be reset
                 </p>
-                <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11.5px]">
+                <ul className="mt-1 list-disc pl-4 space-y-0.5 text-[11px]">
                   <li>
                     The recorded result at the selected stage is deleted, including its score,
                     answers and assessment records.
