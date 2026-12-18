@@ -1898,7 +1898,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               <UserPlus className="h-11 w-11 fill-current" strokeWidth={1.25} />
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 New Hire Onboarding
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1913,7 +1913,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               className="gap-2"
               onClick={() => setReportsOpen(true)}
             >
-              <Download className="h-4 w-4" /> Generate Report
+              <Download className="h-4 w-4" /> Generate report
             </Button>
             <Button
               size="icon"
@@ -2073,7 +2073,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               <span className="block truncate text-xs font-medium text-muted-foreground">
                 {m.label}
               </span>
-              <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+              <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                 {m.value.toLocaleString()}
               </span>
             </span>
@@ -2142,7 +2142,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                         >
                           {s}
                         </span>
-                        <span className="mt-1 max-w-[220px] text-[0.7rem] text-muted-foreground">
+                        <span className="mt-1 max-w-[220px] text-[11px] text-muted-foreground">
                           {stageBlurb[s]}
                         </span>
                       </div>
@@ -2312,13 +2312,13 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                           {worked} {worked === 1 ? "day" : "days"} start working
                                         </span>
                                         {isProbationary && remaining > 0 && (
-                                          <span className="block text-[0.65rem] text-muted-foreground">
+                                          <span className="block text-[11px] text-muted-foreground">
                                             {remaining} {remaining === 1 ? "day" : "days"} to
                                             auto-regularization
                                           </span>
                                         )}
                                         {isProbationary && remaining <= 0 && (
-                                          <span className="block text-[0.65rem] font-medium text-gold-foreground">
+                                          <span className="block text-[11px] font-medium text-gold-foreground">
                                             Probation cap reached — regularization due
                                           </span>
                                         )}
@@ -2338,14 +2338,14 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                     )}
                                   />
                                   {awaiting ? (
-                                    <p className="mt-1 flex items-center gap-1.5 text-[0.7rem] text-gold-foreground">
+                                    <p className="mt-1 flex items-center gap-1.5 text-[11px] text-gold-foreground">
                                       <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                                       Waiting for evaluation
                                     </p>
                                   ) : (
                                     <p
                                       className={cn(
-                                        "mt-1 text-[0.7rem]",
+                                        "mt-1 text-[11px]",
                                         complete ? "text-success" : "text-muted-foreground",
                                       )}
                                     >
@@ -2802,13 +2802,13 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                         <p className="font-display text-base font-semibold leading-tight text-gold-foreground">
                                           Waiting for evaluation
                                         </p>
-                                        <p className="text-[0.7rem] text-muted-foreground">
+                                        <p className="text-[11px] text-muted-foreground">
                                           Sent to Performance — no result yet
                                         </p>
                                       </div>
                                       <Badge
                                         variant="outline"
-                                        className="shrink-0 border-gold/40 bg-gold/10 text-[0.65rem] text-gold-foreground"
+                                        className="shrink-0 border-gold/40 bg-gold/10 text-[11px] text-gold-foreground"
                                       >
                                         In review
                                       </Badge>
@@ -2871,13 +2871,13 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                                         <p className="font-display text-base font-semibold leading-tight">
                                           Ready for performance evaluation
                                         </p>
-                                        <p className="truncate text-[0.7rem] text-muted-foreground">
+                                        <p className="truncate text-[11px] text-muted-foreground">
                                           {selected.name} · {selected.position}
                                         </p>
                                       </div>
                                       <Badge
                                         variant="outline"
-                                        className="shrink-0 border-success/40 bg-success/10 text-[0.65rem] font-medium text-success"
+                                        className="shrink-0 border-success/40 bg-success/10 text-[11px] font-medium text-success"
                                       >
                                         100% complete
                                       </Badge>
@@ -3231,10 +3231,10 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                           <div className="min-w-0">
                             <p className="font-medium">{c.title}</p>
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              <Badge variant="outline" className="text-[0.65rem]">
+                              <Badge variant="outline" className="text-[11px]">
                                 {c.phase ?? "Probationary"}
                               </Badge>
-                              <Badge variant="outline" className="text-[0.65rem]">
+                              <Badge variant="outline" className="text-[11px]">
                                 {c.positions === "all" || !c.positions
                                   ? "All positions"
                                   : `${c.positions.length} position${c.positions.length === 1 ? "" : "s"}`}
@@ -3242,7 +3242,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                               <Badge
                                 variant="outline"
                                 className={cn(
-                                  "text-[0.65rem]",
+                                  "text-[11px]",
                                   (c.status ?? "Active") === "Active"
                                     ? "border-success/30 bg-success/15 text-success"
                                     : "border-border bg-muted text-muted-foreground",
@@ -3825,7 +3825,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                 else setAutoRegDraft(Math.floor(n));
               }}
             />
-            <p className="text-[0.7rem] text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground">
               Also requires a 100% checklist and a requested evaluation.
             </p>
           </div>
@@ -3925,7 +3925,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
               {nameLocked ? (
                 <>
                   <Input value={form.name} readOnly className="bg-muted/50" />
-                  <p className="text-[0.7rem] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground">
                     Accepted applicant — details carried over from assessment.
                   </p>
                 </>
@@ -3937,7 +3937,7 @@ function AdminNewHireOnboarding({ role }: { role: "superadmin" | "admin" }) {
                     onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
                   />
                   {candidateApplicants.length === 0 && (
-                    <p className="text-[0.7rem] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground">
                       No applicants found — enter the candidate's name manually.
                     </p>
                   )}
@@ -4590,7 +4590,7 @@ export function EmployeeOnboarding() {
               <EssPageHeaderIcon page="onboarding" />
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 New Hire Onboarding
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -4602,7 +4602,7 @@ export function EmployeeOnboarding() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button size="sm" variant="outline" className="gap-2">
-                  <Download className="h-4 w-4" /> Generate Report
+                  <Download className="h-4 w-4" /> Generate report
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">

@@ -476,7 +476,7 @@ export function UserManagement() {
             </svg>
           </span>
           <div>
-            <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+            <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
               User Management
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
@@ -565,7 +565,7 @@ export function UserManagement() {
                   <span className="block truncate text-xs font-medium text-muted-foreground">
                     {m.label}
                   </span>
-                  <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                  <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                     {m.value.toLocaleString()}
                   </span>
                 </span>

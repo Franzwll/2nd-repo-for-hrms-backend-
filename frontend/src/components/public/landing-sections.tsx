@@ -233,7 +233,7 @@ export function HiringProcess() {
           return (
             <Reveal key={step.title} delay={index * 70}>
               <div className="relative h-full rounded-lg border border-border bg-card p-5">
-                <span className="text-[0.65rem] font-bold uppercase tracking-[0.18em] text-gold">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">
                   Step {String(index + 1).padStart(2, "0")}
                 </span>
                 <span className="mt-4 grid h-10 w-10 place-items-center rounded-full bg-primary/10 text-primary">

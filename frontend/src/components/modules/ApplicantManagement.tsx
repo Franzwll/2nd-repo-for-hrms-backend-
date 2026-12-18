@@ -613,7 +613,7 @@ function ApplicationHistorySection({
         </h4>
         <div className="flex items-center gap-2">
           {!loading && attempts.length > 0 && (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[0.62rem] font-semibold tabular-nums text-muted-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
               {attempts.length} application{attempts.length === 1 ? "" : "s"}
             </span>
           )}
@@ -699,7 +699,7 @@ function ApplicationHistorySection({
           ))}
         </div>
       ) : attempts.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-[0.7rem] text-muted-foreground">
+        <p className="rounded-lg border border-dashed border-border px-3 py-2.5 text-[11px] text-muted-foreground">
           No applications recorded for this person yet.
         </p>
       ) : (
@@ -717,44 +717,44 @@ function ApplicationHistorySection({
                   )}
                 />
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono text-[0.66rem] font-bold text-muted-foreground">
+                  <span className="font-mono text-[11px] font-bold text-muted-foreground">
                     {row.applicant_code ?? `#${row.applicant_id}`}
                   </span>
                   {row.is_current && (
                     <Badge
                       variant="outline"
-                      className="border-primary/40 text-[0.6rem] text-primary"
+                      className="border-primary/40 text-[10px] text-primary"
                     >
                       Current
                     </Badge>
                   )}
                   {row.stage && (
-                    <Badge variant="secondary" className="text-[0.6rem]">
+                    <Badge variant="secondary" className="text-[10px]">
                       {row.stage}
                     </Badge>
                   )}
                   <span
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[0.62rem] font-semibold capitalize",
+                      "rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize",
                       historyStatusClass(row.status),
                     )}
                   >
                     {row.status || "—"}
                   </span>
-                  <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[0.62rem] font-semibold tabular-nums text-muted-foreground">
+                  <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
                     {fit == null ? "Fit —" : `Fit ${fit}%`}
                   </span>
                 </div>
                 <p className="mt-1 truncate text-xs font-semibold text-foreground">
                   {row.position || "—"}
                 </p>
-                <p className="mt-0.5 text-[0.68rem] tabular-nums text-muted-foreground">
+                <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
                   Applied {applied.date}
                   {applied.time ? ` · ${applied.time}` : ""}
                 </p>
                 <p
                   className={cn(
-                    "mt-1.5 flex items-start gap-1.5 text-[0.68rem]",
+                    "mt-1.5 flex items-start gap-1.5 text-[11px]",
                     reapply.tone === "blocked"
                       ? "text-destructive"
                       : reapply.tone === "cooldown"
@@ -802,7 +802,7 @@ function ScoreMeter({
   const width = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-3 text-[0.68rem]">
+      <div className="flex items-baseline justify-between gap-3 text-[11px]">
         <span className="truncate text-muted-foreground">{label}</span>
         <span className="shrink-0 font-semibold tabular-nums text-foreground">
           {Math.round(value)}
@@ -1239,7 +1239,7 @@ function ProfileStageRail({
               </span>
               <span
                 className={cn(
-                  "block max-w-full text-center text-[0.56rem] font-semibold leading-tight",
+                  "block max-w-full text-center text-[10px] font-semibold leading-tight",
                   current
                     ? "border-b-2 border-primary pb-0.5 text-primary"
                     : selected
@@ -1426,7 +1426,7 @@ function RecruitmentPipelineTracker({
             onClick={() => onSelect("history")}
             className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
           >
-            View History <ArrowRight className="h-3.5 w-3.5" />
+            View history <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
 
@@ -1481,7 +1481,7 @@ function RecruitmentPipelineTracker({
                       >
                         {step.label}
                       </span>
-                      <span className="mt-0.5 block text-[0.68rem] tabular-nums text-muted-foreground">
+                      <span className="mt-0.5 block text-[11px] tabular-nums text-muted-foreground">
                         ({counts[step.key].toLocaleString()})
                       </span>
                     </span>
@@ -1911,10 +1911,10 @@ export function ScreeningScoreDonut({ score, size = 132 }: { score: number; size
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-[1.65rem] font-bold leading-none text-foreground">
+        <span className="font-display text-2xl font-bold leading-none text-foreground">
           {Math.round(score)}%
         </span>
-        <span className="mt-1 text-[0.7rem] font-semibold text-muted-foreground">Match</span>
+        <span className="mt-1 text-[11px] font-semibold text-muted-foreground">Match</span>
       </div>
     </div>
   );
@@ -2041,7 +2041,7 @@ function ScreeningStatTile({
           {value}
         </span>
       </div>
-      <p className={cn("mt-1.5 text-[0.7rem] font-medium leading-tight", t.label)}>{label}</p>
+      <p className={cn("mt-1.5 text-[11px] font-medium leading-tight", t.label)}>{label}</p>
     </div>
   );
 }
@@ -2071,7 +2071,7 @@ function ScreeningVerdictMini({
         </span>
         <span>{copy.title}</span>
       </p>
-      <p className="mt-1.5 text-[0.7rem] leading-snug text-muted-foreground">{copy.subtitle}</p>
+      <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">{copy.subtitle}</p>
     </div>
   );
 }
@@ -2211,7 +2211,7 @@ export function ScreeningResultHero({
             <div key={fact.label} className="flex items-center gap-2.5 bg-card px-4 py-3">
               <FactIcon className={cn("h-4 w-4 shrink-0", fact.className)} />
               <div className="min-w-0">
-                <dt className="text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                   {fact.label}
                 </dt>
                 <dd
@@ -2317,7 +2317,7 @@ export function ScreeningVerificationImpact({
         </p>
         <span
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[0.6rem] font-semibold uppercase tracking-wide",
+            "rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
             tone.chip,
           )}
         >
@@ -2347,7 +2347,7 @@ export function ScreeningVerificationImpact({
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 px-2 text-[0.68rem]"
+              className="h-7 px-2 text-[11px]"
               disabled={recomputing}
               onClick={onRecompute}
             >
@@ -2367,7 +2367,7 @@ export function ScreeningVerificationImpact({
           {(verification?.flags ?? []).slice(0, 4).map((flag) => (
             <span
               key={flag}
-              className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-card px-2 py-0.5 text-[0.65rem] text-muted-foreground"
+              className="inline-flex items-center gap-1 rounded-md border border-border/70 bg-card px-2 py-0.5 text-[11px] text-muted-foreground"
             >
               <AlertTriangle className="h-3 w-3 shrink-0" /> {flag}
             </span>
@@ -2381,18 +2381,18 @@ export function ScreeningVerificationImpact({
 function RequirementResultPill({ state }: { state: ScreeningRequirementState }) {
   if (state === "found")
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[0.68rem] font-semibold text-success">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
         <Check className="h-3 w-3" strokeWidth={3} /> Found
       </span>
     );
   if (state === "meets")
     return (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[0.68rem] font-semibold text-success">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
         <Check className="h-3 w-3" strokeWidth={3} /> Meets
       </span>
     );
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[0.68rem] font-semibold text-destructive">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/25 bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
       <AlertTriangle className="h-3 w-3" /> Not Found
     </span>
   );
@@ -2453,7 +2453,7 @@ export function RequirementMatchPanel({
         <h3 className="flex items-center gap-2 font-display text-base font-semibold">
           <Target className="h-4.5 w-4.5 text-primary" /> Position Requirements
         </h3>
-        <span className="rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[0.68rem] font-semibold text-success">
+        <span className="rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success">
           {found}/{rows.length} Matched
         </span>
       </div>
@@ -2504,7 +2504,7 @@ function RequirementGroupSection({
               </span>
               {r.hint && (
                 <span
-                  className="mt-0.5 block truncate text-[0.7rem] text-muted-foreground"
+                  className="mt-0.5 block truncate text-[11px] text-muted-foreground"
                   title={r.hint}
                 >
                   {r.hint}
@@ -3059,7 +3059,7 @@ function ReportUnrecognizedDialog({
                       className="mt-0.5"
                     />
                     <span className="min-w-0 flex-1 break-words">{e.value}</span>
-                    <Badge variant="secondary" className="shrink-0 text-[0.6rem]">
+                    <Badge variant="secondary" className="shrink-0 text-[10px]">
                       {REPORT_TYPE_LABELS[e.type]}
                     </Badge>
                   </label>
@@ -3146,7 +3146,7 @@ export function ResumeInfoPanel({
                   ["Phone", personalInfo?.phone],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="flex items-start justify-between gap-2 text-[0.7rem]">
+                <div key={label} className="flex items-start justify-between gap-2 text-[11px]">
                   <dt className="shrink-0 text-muted-foreground">{label}</dt>
                   <dd
                     className={cn(
@@ -3176,8 +3176,8 @@ export function ResumeInfoPanel({
                       key={s}
                       className={
                         recognized
-                          ? "rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[0.7rem] font-medium text-success"
-                          : "rounded-full bg-secondary px-2.5 py-1 text-[0.7rem] font-medium text-secondary-foreground"
+                          ? "rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success"
+                          : "rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-secondary-foreground"
                       }
                     >
                       {s}
@@ -3201,7 +3201,7 @@ export function ResumeInfoPanel({
               {recognizedRoles.map((r) => (
                 <span
                   key={`rec-${r}`}
-                  className="rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[0.7rem] font-medium text-success"
+                  className="rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success"
                 >
                   {r} (Recognized)
                 </span>
@@ -3209,7 +3209,7 @@ export function ResumeInfoPanel({
               {unrecognizedRoles.map((r) => (
                 <span
                   key={`unrec-${r}`}
-                  className="rounded-full bg-secondary px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground"
+                  className="rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
                 >
                   {r} (Unrecognized)
                 </span>
@@ -3231,7 +3231,7 @@ export function ResumeInfoPanel({
                       {w.job_title || "Role"}
                     </p>
                     {w.period && (
-                      <span className="shrink-0 text-[0.7rem] text-muted-foreground">
+                      <span className="shrink-0 text-[11px] text-muted-foreground">
                         {w.period}
                       </span>
                     )}
@@ -3289,8 +3289,8 @@ export function ResumeInfoPanel({
                     key={c}
                     className={
                       unrec
-                        ? "rounded-full bg-secondary px-2.5 py-1 text-[0.7rem] font-medium text-muted-foreground"
-                        : "rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[0.7rem] font-medium text-success"
+                        ? "rounded-full bg-secondary px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                        : "rounded-full border border-success/25 bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success"
                     }
                   >
                     {c} {unrec ? "(Unrecognized)" : "(Recognized)"}
@@ -3324,7 +3324,7 @@ function TechPanel({
 }) {
   return (
     <div className="rounded-lg border border-border/70 bg-card p-3.5">
-      <p className="flex items-center gap-1.5 text-[0.7rem] font-bold uppercase tracking-wide text-foreground">
+      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-foreground">
         <span className="text-primary">{icon}</span> {title}
       </p>
       <dl className="mt-2.5 space-y-1.5">{children}</dl>
@@ -3334,7 +3334,7 @@ function TechPanel({
 
 function TechRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-2 text-[0.7rem]">
+    <div className="flex items-start justify-between gap-2 text-[11px]">
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-right font-semibold">{children}</dd>
     </div>
@@ -3351,7 +3351,7 @@ function TechPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[0.65rem] font-semibold",
+        "inline-flex items-center gap-1 rounded-full border px-1.5 py-px text-[11px] font-semibold",
         tone === "success" && "border-success/25 bg-success/10 text-success",
         tone === "warning" && "border-warning/30 bg-warning/10 text-warning-foreground",
         tone === "muted" && "border-border bg-secondary text-muted-foreground",
@@ -3458,7 +3458,7 @@ function ScreeningTechnicalPanels({
         {unrecTerms.length > 0 ? (
           <div className="rounded-md border border-destructive/20 bg-destructive/5 p-2">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[0.65rem] font-bold uppercase tracking-wide text-destructive">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-destructive">
                 Unrecognized Terms ({unrecTerms.length})
               </p>
               <ReportUnrecognizedDialog
@@ -3468,17 +3468,17 @@ function ScreeningTechnicalPanels({
                 }))}
                 triggerLabel="Report all"
                 variant="ghost"
-                className="flex h-5 items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 text-[0.6rem] font-semibold text-warning-foreground transition-colors hover:bg-warning/20"
+                className="flex h-5 items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0 text-[10px] font-semibold text-warning-foreground transition-colors hover:bg-warning/20"
               />
             </div>
-            <ul className="columns-2 list-disc gap-4 pl-4 text-[0.65rem] leading-relaxed text-muted-foreground">
+            <ul className="columns-2 list-disc gap-4 pl-4 text-[11px] leading-relaxed text-muted-foreground">
               {unrecTerms.slice(0, 10).map((t) => (
                 <li key={t} className="break-inside-avoid">
                   {t}
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-[0.6rem] text-muted-foreground">
+            <p className="mt-1 text-[10px] text-muted-foreground">
               Recognized as text, but not yet in the screening vocabulary — add them in Screening
               Reference Data so future resumes match.
             </p>
@@ -3706,7 +3706,7 @@ function ScreeningDocIcon({ docType, label }: { docType: string; label?: string 
       className={cn("flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-lg", cls)}
     >
       <FileText className="h-4 w-4" />
-      <span className="text-[0.55rem] font-bold leading-none">{caption}</span>
+      <span className="text-[10px] font-bold leading-none">{caption}</span>
     </span>
   );
 }
@@ -3734,19 +3734,19 @@ function ApplicantDocumentsCard({
       <p className="text-xs font-semibold text-foreground">Documents</p>
 
       <div className="mt-3 space-y-1.5">
-        <p className="text-[0.68rem] font-semibold text-muted-foreground">Resume</p>
+        <p className="text-[11px] font-semibold text-muted-foreground">Resume</p>
         <div className="flex items-center gap-2.5">
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
             <FileText className="h-3.5 w-3.5" />
           </div>
           <div className="min-w-0 flex-1">
             <p
-              className="truncate text-[0.72rem] font-medium text-foreground"
+              className="truncate text-[11px] font-medium text-foreground"
               title={resumeDisplayName}
             >
               {resumeDisplayName}
             </p>
-            <p className="truncate text-[0.62rem] text-muted-foreground">
+            <p className="truncate text-[10px] text-muted-foreground">
               Resume · {resumeDate || "On file"}
             </p>
           </div>
@@ -3755,12 +3755,12 @@ function ApplicantDocumentsCard({
               href={resumeUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex shrink-0 items-center gap-1 text-[0.65rem] font-semibold text-primary hover:underline"
+              className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
             >
               Open <ExternalLink className="h-3 w-3" />
             </a>
           ) : (
-            <span className="shrink-0 text-[0.65rem] font-medium text-muted-foreground">
+            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
               Not uploaded
             </span>
           )}
@@ -3768,13 +3768,13 @@ function ApplicantDocumentsCard({
       </div>
 
       <div className="mt-3 flex-1 space-y-2 border-t border-border/60 pt-3">
-        <p className="text-[0.68rem] font-semibold text-muted-foreground">
+        <p className="text-[11px] font-semibold text-muted-foreground">
           Supporting Documents
         </p>
         {loading ? (
-          <p className="text-[0.68rem] text-muted-foreground">Loading documents…</p>
+          <p className="text-[11px] text-muted-foreground">Loading documents…</p>
         ) : docs.length === 0 ? (
-          <p className="text-[0.68rem] text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             No supporting documents uploaded yet.
           </p>
         ) : (
@@ -3783,12 +3783,12 @@ function ApplicantDocumentsCard({
               <ScreeningDocIcon docType={d.doc_type} />
               <div className="min-w-0 flex-1">
                 <p
-                  className="truncate text-[0.72rem] font-medium text-foreground"
+                  className="truncate text-[11px] font-medium text-foreground"
                   title={d.title ?? d.original_name ?? d.doc_type}
                 >
                   {d.title || d.original_name || d.doc_type}
                 </p>
-                <p className="truncate text-[0.62rem] text-muted-foreground">
+                <p className="truncate text-[10px] text-muted-foreground">
                   {d.doc_type} ·{" "}
                   {d.uploaded_at ? formatDisplayDate(d.uploaded_at).date : "No upload date"}
                 </p>
@@ -3797,7 +3797,7 @@ function ApplicantDocumentsCard({
                 href={applicantDocumentsApi.fileUrl(d.applicant_document_id)}
                 target="_blank"
                 rel="noreferrer"
-                className="shrink-0 text-[0.65rem] font-semibold text-primary hover:underline"
+                className="shrink-0 text-[11px] font-semibold text-primary hover:underline"
               >
                 Open
               </a>
@@ -3866,7 +3866,7 @@ function ScreeningDocStatusPill({ status }: { status?: string | null | undefined
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.68rem] font-semibold",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
         meta.className,
       )}
     >
@@ -4072,7 +4072,7 @@ function ScreeningSupportDocsGrid({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <ScreeningDocStatusPill status={d.verification_status} />
                       {checks.length > 0 && (
-                        <span className="text-[0.68rem] font-medium text-muted-foreground">
+                        <span className="text-[11px] font-medium text-muted-foreground">
                           {
                             checks.filter(
                               ([, c]) =>
@@ -4198,7 +4198,7 @@ function ScreeningSupportDocsList({
         <h3 className="flex items-center gap-2 font-display text-base font-semibold">
           <ShieldCheck className="h-4.5 w-4.5 text-primary" /> Supporting Document Verification
         </h3>
-        <span className="rounded-full bg-secondary px-2 py-0.5 text-[0.68rem] font-semibold text-secondary-foreground">
+        <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
           {docs.length} document{docs.length === 1 ? "" : "s"}
         </span>
       </div>
@@ -4233,7 +4233,7 @@ function ScreeningSupportDocsList({
                     <span className="block truncate text-xs font-semibold">
                       {d.title || d.original_name || `Document #${d.applicant_document_id}`}
                     </span>
-                    <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
                       {screeningDocCaption(d.doc_type)} · {d.doc_type}
                     </span>
                   </button>
@@ -4770,7 +4770,7 @@ export function ScreeningReferenceManager() {
                           <div className="flex max-w-md flex-wrap gap-1">
                             {(row.aliases_json ?? []).length > 0 ? (
                               (row.aliases_json ?? []).map((alias) => (
-                                <Badge key={alias} variant="secondary" className="text-[0.65rem]">
+                                <Badge key={alias} variant="secondary" className="text-[11px]">
                                   {alias}
                                 </Badge>
                               ))
@@ -4863,7 +4863,7 @@ export function ScreeningReferenceManager() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Also called (aliases)</Label>
-              <p className="text-[0.65rem] text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground">
                 Other spellings of the same term, comma separated.
               </p>
               <Textarea
@@ -4958,7 +4958,7 @@ function DocVerificationCheckRow({
 }) {
   return (
     <div className="rounded-md border border-border/60 bg-card p-2.5">
-      <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {docVerificationCheckLabels[labelKey] ?? labelKey}
       </p>
       <div className="mt-1 space-y-0.5 text-xs">
@@ -4995,9 +4995,9 @@ function DocVerificationCheckRow({
               ? "MISMATCH"
               : "CAN'T COMPARE"}
         </p>
-        {check.note && <p className="text-[0.65rem] italic text-muted-foreground">{check.note}</p>}
+        {check.note && <p className="text-[11px] italic text-muted-foreground">{check.note}</p>}
         {check.compared_resume_entry && check.compared_resume_entry.total_entries > 1 && (
-          <p className="text-[0.65rem] italic text-muted-foreground">
+          <p className="text-[11px] italic text-muted-foreground">
             Compared against work entry {(check.compared_resume_entry.entry_index ?? 0) + 1} of{" "}
             {check.compared_resume_entry.total_entries}
             {check.compared_resume_entry.job_title || check.compared_resume_entry.company
@@ -5511,15 +5511,15 @@ export function ScreeningResumeDocsMatchDetail({
 
   const statusPill = (status: MatchSectionStatus, hasPapers = false) =>
     status === "confirmed" ? (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-1.5 py-px text-[0.65rem] font-semibold text-success">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/25 bg-success/10 px-1.5 py-px text-[11px] font-semibold text-success">
         <CheckCircle2 className="h-2.5 w-2.5" /> Confirmed
       </span>
     ) : status === "needs-review" ? (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-1.5 py-px text-[0.65rem] font-semibold text-warning-foreground">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-1.5 py-px text-[11px] font-semibold text-warning-foreground">
         <AlertTriangle className="h-2.5 w-2.5" /> Check needed
       </span>
     ) : (
-      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-secondary px-1.5 py-px text-[0.65rem] font-semibold text-muted-foreground">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-secondary px-1.5 py-px text-[11px] font-semibold text-muted-foreground">
         <Info className="h-2.5 w-2.5" /> {hasPapers ? "Can't confirm" : "No paper"}
       </span>
     );
@@ -5532,7 +5532,7 @@ export function ScreeningResumeDocsMatchDetail({
         </h3>
         <span
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[0.68rem] font-semibold",
+            "rounded-full border px-2 py-0.5 text-[11px] font-semibold",
             overall.className,
           )}
         >
@@ -5575,7 +5575,7 @@ export function ScreeningResumeDocsMatchDetail({
                   </p>
                   {statusPill(section.status, section.papersCount > 0)}
                 </div>
-                <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
                   {section.hint}
                   {section.papersCount > 0 && (
                     <>
@@ -5600,7 +5600,7 @@ export function ScreeningResumeDocsMatchDetail({
                           <span className="font-medium">{field.label}</span>
                           <span
                             className={cn(
-                              "inline-flex shrink-0 items-center gap-1 text-[0.68rem] font-semibold",
+                              "inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold",
                               field.status === "confirmed" && "text-success",
                               field.status === "needs-review" && "text-warning-foreground",
                               field.status === "not-checked" && "text-muted-foreground",
@@ -5621,20 +5621,20 @@ export function ScreeningResumeDocsMatchDetail({
                           </span>
                         </div>
                         <p
-                          className="mt-0.5 truncate text-[0.7rem] text-muted-foreground"
+                          className="mt-0.5 truncate text-[11px] text-muted-foreground"
                           title={field.resume ?? undefined}
                         >
                           Resume: {field.resume ?? "—"}
                         </p>
                         <p
-                          className="truncate text-[0.7rem] text-muted-foreground"
+                          className="truncate text-[11px] text-muted-foreground"
                           title={field.papers ?? undefined}
                         >
                           Papers: {field.papers ?? "—"}
                         </p>
                         {field.source && (
                           <p
-                            className="truncate text-[0.65rem] italic text-muted-foreground/80"
+                            className="truncate text-[11px] italic text-muted-foreground/80"
                             title={field.source}
                           >
                             {field.source}
@@ -5647,7 +5647,7 @@ export function ScreeningResumeDocsMatchDetail({
               </section>
             ))}
           </div>
-          <p className="mt-3 border-t border-border/60 pt-2 text-[0.68rem] text-muted-foreground">
+          <p className="mt-3 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
             Paper-by-paper proof for each document is shown below.
           </p>
         </>
@@ -6208,7 +6208,7 @@ function ApplicantViewScreen({
               )}
             </div>
 
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.72rem] text-muted-foreground">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
               <span className="flex items-center gap-1">
                 <Building2 className="h-3.5 w-3.5" /> {departmentOf(a.position)}
               </span>
@@ -6220,12 +6220,12 @@ function ApplicantViewScreen({
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {a.email && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 font-mono text-[0.65rem] text-muted-foreground">
+                <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                   <Mail className="h-3 w-3" /> {a.email}
                 </span>
               )}
               {a.phone && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 font-mono text-[0.65rem] text-muted-foreground">
+                <span className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                   <Phone className="h-3 w-3" /> {a.phone}
                 </span>
               )}
@@ -6239,7 +6239,7 @@ function ApplicantViewScreen({
             </div>
 
             {linkedHire?.startDate && (
-              <p className="mt-2 flex items-center gap-1.5 text-[0.72rem] font-medium text-gold-foreground dark:text-gold">
+              <p className="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-gold-foreground dark:text-gold">
                 <CalendarClock className="h-3.5 w-3.5" />
                 Start Date as Employee:{" "}
                 <span className="font-semibold underline">{linkedHire.startDate}</span>
@@ -6253,12 +6253,12 @@ function ApplicantViewScreen({
                 <ScreeningDocIcon docType="resume" label="RES" />
                 <div className="min-w-0 max-w-40">
                   <p
-                    className="truncate text-[0.7rem] font-semibold text-foreground"
+                    className="truncate text-[11px] font-semibold text-foreground"
                     title={a.resumeOriginalName || undefined}
                   >
                     {a.resumeOriginalName || "Resume / CV"}
                   </p>
-                  <p className="text-[0.62rem] text-muted-foreground">PDF</p>
+                  <p className="text-[10px] text-muted-foreground">PDF</p>
                 </div>
                 <Button
                   size="icon"
@@ -6272,7 +6272,7 @@ function ApplicantViewScreen({
               </div>
             )}
             <div className="flex w-[104px] shrink-0 flex-col items-center justify-center rounded-xl border border-gold/30 bg-gold-soft/40 px-3 py-2 text-center">
-              <p className="flex items-center gap-1 text-[0.6rem] font-semibold text-muted-foreground">
+              <p className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground">
                 <Target className="h-3 w-3 text-gold" /> Match
               </p>
               <p
@@ -6287,7 +6287,7 @@ function ApplicantViewScreen({
               >
                 {a.score}%
               </p>
-              <p className="mt-1 text-[0.58rem] text-muted-foreground">
+              <p className="mt-1 text-[10px] text-muted-foreground">
                 {passedScreening ? "Passed screening" : "For review"}
               </p>
             </div>
@@ -6298,7 +6298,7 @@ function ApplicantViewScreen({
             sections and stay reachable from every tab. */}
         {hasAdminActions && (
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-y border-border/60 bg-muted/20 px-5 py-2.5 sm:px-6">
-            <span className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <Sliders className="h-3.5 w-3.5 text-primary" /> Administrative Actions
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -6448,7 +6448,7 @@ function ApplicantViewScreen({
                       onClick={() => setPanel(step.id)}
                       aria-pressed={active}
                       className={cn(
-                        "cursor-pointer rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold transition-colors",
+                        "cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
                         active
                           ? "border-primary bg-primary/10 text-primary"
                           : "border-border bg-card text-muted-foreground hover:text-foreground",
@@ -6478,7 +6478,7 @@ function ApplicantViewScreen({
                         <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
                           <div className="h-full rounded-xl border border-border/70 bg-card p-4">
                             <p className="text-xs font-semibold text-foreground">Contact</p>
-                            <dl className="mt-2 space-y-2 text-[0.72rem]">
+                            <dl className="mt-2 space-y-2 text-[11px]">
                               {[
                                 { icon: User, label: "Full Name", value: a.name },
                                 { icon: Mail, label: "Email", value: a.email },
@@ -6598,7 +6598,7 @@ function ApplicantViewScreen({
                                     <p className="text-sm font-semibold text-foreground">
                                       Score breakdown
                                     </p>
-                                    <span className="text-[0.65rem] text-muted-foreground">
+                                    <span className="text-[11px] text-muted-foreground">
                                       Score to job requirements
                                     </span>
                                   </div>
@@ -6613,7 +6613,7 @@ function ApplicantViewScreen({
                                   </div>
                                 </div>
                               ) : (
-                                <p className="rounded-xl border border-dashed border-border p-3 text-center text-[0.7rem] text-muted-foreground">
+                                <p className="rounded-xl border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
                                   No criteria breakdown recorded.
                                 </p>
                               )}
@@ -6626,10 +6626,10 @@ function ApplicantViewScreen({
                                       value={stage.value}
                                       className="flex h-auto w-full flex-col items-start justify-start gap-1 whitespace-normal rounded-lg border border-border bg-card px-2.5 py-2 text-left shadow-none data-[state=active]:border-primary/40 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none cursor-pointer"
                                     >
-                                      <span className="flex items-center gap-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                                      <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                                         <span
                                           className={cn(
-                                            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold tabular-nums",
+                                            "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums",
                                             stage.ok
                                               ? "bg-success text-success-foreground"
                                               : "bg-muted-foreground/20 text-muted-foreground",
@@ -6760,7 +6760,7 @@ function ApplicantViewScreen({
                                                   {group.length}
                                                 </Badge>
                                               </p>
-                                              <p className="text-[0.7rem] text-muted-foreground">
+                                              <p className="text-[11px] text-muted-foreground">
                                                 {t.verifies}
                                               </p>
                                               <div className="mt-2 overflow-x-auto">
@@ -6998,7 +6998,7 @@ function ApplicantViewScreen({
                                             {criterion}
                                           </p>
                                           {currentAssessment.comments?.[criterion] && (
-                                            <p className="mt-0.5 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                                               {currentAssessment.comments[criterion]}
                                             </p>
                                           )}
@@ -7246,7 +7246,7 @@ function ApplicantViewScreen({
                                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                   Test &amp; answers
                                 </p>
-                                <span className="text-[0.65rem] text-muted-foreground">
+                                <span className="text-[11px] text-muted-foreground">
                                   {test.questions.length} questions · passing {test.passing}%
                                 </span>
                               </div>
@@ -7266,7 +7266,7 @@ function ApplicantViewScreen({
                                 ))}
                               </div>
                               {test.remarks && (
-                                <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                   {test.remarks}
                                 </p>
                               )}
@@ -7358,7 +7358,7 @@ function ApplicantViewScreen({
                                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                   Criteria
                                 </p>
-                                <span className="text-[0.65rem] text-muted-foreground">
+                                <span className="text-[11px] text-muted-foreground">
                                   {practical.criteria.length} criteria
                                 </span>
                               </div>
@@ -7373,7 +7373,7 @@ function ApplicantViewScreen({
                                         {c.criterion}
                                       </p>
                                       {c.comment && (
-                                        <p className="mt-0.5 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                        <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                                           {c.comment}
                                         </p>
                                       )}
@@ -7385,7 +7385,7 @@ function ApplicantViewScreen({
                                 ))}
                               </div>
                               {practical.remarks && (
-                                <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                <p className="mt-2 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                   {practical.remarks}
                                 </p>
                               )}
@@ -7471,7 +7471,7 @@ function ApplicantViewScreen({
                               Evaluated {final.date}
                             </p>
                             {final.overallRemarks && (
-                              <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                              <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                 {final.overallRemarks}
                               </p>
                             )}
@@ -11581,7 +11581,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
     const chip = (label: string, value: number | null, skipped = false) => (
       <span
         key={label}
-        className="rounded-full border border-border bg-background px-2 py-0.5 text-[0.68rem] font-medium text-muted-foreground"
+        className="rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
       >
         {label}{" "}
         <span className="font-semibold text-foreground">
@@ -11658,7 +11658,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   </button>
                 )}
                 {showScoreBreakdown && info.breakdown && (
-                  <div className="space-y-0.5 rounded-md border border-border bg-background p-2 text-[0.68rem] text-muted-foreground">
+                  <div className="space-y-0.5 rounded-md border border-border bg-background p-2 text-[11px] text-muted-foreground">
                     {info.breakdown
                       .filter((b) => b.applied)
                       .map((b) => (
@@ -11739,7 +11739,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
       <button
         type="button"
         onClick={onClick}
-        className="inline-flex cursor-pointer items-center gap-1 self-start text-[0.7rem] font-semibold text-primary hover:underline"
+        className="inline-flex cursor-pointer items-center gap-1 self-start text-[11px] font-semibold text-primary hover:underline"
       >
         <Eye className="h-3 w-3" /> View Full Result
       </button>
@@ -13300,7 +13300,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   <Users className="h-11 w-11 fill-current" strokeWidth={1.25} />
                 </span>
                 <div>
-                  <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                  <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                     Applicant Management
                   </h1>
                   <p className="mt-0.5 text-sm text-muted-foreground">
@@ -13311,7 +13311,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
               <div className="flex items-center gap-2 self-start">
                 <ReportMenu
                   size="sm"
-                  label="Generate Report"
+                  label="Generate report"
                   reports={[
                     ...reportOptions.map((option) => ({
                       id: option.id,
@@ -13406,7 +13406,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       <span className="block truncate text-xs font-medium text-muted-foreground">
                         {m.label}
                       </span>
-                      <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                      <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                         {m.value.toLocaleString()}
                       </span>
                     </span>
@@ -13454,7 +13454,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         onClick={() => setTab("scheduling")}
                         className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
                       >
-                        View Calendar <ArrowRight className="h-3.5 w-3.5" />
+                        View calendar <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
@@ -13486,7 +13486,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               )}
                             >
                               <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-primary/10 py-1.5">
-                                <span className="text-[0.62rem] font-bold uppercase leading-none tracking-[0.12em] text-primary">
+                                <span className="text-[10px] font-bold uppercase leading-none tracking-[0.12em] text-primary">
                                   {valid
                                     ? d.toLocaleDateString("en-US", { month: "short" })
                                     : iv.date}
@@ -13494,17 +13494,17 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <span className="mt-0.5 font-display text-xl font-bold leading-none tabular-nums text-primary">
                                   {valid ? String(d.getDate()).padStart(2, "0") : "—"}
                                 </span>
-                                <span className="mt-1 text-[0.62rem] font-semibold uppercase leading-none tracking-wide text-primary/75">
+                                <span className="mt-1 text-[10px] font-semibold uppercase leading-none tracking-wide text-primary/75">
                                   {valid ? d.toLocaleDateString("en-US", { weekday: "short" }) : ""}
                                 </span>
                               </div>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className="min-w-0 truncate text-[0.7rem] font-semibold tabular-nums text-muted-foreground">
+                                  <p className="min-w-0 truncate text-[11px] font-semibold tabular-nums text-muted-foreground">
                                     {iv.time}
                                     {iv.endTime ? ` – ${iv.endTime}` : ""}
                                   </p>
-                                  <span className="shrink-0 rounded-md bg-primary-strong px-2 py-0.5 text-[0.62rem] font-semibold leading-4 text-primary-foreground">
+                                  <span className="shrink-0 rounded-md bg-primary-strong px-2 py-0.5 text-[10px] font-semibold leading-4 text-primary-foreground">
                                     {iv.mode === "Virtual" ? "Online" : "On-site"}
                                   </span>
                                 </div>
@@ -13519,7 +13519,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <p className="truncate text-xs leading-snug text-muted-foreground">
                                   {iv.position}
                                 </p>
-                                <p className="mt-0.5 truncate text-[0.68rem] leading-snug text-muted-foreground">
+                                <p className="mt-0.5 truncate text-[11px] leading-snug text-muted-foreground">
                                   {iv.mode} · {iv.interviewer}
                                 </p>
                               </div>
@@ -13544,7 +13544,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         onClick={() => setTab("screening")}
                         className="flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
                       >
-                        View Rankings <ArrowRight className="h-3.5 w-3.5" />
+                        View rankings <ArrowRight className="h-3.5 w-3.5" />
                       </button>
                     </div>
 
@@ -13568,7 +13568,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             >
                               <span
                                 className={cn(
-                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[0.65rem] font-bold",
+                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold",
                                   i === 0
                                     ? "bg-gold text-gold-foreground"
                                     : i === 1
@@ -13581,7 +13581,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 {i + 1}
                               </span>
                               <Avatar className="h-8 w-8 shrink-0">
-                                <AvatarFallback className="bg-secondary text-[0.65rem] font-medium text-foreground">
+                                <AvatarFallback className="bg-secondary text-[11px] font-medium text-foreground">
                                   {initials(a.name)}
                                 </AvatarFallback>
                               </Avatar>
@@ -13710,8 +13710,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       >
                         <Archive className="h-3.5 w-3.5" />
                         {showArchivedAndBlocked
-                          ? "Show Active Applicants"
-                          : "Show Archived & Blocked"}
+                          ? "Show active applicants"
+                          : "Show archived & blocked"}
                       </Button>
                     </div>
                   </div>
@@ -13798,7 +13798,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     <TableCell className="max-w-0">
                                       <div className="flex min-w-0 items-center gap-2.5">
                                         <Avatar className="h-8 w-8 shrink-0">
-                                          <AvatarFallback className="bg-secondary text-[0.65rem]">
+                                          <AvatarFallback className="bg-secondary text-[11px]">
                                             {initials(a.name)}
                                           </AvatarFallback>
                                         </Avatar>
@@ -13826,7 +13826,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     <TableCell>
                                       <span
                                         className={cn(
-                                          "inline-flex whitespace-nowrap rounded-md px-2.5 py-1 text-[0.7rem] font-semibold",
+                                          "inline-flex whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold",
                                           pill.className,
                                         )}
                                       >
@@ -13838,7 +13838,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <Button
                                           size="sm"
                                           variant="outline"
-                                          className="h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.7rem]"
+                                          className="h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                           title="Open the full applicant profile"
                                           onClick={() => setViewingApplicant(a)}
                                         >
@@ -13935,10 +13935,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             <span className="font-display text-2xl font-bold tracking-tight text-foreground">
                               {screeningMatchRate}%
                             </span>
-                            <span className="text-[0.62rem] font-medium text-muted-foreground">
+                            <span className="text-[10px] font-medium text-muted-foreground">
                               Match Rate
                             </span>
-                            <span className="mt-0.5 text-[0.6rem] text-muted-foreground/80">
+                            <span className="mt-0.5 text-[10px] text-muted-foreground/80">
                               {screenedTotal.toLocaleString()} resumes
                             </span>
                           </div>
@@ -14087,7 +14087,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               <TableCell className="max-w-0">
                                 <div className="flex min-w-0 items-center gap-2.5">
                                   <Avatar className="h-8 w-8 shrink-0">
-                                    <AvatarFallback className="bg-secondary text-[0.65rem]">
+                                    <AvatarFallback className="bg-secondary text-[11px]">
                                       {initials(a.name)}
                                     </AvatarFallback>
                                   </Avatar>
@@ -14125,7 +14125,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               <TableCell>
                                 <span
                                   className={cn(
-                                    "inline-flex whitespace-nowrap rounded-md border px-2.5 py-1 text-[0.7rem] font-semibold",
+                                    "inline-flex whitespace-nowrap rounded-md border px-2.5 py-1 text-[11px] font-semibold",
                                     statusMeta[a.status].className,
                                   )}
                                 >
@@ -14137,7 +14137,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    className="h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-3 text-[0.7rem]"
+                                    className="h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-3 text-[11px]"
                                     onClick={() => openReview(a, true)}
                                   >
                                     <Eye className="mr-1 h-3.5 w-3.5" /> Resume result
@@ -14197,7 +14197,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <BarChart3 className="h-4 w-4 text-primary" />
                           Interview Overview
                         </h3>
-                        <span className="text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                           All time
                         </span>
                       </div>
@@ -14228,7 +14228,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             >
                               {s.value}
                             </p>
-                            <p className="mt-0.5 text-[0.62rem] text-muted-foreground">{s.label}</p>
+                            <p className="mt-0.5 text-[10px] text-muted-foreground">{s.label}</p>
                           </div>
                         ))}
                       </div>
@@ -14242,7 +14242,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <CalendarClock className="h-4 w-4 text-primary" />
                           Upcoming Interviews
                         </h3>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[0.6rem] font-semibold tabular-nums text-muted-foreground">
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold tabular-nums text-muted-foreground">
                           {upcomingInterviews.length}
                         </span>
                       </div>
@@ -14267,7 +14267,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   className="group flex w-full cursor-pointer items-center gap-2.5 rounded-lg border border-transparent px-2 py-1.5 text-left transition-colors hover:border-border/60 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                   <span className="flex w-9 shrink-0 flex-col items-center rounded-md bg-primary/10 py-1">
-                                    <span className="text-[0.55rem] font-bold uppercase leading-none tracking-wide text-primary">
+                                    <span className="text-[10px] font-bold uppercase leading-none tracking-wide text-primary">
                                       {valid
                                         ? d.toLocaleDateString("en-US", { month: "short" })
                                         : iv.date}
@@ -14280,7 +14280,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     <span className="block truncate text-xs font-semibold text-foreground transition-colors group-hover:text-primary">
                                       {iv.applicant}
                                     </span>
-                                    <span className="mt-0.5 block truncate text-[0.65rem] text-muted-foreground">
+                                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                                       {iv.time}
                                       {iv.endTime ? ` – ${iv.endTime}` : ""} ·{" "}
                                       {virtual ? "Online" : "On-site"}
@@ -14407,7 +14407,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   <span className="flex items-center gap-2">
                                     {d.name}
                                     {deptHasPosting(d.name) && (
-                                      <span className="rounded bg-success/15 px-1.5 py-0.5 text-[0.6rem] font-semibold text-success">
+                                      <span className="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold text-success">
                                         Posting
                                       </span>
                                     )}
@@ -14446,7 +14446,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     <span className="flex items-center gap-2">
                                       {p.title}
                                       {activeJobTitles.has(p.title) && (
-                                        <span className="rounded bg-success/15 px-1.5 py-0.5 text-[0.6rem] font-semibold text-success">
+                                        <span className="rounded bg-success/15 px-1.5 py-0.5 text-[10px] font-semibold text-success">
                                           Posting
                                         </span>
                                       )}
@@ -14550,7 +14550,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           })}
                         </div>
                         <details className="group">
-                          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-[0.72rem] font-semibold text-primary hover:underline [&::-webkit-details-marker]:hidden">
+                          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-[11px] font-semibold text-primary hover:underline [&::-webkit-details-marker]:hidden">
                             <CalendarDays className="h-3.5 w-3.5" />
                             Pick another date
                             <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
@@ -14576,7 +14576,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <Label className="text-xs font-semibold">Time slot</Label>
-                          <span className="text-[0.68rem] text-muted-foreground">
+                          <span className="text-[11px] text-muted-foreground">
                             7 AM – 6 PM · use custom time for other hours
                           </span>
                         </div>
@@ -14611,7 +14611,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 {full && (
                                   <span
                                     className={cn(
-                                      "text-[0.6rem] font-semibold leading-none",
+                                      "text-[10px] font-semibold leading-none",
                                       selected ? "text-primary-foreground/80" : "text-destructive",
                                     )}
                                   >
@@ -14647,7 +14647,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           {((customEnd && !schedule.endTime) ||
                             (customTime && schedule.endTime) ||
                             !customTime) && (
-                            <p className="mt-1.5 text-[0.7rem] text-destructive">
+                            <p className="mt-1.5 text-[11px] text-destructive">
                               {customEnd && !schedule.endTime
                                 ? customTime
                                   ? "End time can't equal the start time."
@@ -14713,7 +14713,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <span className="block truncate text-sm font-semibold leading-tight">
                                   {title}
                                 </span>
-                                <span className="block truncate text-[0.68rem] text-muted-foreground">
+                                <span className="block truncate text-[11px] text-muted-foreground">
                                   {sub}
                                 </span>
                               </span>
@@ -14774,7 +14774,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <SelectItem key={f.id} value={f.id} disabled={booked}>
                                           <span className="flex items-center gap-2">
                                             {f.name}
-                                            <span className="text-[0.65rem] text-muted-foreground">
+                                            <span className="text-[11px] text-muted-foreground">
                                               {booked ? "Booked at this slot" : f.location}
                                             </span>
                                           </span>
@@ -14788,7 +14788,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   (f) => f.id === schedule.facilityId,
                                 );
                                 return picked ? (
-                                  <p className="flex items-start gap-1 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                  <p className="flex items-start gap-1 text-[11px] leading-relaxed text-muted-foreground">
                                     <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
                                     <span>
                                       {picked.location}
@@ -14796,7 +14796,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     </span>
                                   </p>
                                 ) : (
-                                  <p className="text-[0.68rem] text-muted-foreground">
+                                  <p className="text-[11px] text-muted-foreground">
                                     Pick a room that is free at the selected slot.
                                   </p>
                                 );
@@ -14819,14 +14819,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     {!bookingReadOnly &&
                       (bookingMissingFields.length > 0 ? (
                         <div className="flex w-full flex-wrap items-center justify-center gap-1.5">
-                          <span className="text-[0.7rem] font-medium tabular-nums text-muted-foreground">
+                          <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
                             {bookingTotalFields - bookingMissingFields.length} of{" "}
                             {bookingTotalFields} picked — still need:
                           </span>
                           {bookingMissingFields.map((field) => (
                             <span
                               key={field}
-                              className="rounded-full bg-warning/15 px-2 py-0.5 text-[0.65rem] font-semibold text-warning-foreground"
+                              className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning-foreground"
                             >
                               {field}
                             </span>
@@ -15112,7 +15112,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     <TableCell className="max-w-0">
                                       <div className="flex min-w-0 items-start gap-2">
                                         <Avatar className="h-7 w-7 shrink-0">
-                                          <AvatarFallback className="bg-secondary text-[0.65rem]">
+                                          <AvatarFallback className="bg-secondary text-[11px]">
                                             {initials(a.name)}
                                           </AvatarFallback>
                                         </Avatar>
@@ -15173,7 +15173,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           !assessment &&
                                           interview.status !== "Cancelled" ? (
                                             <p
-                                              className="truncate text-[0.7rem] font-medium text-caution"
+                                              className="truncate text-[11px] font-medium text-caution"
                                               title="The facility request for this booking is still awaiting approval — the schedule is confirmed once approved"
                                             >
                                               Awaiting facility approval
@@ -15216,7 +15216,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <>
                                             <span
                                               className={cn(
-                                                "inline-flex rounded-full border px-2 py-0.5 text-[0.65rem] font-semibold",
+                                                "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold",
                                                 verdict === "Passed"
                                                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                                                   : verdict === "Failed" ||
@@ -15251,7 +15251,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[0.6rem]"
+                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[10px]"
                                             disabled={!assessment}
                                             title={
                                               assessment
@@ -15267,7 +15267,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           </Button>
                                           <Button
                                             size="sm"
-                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full px-1 text-[0.6rem]"
+                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full px-1 text-[10px]"
                                             disabled={!canStartInterview}
                                             title={
                                               canStartInterview
@@ -15293,7 +15293,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[0.6rem]"
+                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[10px]"
                                             disabled={!interview}
                                             title={
                                               interview
@@ -15308,7 +15308,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[0.6rem]"
+                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[10px]"
                                             disabled={
                                               !(showReschedule && liveInterview) &&
                                               !showRebookCancelled
@@ -15333,7 +15333,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[0.6rem]"
+                                            className="h-7 w-full cursor-pointer justify-center gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-1 text-[10px]"
                                             disabled={!canSchedule}
                                             title={
                                               canSchedule
@@ -15486,17 +15486,17 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               const test = r.test;
                               const practical = r.practical;
                               const actionClass =
-                                "h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]";
+                                "h-7 cursor-pointer whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]";
                               // Filled primary, matching "Start"/"Start Zoom" in the
                               // interview schedule so the next action stands out.
                               const primaryActionClass =
-                                "h-7 cursor-pointer whitespace-nowrap rounded-full px-2.5 text-[0.65rem]";
+                                "h-7 cursor-pointer whitespace-nowrap rounded-full px-2.5 text-[11px]";
                               return (
                                 <TableRow key={r.a.id}>
                                   <TableCell className="max-w-0">
                                     <div className="flex min-w-0 items-center gap-2.5">
                                       <Avatar className="h-7 w-7 shrink-0">
-                                        <AvatarFallback className="bg-secondary text-[0.6rem]">
+                                        <AvatarFallback className="bg-secondary text-[10px]">
                                           {initials(r.a.name)}
                                         </AvatarFallback>
                                       </Avatar>
@@ -15523,7 +15523,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         </span>
                                         <span
                                           className={cn(
-                                            "rounded-md px-1.5 py-0.5 text-[0.6rem] font-semibold",
+                                            "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
                                             test.result === "Failed"
                                               ? "bg-destructive/10 text-destructive"
                                               : "bg-success/15 text-success",
@@ -15544,7 +15544,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         </span>
                                         <span
                                           className={cn(
-                                            "rounded-md px-1.5 py-0.5 text-[0.6rem] font-semibold",
+                                            "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
                                             practical.result === "Failed"
                                               ? "bg-destructive/10 text-destructive"
                                               : "bg-success/15 text-success",
@@ -15797,7 +15797,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   <TableCell className="max-w-0">
                                     <div className="flex min-w-0 items-center gap-2.5">
                                       <Avatar className="h-8 w-8 shrink-0">
-                                        <AvatarFallback className="bg-secondary text-[0.65rem]">
+                                        <AvatarFallback className="bg-secondary text-[11px]">
                                           {initials(r.a.name)}
                                         </AvatarFallback>
                                       </Avatar>
@@ -15824,7 +15824,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         </span>
                                         <span
                                           className={cn(
-                                            "rounded-md px-1.5 py-0.5 text-[0.6rem] font-semibold",
+                                            "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
                                             r.finalAssessment.result === "Failed"
                                               ? "bg-destructive/10 text-destructive"
                                               : "bg-success/15 text-success",
@@ -15838,13 +15838,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <p className="truncate font-medium text-foreground">
                                           {interview.date} · {interview.time}
                                         </p>
-                                        <p className="flex min-w-0 items-center gap-1 text-[0.7rem] text-muted-foreground">
+                                        <p className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground">
                                           <span className="truncate">
                                             {interview.interviewer || "Unassigned"}
                                           </span>
                                           <span
                                             className={cn(
-                                              "shrink-0 rounded px-1 py-px text-[0.6rem] font-semibold",
+                                              "shrink-0 rounded px-1 py-px text-[10px] font-semibold",
                                               interview.status === "Completed"
                                                 ? "bg-success/15 text-success"
                                                 : interview.status === "Cancelled"
@@ -15867,7 +15867,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                       {score != null ? `${score}%` : "—"}
                                     </p>
                                     <p
-                                      className="truncate text-[0.7rem] text-muted-foreground"
+                                      className="truncate text-[11px] text-muted-foreground"
                                       title={r.final ? r.final.recommendation : "Pending"}
                                     >
                                       {r.final ? r.final.recommendation : "Pending"}
@@ -15876,7 +15876,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   <TableCell>
                                     <span
                                       className={cn(
-                                        "inline-block max-w-full truncate rounded-md px-2.5 py-1 text-[0.7rem] font-semibold",
+                                        "inline-block max-w-full truncate rounded-md px-2.5 py-1 text-[11px] font-semibold",
                                         r.offer?.status === "Accepted"
                                           ? "bg-success/15 text-success"
                                           : r.offer?.status === "Declined" || r.offer?.expired
@@ -15928,7 +15928,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                             size="sm"
                                             variant="outline"
                                             disabled={!r.canBookFinal}
-                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                             title={
                                               !r.canBookFinal
                                                 ? (r.finalBlockedHint ??
@@ -15965,7 +15965,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                             title="Reschedule the final interview"
                                             onClick={() => rescheduleInterview(interview)}
                                           >
@@ -15979,7 +15979,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         windowState === "live" && (
                                           <Button
                                             size="sm"
-                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full px-2.5 text-[0.65rem]"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px]"
                                             title="Start the final interview now"
                                             onClick={() =>
                                               interview.mode === "Virtual"
@@ -16004,7 +16004,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                            className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                             title="Record the final interview result"
                                             onClick={() => startInterviewFor(r.a, "Final")}
                                           >
@@ -16016,7 +16016,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <Button
                                           size="sm"
                                           variant="outline"
-                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                           title="View final interview result"
                                           onClick={() => setViewingInterview(r.finalAssessment!)}
                                         >
@@ -16027,7 +16027,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                        className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                         disabled={!r.final}
                                         title={
                                           r.final
@@ -16047,7 +16047,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                             <Button
                                               size="sm"
                                               variant="outline"
-                                              className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                              className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                               title="Record the applicant's reply"
                                             >
                                               Applicant Decision
@@ -16072,7 +16072,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <Button
                                           size="sm"
                                           variant="outline"
-                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                           disabled={!r.ready}
                                           title={
                                             r.ready
@@ -16092,7 +16092,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                         <Button
                                           size="sm"
                                           variant="outline"
-                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                          className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                           title="Send the offer email to the applicant"
                                           onClick={() => openSendOfferDialog(r.a)}
                                         >
@@ -16540,7 +16540,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         }}
                         aria-label="Open full applicant profile"
                         title="Open full applicant profile"
-                        className="flex cursor-pointer items-center gap-1 rounded-md bg-primary-foreground/15 px-2 py-1 text-[0.68rem] font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
+                        className="flex cursor-pointer items-center gap-1 rounded-md bg-primary-foreground/15 px-2 py-1 text-[11px] font-semibold text-primary-foreground transition-colors hover:bg-primary-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-foreground/60"
                       >
                         <Maximize2 className="h-3.5 w-3.5" /> Full view
                       </button>
@@ -16567,13 +16567,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         <p className="truncate font-display text-lg font-bold leading-tight text-foreground">
                           {a.name}
                         </p>
-                        <p className="mt-0.5 truncate text-[0.72rem] text-muted-foreground">
+                        <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
                           {a.position} · {a.id}
                         </p>
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                           <span
                             className={cn(
-                              "inline-flex rounded-full px-2.5 py-0.5 text-[0.65rem] font-semibold",
+                              "inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
                               statusMeta[a.status].className,
                             )}
                           >
@@ -16583,7 +16583,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       </div>
 
                       <div className="w-[92px] shrink-0 rounded-xl border border-gold/30 bg-gold-soft/40 px-2.5 py-2 text-center">
-                        <p className="flex items-center justify-center gap-1 text-[0.58rem] font-semibold text-muted-foreground">
+                        <p className="flex items-center justify-center gap-1 text-[10px] font-semibold text-muted-foreground">
                           <Target className="h-3 w-3 text-gold" /> Match
                         </p>
                         <p
@@ -16600,7 +16600,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     {/* Administrative actions — same applicant-wide strip as the
                         full profile, so both profile surfaces stay in sync. */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-y border-border/60 bg-muted/20 px-4 py-2.5">
-                      <span className="flex items-center gap-1.5 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                         <Sliders className="h-3.5 w-3.5 text-primary" /> Administrative Actions
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -16703,7 +16703,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             onClick={() => setProfileTab(tab.key)}
                             aria-pressed={active}
                             className={cn(
-                              "flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[0.7rem] font-semibold transition-colors",
+                              "flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-[11px] font-semibold transition-colors",
                               active
                                 ? "border-primary bg-primary-strong text-primary-foreground"
                                 : "border-border bg-card text-foreground hover:bg-muted/60",
@@ -16723,14 +16723,14 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             {stageTitles[activeStage]}
                           </p>
                           {activeStage === stageIndex ? (
-                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[0.6rem] font-semibold text-primary">
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                               Current stage
                             </span>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setProfileStage(null)}
-                              className="cursor-pointer text-[0.62rem] font-semibold text-primary hover:underline"
+                              className="cursor-pointer text-[10px] font-semibold text-primary hover:underline"
                             >
                               Back to current
                             </button>
@@ -16748,7 +16748,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               </p>
                               <span
                                 className={cn(
-                                  "rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold",
+                                  "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
                                   statusMeta[a.status].className,
                                 )}
                               >
@@ -16760,7 +16760,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               <p className="font-display text-3xl font-bold leading-none tabular-nums text-foreground">
                                 {a.score}%
                               </p>
-                              <p className="pb-1 text-[0.68rem] text-muted-foreground">
+                              <p className="pb-1 text-[11px] text-muted-foreground">
                                 Score to job requirements
                               </p>
                             </div>
@@ -16769,7 +16769,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               <div className="mt-3 space-y-2">
                                 {a.breakdown.slice(0, 4).map((b, i) => (
                                   <div key={`${b.criterion}-${i}`}>
-                                    <div className="flex items-baseline justify-between gap-3 text-[0.68rem]">
+                                    <div className="flex items-baseline justify-between gap-3 text-[11px]">
                                       <span className="truncate text-muted-foreground">
                                         {b.criterion}
                                       </span>
@@ -16789,12 +16789,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 ))}
                               </div>
                             ) : (
-                              <p className="mt-3 rounded-lg border border-dashed border-border p-3 text-center text-[0.7rem] text-muted-foreground">
+                              <p className="mt-3 rounded-lg border border-dashed border-border p-3 text-center text-[11px] text-muted-foreground">
                                 No criteria breakdown recorded.
                               </p>
                             )}
 
-                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-2 text-[0.68rem] text-muted-foreground">
+                            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
                               <span>
                                 Applied{" "}
                                 <b className="font-semibold text-foreground">
@@ -16819,7 +16819,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     </span>
                                     Interview
                                   </p>
-                                  <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[0.62rem] font-semibold text-gold">
+                                  <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[10px] font-semibold text-gold">
                                     {iv.status}
                                   </span>
                                 </div>
@@ -16831,7 +16831,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </p>
                                 </div>
 
-                                <dl className="mt-2 space-y-1.5 text-[0.68rem]">
+                                <dl className="mt-2 space-y-1.5 text-[11px]">
                                   <div className="flex justify-between gap-3">
                                     <dt className="text-muted-foreground">Interviewer</dt>
                                     <dd className="truncate font-medium text-foreground">
@@ -16879,7 +16879,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <p className="mt-2 text-sm font-semibold text-foreground">
                                   No interview scheduled
                                 </p>
-                                <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                                <p className="mt-1 text-[11px] text-muted-foreground">
                                   {applicantNextStep(a, false)}
                                 </p>
                                 {(a.stage === "Screened" || a.stage === "Accepted") && (
@@ -16908,7 +16908,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </p>
                                   <span
                                     className={cn(
-                                      "rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold",
+                                      "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
                                       assessment.result === "Passed"
                                         ? "bg-success/15 text-success"
                                         : "bg-destructive/10 text-destructive",
@@ -16936,7 +16936,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 </div>
 
                                 {assessment.remarks && (
-                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                     {assessment.remarks}
                                   </p>
                                 )}
@@ -17009,7 +17009,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     </p>
                                     <span
                                       className={cn(
-                                        "rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold",
+                                        "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
                                         row.result === "Passed"
                                           ? "bg-success/15 text-success"
                                           : row.result === "Failed"
@@ -17041,7 +17041,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     >
                                       {recorded ? `${row.score}%` : "—"}
                                     </p>
-                                    <p className="pb-1 text-[0.68rem] text-muted-foreground">
+                                    <p className="pb-1 text-[11px] text-muted-foreground">
                                       {recorded ? "Score" : "Not recorded"}
                                     </p>
                                   </div>
@@ -17082,7 +17082,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                       </Button>
                                     )}
                                     {!recorded && (!row.required || !row.ready) && (
-                                      <p className="rounded-lg border border-dashed border-border px-3 py-2 text-center text-[0.68rem] leading-relaxed text-muted-foreground">
+                                      <p className="rounded-lg border border-dashed border-border px-3 py-2 text-center text-[11px] leading-relaxed text-muted-foreground">
                                         {row.required
                                           ? row.lockedHint
                                           : `Not required for ${a.position}.`}
@@ -17106,7 +17106,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                     </span>
                                     Final Interview
                                   </p>
-                                  <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[0.62rem] font-semibold text-gold">
+                                  <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-[10px] font-semibold text-gold">
                                     {finalIv.status}
                                   </span>
                                 </div>
@@ -17118,7 +17118,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </p>
                                 </div>
 
-                                <dl className="mt-2 space-y-1.5 text-[0.68rem]">
+                                <dl className="mt-2 space-y-1.5 text-[11px]">
                                   <div className="flex justify-between gap-3">
                                     <dt className="text-muted-foreground">Interviewer</dt>
                                     <dd className="truncate font-medium text-foreground">
@@ -17170,7 +17170,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <p className="mt-2 text-sm font-semibold text-foreground">
                                   No final interview scheduled
                                 </p>
-                                <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                                <p className="mt-1 text-[11px] text-muted-foreground">
                                   Second-round panel interview for this position.
                                 </p>
                                 <Button
@@ -17193,7 +17193,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   <CalendarPlus className="h-4 w-4" /> Schedule Final Interview
                                 </Button>
                                 {finalBlockedHint && (
-                                  <p className="mt-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                                     {finalBlockedHint}
                                   </p>
                                 )}
@@ -17211,7 +17211,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </p>
                                   <span
                                     className={cn(
-                                      "rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold",
+                                      "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
                                       finalAssessment.result === "Passed"
                                         ? "bg-success/15 text-success"
                                         : "bg-destructive/10 text-destructive",
@@ -17239,7 +17239,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 </div>
 
                                 {finalAssessment.remarks && (
-                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                     {finalAssessment.remarks}
                                   </p>
                                 )}
@@ -17261,7 +17261,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </p>
                                   <span
                                     className={cn(
-                                      "rounded-full px-2.5 py-0.5 text-[0.62rem] font-semibold",
+                                      "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
                                       final.recommendation === "Recommended for Hire"
                                         ? "bg-primary/10 text-primary"
                                         : final.recommendation === "For Another Position"
@@ -17274,11 +17274,11 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 </div>
 
                                 {final.overallRemarks && (
-                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[0.68rem] leading-relaxed text-muted-foreground">
+                                  <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
                                     {final.overallRemarks}
                                   </p>
                                 )}
-                                <p className="mt-2 text-[0.68rem] text-muted-foreground">
+                                <p className="mt-2 text-[11px] text-muted-foreground">
                                   Evaluated {final.date}
                                 </p>
                               </div>
@@ -17290,7 +17290,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   </span>
                                   Final evaluation
                                 </p>
-                                <p className="mt-2 text-[0.7rem] leading-relaxed text-muted-foreground">
+                                <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                                   Every required stage is complete. Record the whole-process verdict
                                   and the hiring recommendation.
                                 </p>
@@ -17310,7 +17310,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                 <p className="mt-2 text-sm font-semibold text-foreground">
                                   No final evaluation yet
                                 </p>
-                                <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                                <p className="mt-1 text-[11px] text-muted-foreground">
                                   {applicantNextStep(a, !!iv)}
                                 </p>
                               </div>
@@ -17324,7 +17324,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       <div className="mt-4 space-y-4 px-4 pb-6">
                         <div className="rounded-xl border border-border/70 bg-card p-4">
                           <p className="text-xs font-semibold text-foreground">Contact</p>
-                          <dl className="mt-2 space-y-2 text-[0.72rem]">
+                          <dl className="mt-2 space-y-2 text-[11px]">
                             {[
                               { icon: User, label: "Full Name", value: a.name },
                               { icon: Mail, label: "Email", value: a.email },
@@ -17622,12 +17622,12 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         {review.resumeOriginalName ||
                           `${review.name.replace(/\s+/g, "_")}_Resume.pdf`}
                       </p>
-                      <p className="text-[0.7rem] text-muted-foreground">PDF · Resume</p>
+                      <p className="text-[11px] text-muted-foreground">PDF · Resume</p>
                     </div>
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 px-2 text-[0.7rem]"
+                      className="h-7 px-2 text-[11px]"
                       onClick={() => window.open(review.resumeUrl!, "_blank", "noopener")}
                     >
                       <Eye className="mr-1 h-3 w-3" /> View
@@ -17635,7 +17635,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 px-2 text-[0.7rem]"
+                      className="h-7 px-2 text-[11px]"
                       onClick={() => window.open(review.resumeUrl!, "_blank", "noopener")}
                     >
                       <Download className="mr-1 h-3 w-3" /> Download
@@ -17710,10 +17710,10 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                               value={stage.value}
                               className="flex h-auto w-full flex-col items-start justify-start gap-1 whitespace-normal rounded-lg border border-border bg-card px-2.5 py-2 text-left shadow-none data-[state=active]:border-primary/40 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none cursor-pointer"
                             >
-                              <span className="flex items-center gap-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                              <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                                 <span
                                   className={cn(
-                                    "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold tabular-nums",
+                                    "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums",
                                     stage.ok
                                       ? "bg-success text-success-foreground"
                                       : "bg-muted-foreground/20 text-muted-foreground",
@@ -17962,7 +17962,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                           <Badge
                             variant="outline"
                             className={cn(
-                              "text-[0.65rem]",
+                              "text-[11px]",
                               fit.score >= 60
                                 ? "border-success/40 bg-success/10 text-success"
                                 : fit.score >= 30
@@ -17976,7 +17976,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                         <span className="block text-xs text-muted-foreground">
                           {department} — {openSeats} seat(s) open — {salaryBand}
                         </span>
-                        <span className="mt-1 block text-[0.7rem] text-muted-foreground">
+                        <span className="mt-1 block text-[11px] text-muted-foreground">
                           {fit.total > 0
                             ? `${fit.matched.length}/${fit.total} requirements matched (${fit.source})${
                                 fit.notes.length > 0 ? ` · ${fit.notes.join(" · ")}` : ""
@@ -18153,7 +18153,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     <FileText className="mr-1.5 h-3.5 w-3.5" /> Notes
                     {zoomNotes.trim().length > 0 && zoomNotes === zoomNotesSaved && (
                       <span
-                        className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[0.65rem] font-bold text-primary-foreground"
+                        className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[11px] font-bold text-primary-foreground"
                         title="Notes saved"
                       >
                         ✓
@@ -18161,7 +18161,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     )}
                     {zoomNotes.trim().length > 0 && zoomNotes !== zoomNotesSaved && (
                       <span
-                        className="ml-1.5 rounded-full bg-gold px-1.5 text-[0.65rem] font-bold text-primary-foreground"
+                        className="ml-1.5 rounded-full bg-gold px-1.5 text-[11px] font-bold text-primary-foreground"
                         title="Unsaved notes"
                       >
                         !
@@ -18288,7 +18288,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                     >
                       <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Chat
                       {zoomChatUnread > 0 && (
-                        <span className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[0.65rem] font-bold text-primary-foreground">
+                        <span className="ml-1.5 rounded-full bg-primary-strong px-1.5 text-[11px] font-bold text-primary-foreground">
                           {zoomChatUnread > 9 ? "9+" : zoomChatUnread}
                         </span>
                       )}
@@ -18349,13 +18349,13 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                                   }
                                 >
                                   {!m.self && (
-                                    <p className="mb-0.5 text-[0.65rem] font-semibold text-muted-foreground">
+                                    <p className="mb-0.5 text-[11px] font-semibold text-muted-foreground">
                                       {m.sender}
                                     </p>
                                   )}
                                   <p className="whitespace-pre-wrap break-words">{m.text}</p>
                                 </div>
-                                <span className="mt-0.5 text-[0.6rem] text-muted-foreground">
+                                <span className="mt-0.5 text-[10px] text-muted-foreground">
                                   {new Date(m.time).toLocaleTimeString([], {
                                     hour: "2-digit",
                                     minute: "2-digit",
@@ -18365,7 +18365,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             ))}
                           </div>
                           {zoomChatError && (
-                            <p className="px-4 pb-1 text-[0.7rem] text-destructive">
+                            <p className="px-4 pb-1 text-[11px] text-destructive">
                               {zoomChatError}
                             </p>
                           )}
@@ -18556,7 +18556,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                       {zoomNotes.trim().length > 0 && (
                         <span
                           className={cn(
-                            "rounded-full px-1.5 py-0.5 text-[0.6rem] font-semibold normal-case tracking-normal",
+                            "rounded-full px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal",
                             zoomNotes === zoomNotesSaved
                               ? "bg-success/15 text-success"
                               : "bg-gold/20 text-gold-foreground",
@@ -18731,7 +18731,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                             {selected && <span className="h-2 w-2 rounded-full bg-primary" />}
                           </span>
                           <span className="flex-1">{opt}</span>
-                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[0.65rem] text-muted-foreground">
+                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
                             Press {optIdx + 1}
                           </span>
                         </button>
@@ -18822,7 +18822,7 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
                   <p className="rounded-md border border-border bg-muted/30 px-3 py-2 text-sm font-medium">
                     {practicalTask}
                   </p>
-                  <p className="text-[0.7rem] text-muted-foreground">
+                  <p className="text-[11px] text-muted-foreground">
                     Fixed title for this position — it cannot be changed.
                   </p>
                 </div>
@@ -20335,8 +20335,8 @@ export function ApplicantManagement({ role }: { role: "superadmin" | "admin" }) 
             <div className="rounded-md border border-muted bg-muted/40 p-2.5 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">Archive Details:</p>
               <p className="mt-0.5">
-                Archived applicants do not appear in normal list views unless "Show Archived &
-                Blocked" is toggled. No historical evaluations, test results, or documents are
+                Archived applicants do not appear in normal list views unless "Show archived &
+                blocked" is toggled. No historical evaluations, test results, or documents are
                 deleted.
               </p>
             </div>

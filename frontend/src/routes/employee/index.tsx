@@ -216,7 +216,7 @@ function EmployeeDashboard() {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 {greeting}, {firstName}
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -291,7 +291,7 @@ function EmployeeDashboard() {
               className="h-8 shrink-0 border-amber-500/40 text-xs text-amber-700 hover:bg-amber-500/20 dark:border-amber-400/20 dark:text-amber-400 dark:hover:bg-amber-400/10"
             >
               <Link to="/employee/onboarding">
-                Complete Onboarding <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                Complete onboarding <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
               </Link>
             </Button>
           </div>
@@ -316,7 +316,7 @@ function EmployeeDashboard() {
                 <span className="block truncate text-xs font-medium text-muted-foreground">
                   {m.label}
                 </span>
-                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                   {m.value}
                 </span>
                 <span className="mt-1 block truncate text-[11px] text-muted-foreground">

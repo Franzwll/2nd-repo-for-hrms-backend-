@@ -901,7 +901,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 Employee Records
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -985,7 +985,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                   <span className="block truncate text-xs font-medium text-muted-foreground">
                     {m.label}
                   </span>
-                  <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                  <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                     {m.value.toLocaleString()}
                   </span>
                 </span>
@@ -1180,7 +1180,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                             <TableCell>
                               <div className="flex items-center gap-2">
                                 <Avatar className="h-8 w-8">
-                                  <AvatarFallback className="bg-secondary text-[0.7rem]">
+                                  <AvatarFallback className="bg-secondary text-[11px]">
                                     {initials(e.name)}
                                   </AvatarFallback>
                                 </Avatar>
@@ -1226,7 +1226,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                                     variant="outline"
                                     onClick={() => open201File(e)}
                                   >
-                                    <FolderOpen className="mr-2 h-3.5 w-3.5" /> View Records
+                                    <FolderOpen className="mr-2 h-3.5 w-3.5" /> View records
                                   </Button>
                                 )}
                                 {isSuper &&
@@ -1825,7 +1825,7 @@ export function EmployeeRecords({ role }: { role: "superadmin" | "admin" }) {
                                   <div className="flex items-start gap-3">
                                     <Badge
                                       variant="secondary"
-                                      className="mt-0.5 shrink-0 text-[0.65rem]"
+                                      className="mt-0.5 shrink-0 text-[11px]"
                                     >
                                       {h.type}
                                     </Badge>
@@ -2143,10 +2143,10 @@ export function Section({ title, children }: { title: string; children: React.Re
 export function Field({ k, v, wide }: { k: string; v: string; wide?: boolean }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
-      <p className="text-[0.62rem] uppercase leading-tight tracking-wide text-muted-foreground">
+      <p className="text-[10px] uppercase leading-tight tracking-wide text-muted-foreground">
         {k}
       </p>
-      <p className="text-[0.8rem] leading-snug">{v}</p>
+      <p className="text-xs leading-snug">{v}</p>
     </div>
   );
 }
@@ -2168,7 +2168,7 @@ function EF({
   if (!editing) return wide ? <Field k={label} v={value} wide /> : <Field k={label} v={value} />;
   return (
     <div className={wide ? "sm:col-span-2 space-y-1.5" : "space-y-1.5"}>
-      <Label className="text-[0.65rem] uppercase tracking-wide text-muted-foreground">
+      <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">
         {label}
       </Label>
       <Input value={value} onChange={(e) => onChange(e.target.value)} />
@@ -2193,7 +2193,7 @@ function ESelect({
   if (!editing) return <Field k={label} v={value} />;
   return (
     <div className="space-y-1.5">
-      <Label className="text-[0.65rem] uppercase tracking-wide text-muted-foreground">
+      <Label className="text-[11px] uppercase tracking-wide text-muted-foreground">
         {label}
       </Label>
       <Select value={value} onValueChange={onChange}>

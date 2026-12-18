@@ -174,7 +174,7 @@ function Landing() {
       {/* Featured Job Openings — 1 Larger Row, 5 Posters Per Row, Overall Info on Hover */}
       <section className="py-16 md:py-24">
         <div className="mx-auto max-w-7xl px-4 text-center md:px-8">
-          <div className="inline-flex items-center text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <div className="inline-flex items-center text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
             <span>Recruitment</span>
           </div>
 

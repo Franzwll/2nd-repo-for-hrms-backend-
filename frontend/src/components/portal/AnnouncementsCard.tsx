@@ -136,7 +136,7 @@ export function AnnouncementsCard({ role, className }: { role: Role; className?:
                         <p className="font-semibold text-sm text-foreground">{a.title}</p>
                         <Badge
                           variant="outline"
-                          className="ml-auto shrink-0 text-[0.65rem] bg-primary/5 text-primary border-primary/20"
+                          className="ml-auto shrink-0 text-[11px] bg-primary/5 text-primary border-primary/20"
                         >
                           {a.audience}
                         </Badge>
@@ -188,7 +188,7 @@ export function AnnouncementsCard({ role, className }: { role: Role; className?:
                     </p>
                     <Badge
                       variant="outline"
-                      className="ml-auto shrink-0 text-[0.65rem] bg-primary/5 text-primary border-primary/20"
+                      className="ml-auto shrink-0 text-[11px] bg-primary/5 text-primary border-primary/20"
                     >
                       {a.audience}
                     </Badge>

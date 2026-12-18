@@ -87,7 +87,7 @@ function About() {
         <header className="grid gap-8 border-b border-border pb-14 lg:grid-cols-[1.2fr_1fr] lg:items-end">
           <div>
             <p className="eyebrow text-gold">Est. 1995 · Makati City</p>
-            <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.08] tracking-tight md:text-6xl">
+            <h1 className="mt-3 font-display text-4xl font-semibold leading-[1.08] tracking-tight md:text-5xl">
               {company.name}
             </h1>
           </div>
@@ -102,7 +102,7 @@ function About() {
             <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               {new Date().getFullYear() - 1995}+
             </span>
-            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.18em] text-muted-foreground sm:text-xs">
               Years in Makati
             </span>
           </div>
@@ -110,7 +110,7 @@ function About() {
             <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               128
             </span>
-            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.18em] text-muted-foreground sm:text-xs">
               Suites & Rooms
             </span>
           </div>
@@ -118,7 +118,7 @@ function About() {
             <span className="block font-display text-2xl font-semibold tracking-tight text-foreground whitespace-nowrap sm:text-3xl md:text-5xl">
               {company.hours}
             </span>
-            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.16em] text-muted-foreground sm:text-xs">
+            <span className="mt-1.5 block text-[11px] uppercase tracking-[0.18em] text-muted-foreground sm:text-xs">
               Concierge & Desk
             </span>
           </div>

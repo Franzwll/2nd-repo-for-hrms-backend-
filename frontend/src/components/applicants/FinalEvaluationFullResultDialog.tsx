@@ -200,7 +200,7 @@ export function FinalEvaluationFullResultDialog({
                         key={`${ent.label}-${idx}`}
                         className="rounded-lg border border-border/60 px-3 py-2 text-xs"
                       >
-                        <p className="text-[0.65rem] font-semibold text-muted-foreground">
+                        <p className="text-[11px] font-semibold text-muted-foreground">
                           {ent.label}
                         </p>
                         <p className="mt-0.5 text-foreground">{ent.value}</p>
@@ -217,7 +217,7 @@ export function FinalEvaluationFullResultDialog({
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {target.applicant.flags.map((flag, idx) => (
-                      <Badge key={idx} variant="outline" className="text-[0.68rem]">
+                      <Badge key={idx} variant="outline" className="text-[11px]">
                         {flag}
                       </Badge>
                     ))}
@@ -350,7 +350,7 @@ export function FinalEvaluationFullResultDialog({
                             </span>
                           </div>
                           {q.scenario && (
-                            <p className="text-[0.7rem] text-muted-foreground">{q.scenario}</p>
+                            <p className="text-[11px] text-muted-foreground">{q.scenario}</p>
                           )}
                         </div>
                       );

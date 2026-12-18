@@ -142,10 +142,10 @@ function severityDotClass(severity: string): string {
 
 function severityBadgeClass(severity: string): string {
   if (severity === "Critical")
-    return "border-destructive/30 bg-destructive/15 text-destructive text-[10px]";
+    return "border-destructive/30 bg-destructive/15 text-destructive text-[11px]";
   if (severity === "Warning")
-    return "border-warning/40 bg-warning/20 text-warning-foreground text-[10px] dark:text-warning";
-  return "border-border text-muted-foreground text-[10px]";
+    return "border-warning/40 bg-warning/20 text-warning-foreground text-[11px] dark:text-warning";
+  return "border-border text-muted-foreground text-[11px]";
 }
 
 function SuperAdminDashboard() {
@@ -298,7 +298,7 @@ function SuperAdminDashboard() {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 System Dashboard
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -371,7 +371,7 @@ function SuperAdminDashboard() {
                     <span className="block truncate text-xs font-medium text-muted-foreground">
                       {m.label}
                     </span>
-                    <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                    <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                       {m.value.toLocaleString()}
                     </span>
                     <span className="mt-1 block truncate text-[11px] text-muted-foreground">
@@ -844,7 +844,7 @@ function SuperAdminDashboard() {
                             <div className="flex items-center justify-between gap-2">
                               <span
                                 className={cn(
-                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums",
+                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums",
                                   index === 0
                                     ? "bg-gold text-gold-foreground"
                                     : "bg-primary/10 text-primary",
@@ -853,11 +853,11 @@ function SuperAdminDashboard() {
                                 {index + 1}
                               </span>
                               {dept.open > 0 ? (
-                                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[10px] font-semibold tabular-nums text-primary">
+                                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[11px] font-semibold tabular-nums text-primary">
                                   {dept.open} open
                                 </span>
                               ) : (
-                                <span className="shrink-0 text-[10px] text-muted-foreground">
+                                <span className="shrink-0 text-[11px] text-muted-foreground">
                                   Fully staffed
                                 </span>
                               )}

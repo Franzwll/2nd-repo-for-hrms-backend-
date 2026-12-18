@@ -474,7 +474,7 @@ export function ProfilePage({ role }: { role: Role }) {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 My Profile
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -543,7 +543,7 @@ export function ProfilePage({ role }: { role: Role }) {
                 disabled={uploading}
               >
                 <Camera className="mr-2 h-4 w-4" />
-                {uploading ? "Uploading…" : photo ? "Change Photo" : "Upload Photo"}
+                {uploading ? "Uploading…" : photo ? "Change photo" : "Upload photo"}
               </Button>
               <Button variant="outline" className="w-full" onClick={() => setPresetOpen(true)}>
                 <Sparkles className="mr-2 h-4 w-4" />

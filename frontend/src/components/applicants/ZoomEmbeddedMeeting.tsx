@@ -616,12 +616,12 @@ export const ZoomEmbeddedMeeting = forwardRef<
               ? "Another Zoom meeting is using this account — joining as a participant…"
               : "Connecting to Zoom meeting…"}
           </p>
-          <p className="text-[0.65rem] text-white/70">Camera + mic permission may be requested.</p>
+          <p className="text-[11px] text-white/70">Camera + mic permission may be requested.</p>
         </div>
       )}
       {state.status === "live" && !videoOn && !hintDismissed && (
         <div className="pointer-events-none absolute inset-x-0 bottom-16 z-10 flex justify-center px-4">
-          <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-1.5 text-[0.7rem] text-white shadow-lg backdrop-blur">
+          <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full bg-black/75 py-1.5 pl-3 pr-1.5 text-[11px] text-white shadow-lg backdrop-blur">
             <VideoOff className="h-3 w-3 shrink-0" />
             <span className="max-w-[420px] truncate" title={videoHint ?? undefined}>
               {videoHint ??

@@ -201,7 +201,7 @@ export function Chatbot() {
                     Careers Desk
                   </span>
                 </div>
-                <p className="text-[0.7rem] text-muted-foreground">
+                <p className="text-[11px] text-muted-foreground">
                   {reducedMode ? "Limited FAQ mode" : "Oxford Suites Makati"}
                 </p>
               </div>
@@ -252,7 +252,7 @@ export function Chatbot() {
                       {/* Message Bubble */}
                       <div
                         className={cn(
-                          "max-w-[84%] whitespace-pre-line px-3.5 py-2.5 text-[0.84rem] leading-relaxed shadow-xs",
+                          "max-w-[84%] whitespace-pre-line px-3.5 py-2.5 text-sm leading-relaxed shadow-xs",
                           isBot
                             ? "rounded-2xl rounded-bl-sm border border-border/60 bg-card text-foreground"
                             : "rounded-2xl rounded-br-sm bg-primary text-primary-foreground",
@@ -267,7 +267,7 @@ export function Chatbot() {
                               <span
                                 key={s.faq_id}
                                 title={s.question}
-                                className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted/70 px-1.5 py-0.5 text-[0.65rem] text-muted-foreground"
+                                className="inline-flex max-w-full items-center gap-1 truncate rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] text-muted-foreground"
                               >
                                 <Check className="h-2.5 w-2.5 shrink-0 text-primary" />
                                 <span className="truncate">{s.question}</span>
@@ -280,7 +280,7 @@ export function Chatbot() {
                       {/* Timestamp & Feedback Row */}
                       <div
                         className={cn(
-                          "flex items-center gap-2 px-1 text-[0.65rem] text-muted-foreground/80",
+                          "flex items-center gap-2 px-1 text-[11px] text-muted-foreground/80",
                           !isBot && "flex-row-reverse",
                         )}
                       >

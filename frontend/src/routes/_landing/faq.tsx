@@ -175,7 +175,7 @@ function Faq() {
                         value={`${group.category}-${index}`}
                         className="border-border/80"
                       >
-                        <AccordionTrigger className="py-4 text-left text-[15px] font-medium hover:text-primary hover:no-underline">
+                        <AccordionTrigger className="py-4 text-left text-base font-medium hover:text-primary hover:no-underline">
                           {faq.q}
                         </AccordionTrigger>
                         <AccordionContent className="pb-5 text-sm leading-relaxed text-muted-foreground">

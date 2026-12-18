@@ -724,7 +724,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                     className={cn(
 
-                      "flex items-center gap-2 rounded-md px-3 py-2 text-[0.8rem] transition-colors",
+                      "flex items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors",
 
                       isChildActive(child.to)
 
@@ -1004,7 +1004,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadAnnouncements.length > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[0.6rem] font-semibold text-gold-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-semibold text-gold-foreground">
 
                       {unreadAnnouncements.length}
 
@@ -1024,7 +1024,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadAnnouncements.length > 0 && (
 
-                    <Badge variant="outline" className="text-[0.65rem]">
+                    <Badge variant="outline" className="text-[11px]">
 
                       {unreadAnnouncements.length} new
 
@@ -1128,7 +1128,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                           <p className="min-w-0 text-sm font-medium group-hover:text-primary transition-colors">{a.title}</p>
 
-                          <Badge variant="outline" className="ml-auto shrink-0 text-[0.6rem]">
+                          <Badge variant="outline" className="ml-auto shrink-0 text-[10px]">
 
                             {a.audience}
 
@@ -1182,7 +1182,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                         <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{a.body}</p>
 
-                        <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                        <p className="mt-1 text-[11px] text-muted-foreground">
 
                           {a.author} · {a.createdAt}
 
@@ -1212,7 +1212,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadCount > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-strong px-1 text-[0.6rem] font-semibold text-primary-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-strong px-1 text-[10px] font-semibold text-primary-foreground">
 
                       {unreadCount}
 
@@ -1232,7 +1232,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadCount > 0 && (
 
-                    <Badge variant="outline" className="text-[0.65rem]">
+                    <Badge variant="outline" className="text-[11px]">
 
                       {unreadCount} new
 
@@ -1392,7 +1392,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                             <span className="block text-xs text-muted-foreground">{n.detail}</span>
 
-                            <span className="mt-1 block text-[0.7rem] text-muted-foreground">
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
 
                               {n.time}
 
@@ -1404,7 +1404,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                             <span
 
-                              className="mt-0.5 flex shrink-0 items-center gap-0.5 self-center rounded-full border border-border/70 bg-background/70 px-1.5 py-0.5 text-[0.6rem] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                              className="mt-0.5 flex shrink-0 items-center gap-0.5 self-center rounded-full border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
 
                               aria-hidden="true"
 
@@ -1459,7 +1459,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                       suppressHydrationWarning
 
-                      className="bg-primary-strong text-[0.7rem] text-primary-foreground font-semibold"
+                      className="bg-primary-strong text-[11px] text-primary-foreground font-semibold"
 
                     >
 

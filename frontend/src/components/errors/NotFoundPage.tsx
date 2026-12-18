@@ -162,7 +162,7 @@ export function NotFoundPage() {
         </div>
 
         <p
-          className="error-code-shimmer mb-1.5 inline-block bg-clip-text px-5 py-1 font-display text-[3.75rem] font-bold leading-none tracking-[0.01em] text-transparent sm:text-[5.25rem]"
+          className="error-code-shimmer mb-1.5 inline-block bg-clip-text px-5 py-1 font-display text-[60px] font-bold leading-none tracking-[0.01em] text-transparent sm:text-[84px]"
           style={{
             backgroundImage:
               "linear-gradient(135deg, var(--color-primary) 20%, var(--color-gold) 85%)",
@@ -173,7 +173,7 @@ export function NotFoundPage() {
 
         <div className="mb-[18px] mt-1.5 h-px w-[70px] bg-[linear-gradient(to_right,transparent,var(--color-gold)_30%,var(--color-gold)_70%,transparent)] opacity-60" />
 
-        <h1 className="mb-2.5 text-balance font-display text-[1.55rem] font-semibold leading-tight text-foreground sm:text-[1.95rem]">
+        <h1 className="mb-2.5 text-balance font-display text-2xl font-semibold leading-tight text-foreground sm:text-[32px]">
           We can't find that page
         </h1>
         <p className="mb-7 max-w-[420px] text-pretty text-sm leading-relaxed text-muted-foreground sm:text-[0.95rem]">

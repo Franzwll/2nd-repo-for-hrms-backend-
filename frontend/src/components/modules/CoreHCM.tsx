@@ -242,12 +242,12 @@ function EmployeeStatusTab({
               className="rounded-md border border-border p-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[0.8rem] font-medium">{b.leave_type}</p>
+                <p className="text-xs font-medium">{b.leave_type}</p>
                 <Badge variant="outline" className="border-success/30 bg-success/15 text-success">
                   {b.available_days} left
                 </Badge>
               </div>
-              <p className="mt-1 text-[0.7rem] text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {b.used_days}/{b.total_days} used · Period {b.period_year}
               </p>
             </div>
@@ -273,10 +273,10 @@ function EmployeeStatusTab({
           leaveRequests.map((r) => (
             <div key={r.request_code} className="rounded-md border border-border p-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[0.8rem] font-medium">{r.request_type}</p>
+                <p className="text-xs font-medium">{r.request_type}</p>
                 <Badge variant="outline">{r.status}</Badge>
               </div>
-              <p className="mt-1 text-[0.7rem] text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {[r.date_from, r.date_to].filter(Boolean).join(" → ") ||
                   r.filed_at ||
                   r.request_code}
@@ -290,14 +290,14 @@ function EmployeeStatusTab({
         {APPLICABLE_STATUSES.map((s) => (
           <div key={s.name} className="rounded-md border border-border p-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[0.8rem] font-medium">{s.name}</p>
+              <p className="text-xs font-medium">{s.name}</p>
               {detail?.status === s.name || detail?.employment_type === s.name ? (
                 <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
                   Current
                 </Badge>
               ) : null}
             </div>
-            <p className="mt-1 text-[0.7rem] text-muted-foreground">{s.hint}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">{s.hint}</p>
           </div>
         ))}
       </Section>
@@ -322,7 +322,7 @@ function SystemLogo({ size = "sm", showText = false }: { size?: "sm" | "lg"; sho
           <span className="font-display text-base font-bold uppercase tracking-[0.14em] text-foreground">
             HRMS
           </span>
-          <span className="mt-1 text-[0.72rem] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          <span className="mt-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
             Human Resources
           </span>
         </span>
@@ -703,7 +703,7 @@ export function OrgChartModule({ role = "admin" }: { role?: Role }) {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 Organizational Structure &amp; Employee Roster
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -3893,7 +3893,7 @@ export function DeptPosModule({ role = "admin" }: { role?: Role }) {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 Department, Position &amp; Salary Grade Management
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -3944,7 +3944,7 @@ export function DeptPosModule({ role = "admin" }: { role?: Role }) {
                 <span className="block truncate text-xs font-medium text-muted-foreground">
                   {m.label}
                 </span>
-                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                   {m.value.toLocaleString()}
                 </span>
               </span>

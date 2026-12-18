@@ -143,7 +143,7 @@ function Contact() {
                 />
               </div>
               <Button type="submit" className="w-full sm:w-auto">
-                Send Message
+                Send message
               </Button>
             </form>
           </div>

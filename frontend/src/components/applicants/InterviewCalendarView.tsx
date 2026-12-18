@@ -138,7 +138,7 @@ export function InterviewCalendarView({
       </div>
       <div className="flex items-center gap-2">
         {scheduleView === "week" && interviewWeek.length === 7 && (
-          <span className="hidden text-[0.68rem] font-medium tabular-nums text-muted-foreground sm:inline">
+          <span className="hidden text-[11px] font-medium tabular-nums text-muted-foreground sm:inline">
             {interviewWeek[0]?.date.toLocaleDateString("en-US", {
               month: "short",
               day: "numeric",
@@ -158,7 +158,7 @@ export function InterviewCalendarView({
               setYearView(false);
               setInterviewWeekAnchor(todayIso);
             }}
-            className="cursor-pointer rounded-md border border-primary/25 bg-primary/5 px-2 py-0.5 text-[0.65rem] font-semibold text-primary transition-colors hover:bg-primary/10"
+            className="cursor-pointer rounded-md border border-primary/25 bg-primary/5 px-2 py-0.5 text-[11px] font-semibold text-primary transition-colors hover:bg-primary/10"
           >
             Today
           </button>
@@ -185,7 +185,7 @@ export function InterviewCalendarView({
           <button
             type="button"
             onClick={() => setYearView(false)}
-            className="cursor-pointer rounded-md px-2 py-1 text-[0.68rem] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="cursor-pointer rounded-md px-2 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             Back
           </button>
@@ -231,19 +231,19 @@ export function InterviewCalendarView({
               >
                 <span className="text-xs font-semibold text-foreground">{monthName}</span>
                 {monthCount > 0 && (
-                  <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[0.58rem] font-semibold tabular-nums text-primary">
+                  <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary">
                     {monthCount}
                   </span>
                 )}
               </button>
 
-              <div className="mb-1 grid grid-cols-7 text-center text-[0.58rem] font-semibold text-muted-foreground">
+              <div className="mb-1 grid grid-cols-7 text-center text-[10px] font-semibold text-muted-foreground">
                 {WEEKDAY_SHORT.map((d, idx) => (
                   <span key={`${d}-${idx}`}>{d}</span>
                 ))}
               </div>
 
-              <div className="grid grid-cols-7 gap-0.5 text-center text-[0.65rem] tabular-nums">
+              <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] tabular-nums">
                 {Array.from({ length: leadingBlanks }).map((_, i) => (
                   <span key={`blank-${i}`} className="h-6" />
                 ))}
@@ -319,7 +319,7 @@ export function InterviewCalendarView({
                   }}
                   aria-pressed={scheduleView === key}
                   className={cn(
-                    "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[0.68rem] font-semibold transition-colors",
+                    "flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors",
                     scheduleView === key
                       ? "bg-background text-primary shadow-xs"
                       : "text-muted-foreground hover:text-foreground",
@@ -346,7 +346,7 @@ export function InterviewCalendarView({
                 {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                   <span
                     key={d}
-                    className="py-1.5 text-center text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground"
+                    className="py-1.5 text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
                   >
                     {d}
                   </span>
@@ -374,7 +374,7 @@ export function InterviewCalendarView({
                       })}${count > 0 ? ` — ${count} interview${count === 1 ? "" : "s"}` : ""}`}
                       title={count > 0 ? `${count} interview${count === 1 ? "" : "s"}` : undefined}
                       className={cn(
-                        "relative flex h-12 cursor-pointer flex-col items-center justify-center gap-0.5 border-b border-r border-border/40 text-[0.72rem] tabular-nums transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50",
+                        "relative flex h-12 cursor-pointer flex-col items-center justify-center gap-0.5 border-b border-r border-border/40 text-[11px] tabular-nums transition-colors last:border-r-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/50",
                         selected
                           ? "bg-primary font-semibold text-primary-foreground"
                           : today
@@ -388,7 +388,7 @@ export function InterviewCalendarView({
                       {count > 0 && (
                         <span
                           className={cn(
-                            "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.55rem] font-bold leading-none",
+                            "flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none",
                             selected
                               ? "bg-primary-foreground text-primary"
                               : "bg-primary/10 text-primary",
@@ -412,7 +412,7 @@ export function InterviewCalendarView({
                       className="sticky top-0 z-20 grid border-b border-border bg-white"
                       style={{ gridTemplateColumns: "56px repeat(7, minmax(0, 1fr))" }}
                     >
-                      <div className="flex items-end justify-end px-2 pb-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                      <div className="flex items-end justify-end px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                         Time
                       </div>
                       {interviewWeek.map((day) => {
@@ -430,7 +430,7 @@ export function InterviewCalendarView({
                           >
                             <span
                               className={cn(
-                                "text-[0.62rem] font-semibold uppercase tracking-wide",
+                                "text-[10px] font-semibold uppercase tracking-wide",
                                 isToday ? "text-primary" : "text-muted-foreground",
                               )}
                             >
@@ -472,7 +472,7 @@ export function InterviewCalendarView({
                         ).map((hour) => (
                           <div
                             key={hour}
-                            className="flex items-start justify-end border-b border-border/40 pr-2 pt-1 text-[0.68rem] font-medium tabular-nums text-muted-foreground"
+                            className="flex items-start justify-end border-b border-border/40 pr-2 pt-1 text-[11px] font-medium tabular-nums text-muted-foreground"
                             style={{ height: interviewWeekGrid.hourHeight }}
                           >
                             {hour === 0
@@ -559,17 +559,17 @@ export function InterviewCalendarView({
                                         : `calc(${100 / laneCount}% - 4px)`,
                                     }}
                                   >
-                                    <span className="block truncate text-[0.68rem] font-semibold leading-tight text-foreground">
+                                    <span className="block truncate text-[11px] font-semibold leading-tight text-foreground">
                                       {iv.applicant}
                                     </span>
-                                    <span className="block truncate text-[0.62rem] leading-tight text-muted-foreground">
+                                    <span className="block truncate text-[10px] leading-tight text-muted-foreground">
                                       {iv.time}
                                       {iv.endTime ? ` – ${iv.endTime}` : ""}
                                     </span>
                                     {height >= 48 && (
                                       <span
                                         className={cn(
-                                          "mt-0.5 block truncate text-[0.6rem] font-medium",
+                                          "mt-0.5 block truncate text-[10px] font-medium",
                                           verdict === "Passed"
                                             ? "text-emerald-700 dark:text-emerald-300"
                                             : verdict === "Failed"
@@ -608,7 +608,7 @@ export function InterviewCalendarView({
                                           aria-expanded={isOpen}
                                           aria-label={`${group.length - 1} more interviews at ${first.iv.time} — list all ${group.length}`}
                                           title={`Show all ${group.length} interviews at ${first.iv.time}`}
-                                          className="absolute z-30 flex h-5 cursor-pointer items-center justify-center rounded-md border border-dashed border-border bg-card px-1 text-[0.62rem] font-semibold text-primary shadow-sm transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                                          className="absolute z-30 flex h-5 cursor-pointer items-center justify-center rounded-md border border-dashed border-border bg-card px-1 text-[10px] font-semibold text-primary shadow-sm transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                                           style={{
                                             top: first.top + first.height + 2,
                                             left: 2,
@@ -627,7 +627,7 @@ export function InterviewCalendarView({
                                             }}
                                           >
                                             <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-muted/40 px-2.5 py-1.5">
-                                              <span className="truncate text-[0.65rem] font-semibold">
+                                              <span className="truncate text-[11px] font-semibold">
                                                 {group.length} interviews · {first.iv.time}
                                               </span>
                                               <button
@@ -658,7 +658,7 @@ export function InterviewCalendarView({
                                                     <span className="w-full break-words text-xs font-semibold leading-tight">
                                                       {item.iv.applicant}
                                                     </span>
-                                                    <span className="w-full truncate text-[0.65rem] leading-tight text-muted-foreground">
+                                                    <span className="w-full truncate text-[11px] leading-tight text-muted-foreground">
                                                       {item.iv.time}
                                                       {item.iv.endTime
                                                         ? ` – ${item.iv.endTime}`
@@ -666,7 +666,7 @@ export function InterviewCalendarView({
                                                       · {item.iv.mode}
                                                     </span>
                                                     {item.iv.interviewer && (
-                                                      <span className="w-full truncate text-[0.65rem] leading-tight text-muted-foreground">
+                                                      <span className="w-full truncate text-[11px] leading-tight text-muted-foreground">
                                                         {item.iv.interviewer}
                                                       </span>
                                                     )}
@@ -689,7 +689,7 @@ export function InterviewCalendarView({
                   </div>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3 border-t border-border/50 bg-muted/15 px-3 py-2 text-[0.62rem] text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-3 border-t border-border/50 bg-muted/15 px-3 py-2 text-[10px] text-muted-foreground">
                 {[
                   { label: "Scheduled", dot: "bg-sky-300 dark:bg-sky-700" },
                   { label: "Interviewed", dot: "bg-muted-foreground/50" },

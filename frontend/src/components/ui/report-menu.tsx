@@ -230,7 +230,7 @@ export function ReportMenu({
   report,
   reports,
   recordCount,
-  label = "Generate Report",
+  label = "Generate report",
   buttonClassName,
   size = "default",
   showPrint = true,
@@ -489,7 +489,7 @@ export function ReportMenu({
 export function MultiReportMenu({
   report,
   recordCount,
-  label = "Generate Report",
+  label = "Generate report",
   buttonClassName,
   size = "default",
   showPrint = true,

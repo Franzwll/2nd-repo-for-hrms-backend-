@@ -521,7 +521,7 @@ export function ReportedEntitiesManager() {
             <div key={r.id} className="rounded-xl border border-border p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     1 · Reported term
                   </p>
                   <p className="mt-1 text-base font-semibold">{r.value}</p>
@@ -531,13 +531,13 @@ export function ReportedEntitiesManager() {
                     {new Date(r.reportedAt).toLocaleString()}
                   </p>
                 </div>
-                <Badge variant="outline" className="text-[0.65rem]">
+                <Badge variant="outline" className="text-[11px]">
                   Suggested: {REPORTED_TYPE_LABELS[r.suggestedType]}
                 </Badge>
               </div>
               <div className="mt-5 flex flex-wrap items-end gap-3">
                 <div className="space-y-1.5">
-                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     2 · Classify as
                   </p>
                   <Select
@@ -559,7 +559,7 @@ export function ReportedEntitiesManager() {
                   </Select>
                 </div>
                 <div className="min-w-40 flex-1 space-y-1.5">
-                  <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                     3 · Aliases (optional)
                   </p>
                   <Input
@@ -569,7 +569,7 @@ export function ReportedEntitiesManager() {
                     onChange={(e) => setAliasDrafts((p) => ({ ...p, [r.id]: e.target.value }))}
                   />
                 </div>
-                <span className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   4 ·
                 </span>
                 <Button
@@ -607,7 +607,7 @@ export function ReportedEntitiesManager() {
             aria-expanded={handledOpen}
             className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-1.5 text-left"
           >
-            <span className="flex items-center gap-1 text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Handled ({handled.length})
               <ChevronDown
                 className={cn(
@@ -616,7 +616,7 @@ export function ReportedEntitiesManager() {
                 )}
               />
             </span>
-            <span className="text-[0.65rem] text-muted-foreground">
+            <span className="text-[11px] text-muted-foreground">
               Undo puts an entry back in the queue.
             </span>
           </button>
@@ -635,7 +635,7 @@ export function ReportedEntitiesManager() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="ml-auto h-7 cursor-pointer gap-1 px-2 text-[0.7rem]"
+                  className="ml-auto h-7 cursor-pointer gap-1 px-2 text-[11px]"
                   disabled={busyId === r.id}
                   title={
                     r.status === "processed" && r.vocabularyId
@@ -900,14 +900,14 @@ function BuilderEntityGroup({
         </p>
         <span className="shrink-0 text-right">
           {scoreLine ? (
-            <span className="block text-[0.7rem] font-semibold text-foreground">{scoreLine}</span>
+            <span className="block text-[11px] font-semibold text-foreground">{scoreLine}</span>
           ) : null}
-          <span className="block text-[0.68rem] font-medium text-muted-foreground">
+          <span className="block text-[11px] font-medium text-muted-foreground">
             {recognized.length} recognized · {unrecognized.length} to review
           </span>
         </span>
       </div>
-      <p className="mt-0.5 text-[0.68rem] text-muted-foreground">{hint}</p>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>
       {recognized.length === 0 && unrecognized.length === 0 ? (
         <p className="mt-2 text-xs italic text-muted-foreground">{emptyText}</p>
       ) : (
@@ -916,7 +916,7 @@ function BuilderEntityGroup({
             <Badge key={canonical} variant="secondary" className="gap-1 py-1 pl-2 pr-1 text-xs">
               <span title={sample !== canonical ? `From: ${sample}` : undefined}>{canonical}</span>
               <span
-                className="text-[0.6rem] text-success"
+                className="text-[10px] text-success"
                 title="Recognized by the screening model"
               >
                 ✓
@@ -930,7 +930,7 @@ function BuilderEntityGroup({
                 type="button"
                 disabled={addingTerm}
                 title={`Add "${term}" to the screening vocabulary so the model recognizes it in resumes`}
-                className="rounded-sm px-0.5 text-[0.65rem] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
+                className="rounded-sm px-0.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
                 onClick={() => onAdd(term, addType(term))}
               >
                 +
@@ -1160,7 +1160,7 @@ function ScreeningRequirementsPanel({
     <div className="space-y-2">
       {/* Position picker — the control that resolves template + skills + certs */}
       <div className="flex items-center gap-2 border-b border-border/70 pb-2">
-        <Label className="shrink-0 text-[0.7rem]">Position</Label>
+        <Label className="shrink-0 text-[11px]">Position</Label>
         <Select
           value={currentValue}
           onValueChange={(v) => {
@@ -1185,7 +1185,7 @@ function ScreeningRequirementsPanel({
 
       {/* Template provenance banner */}
       {templateName ? (
-        <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-muted-foreground">
+        <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
           From template <span className="font-medium text-foreground">{templateName}</span> ·{" "}
           {templateSkillCount} skill{templateSkillCount === 1 ? "" : "s"}, {templateCertCount}{" "}
           certification{templateCertCount === 1 ? "" : "s"} · every future posting of this role
@@ -1193,12 +1193,12 @@ function ScreeningRequirementsPanel({
         </p>
       ) : (
         <div className="rounded-md border border-warning/40 bg-warning/10 p-2.5">
-          <p className="text-[0.7rem] font-medium">
+          <p className="text-[11px] font-medium">
             {hasTemplateForPosition
               ? "No requirement template applied yet."
               : `No requirement template for ${draft.title || "this position"}.`}
           </p>
-          <p className="mt-0.5 text-[0.65rem] text-muted-foreground">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             Screening will have no skills to match against. Pick from the vocabulary below, or save
             them as this position&apos;s requirement template.
           </p>
@@ -1206,7 +1206,7 @@ function ScreeningRequirementsPanel({
             type="button"
             size="sm"
             variant="outline"
-            className="mt-1.5 h-7 text-[0.7rem]"
+            className="mt-1.5 h-7 text-[11px]"
             disabled={creatingTemplate}
             onClick={onCreateTemplate}
           >
@@ -1228,19 +1228,19 @@ function ScreeningRequirementsPanel({
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-semibold">Skills</p>
-            <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               From this position&apos;s requirement template
             </p>
           </div>
           <div className="flex items-start gap-2">
             <span className="shrink-0 text-right">
-              <span className="block text-[0.7rem] font-semibold text-foreground">
+              <span className="block text-[11px] font-semibold text-foreground">
                 {scoring.weights.skills} pts ·{" "}
                 {perSkill !== null
                   ? `≈${perSkill.toFixed(2)} pts each`
                   : "add recognized skills to score"}
               </span>
-              <span className="block text-[0.68rem] font-medium text-muted-foreground">
+              <span className="block text-[11px] font-medium text-muted-foreground">
                 {skillsResult.recognized.length} recognized · {skillsResult.unrecognized.length} to
                 review
               </span>
@@ -1249,7 +1249,7 @@ function ScreeningRequirementsPanel({
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 shrink-0 text-[0.7rem]"
+              className="h-7 shrink-0 text-[11px]"
               onClick={() => setComboOpen((o) => !o)}
             >
               <Plus className="mr-1 h-3 w-3" /> Add skill
@@ -1268,7 +1268,7 @@ function ScreeningRequirementsPanel({
                   {canonical}
                 </span>
                 <span
-                  className="text-[0.6rem] text-success"
+                  className="text-[10px] text-success"
                   title="Recognized by the screening model"
                 >
                   ✓
@@ -1290,7 +1290,7 @@ function ScreeningRequirementsPanel({
                   type="button"
                   disabled={addingTerm}
                   title={`Add "${term}" to the screening vocabulary so the model recognizes it in resumes`}
-                  className="rounded-sm px-0.5 text-[0.65rem] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
+                  className="rounded-sm px-0.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
                   onClick={() => onAdd(term, "skill")}
                 >
                   +
@@ -1350,7 +1350,7 @@ function ScreeningRequirementsPanel({
                     onClick={() => addSkill(s)}
                   >
                     <span>{s}</span>
-                    <span className="text-[0.65rem] font-medium text-success">in vocabulary</span>
+                    <span className="text-[11px] font-medium text-success">in vocabulary</span>
                   </button>
                 ))
               )}
@@ -1364,16 +1364,16 @@ function ScreeningRequirementsPanel({
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-xs font-semibold">Certifications</p>
-            <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
               Matched against the certification vocabulary · added here or written in Qualifications
             </p>
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <span className="text-right">
-              <span className="block text-[0.7rem] font-semibold text-foreground">
+              <span className="block text-[11px] font-semibold text-foreground">
                 {scoring.weights.certifications} pts
               </span>
-              <span className="block text-[0.68rem] font-medium text-muted-foreground">
+              <span className="block text-[11px] font-medium text-muted-foreground">
                 {certResult.recognized.length} recognized · {certResult.unrecognized.length} to
                 review
               </span>
@@ -1382,7 +1382,7 @@ function ScreeningRequirementsPanel({
               type="button"
               size="sm"
               variant="outline"
-              className="h-7 text-[0.7rem]"
+              className="h-7 text-[11px]"
               onClick={() => setCertComboOpen((o) => !o)}
             >
               <Plus className="mr-1 h-3 w-3" /> Add certification
@@ -1401,7 +1401,7 @@ function ScreeningRequirementsPanel({
                   {canonical}
                 </span>
                 <span
-                  className="text-[0.6rem] text-success"
+                  className="text-[10px] text-success"
                   title="Recognized by the screening model"
                 >
                   ✓
@@ -1415,7 +1415,7 @@ function ScreeningRequirementsPanel({
                   type="button"
                   disabled={addingTerm}
                   title={`Add "${term}" to the screening vocabulary`}
-                  className="rounded-sm px-0.5 text-[0.65rem] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
+                  className="rounded-sm px-0.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/15 disabled:opacity-50"
                   onClick={() => onAdd(term, "certification")}
                 >
                   +
@@ -1457,7 +1457,7 @@ function ScreeningRequirementsPanel({
                   <span>
                     Add <span className="font-medium">“{certQuery.trim()}”</span> to this post
                   </span>
-                  <span className="text-[0.65rem] text-muted-foreground">new vocabulary term</span>
+                  <span className="text-[11px] text-muted-foreground">new vocabulary term</span>
                 </button>
               ) : (
                 certOptions.map((c) => (
@@ -1468,7 +1468,7 @@ function ScreeningRequirementsPanel({
                     onClick={() => addCertification(c)}
                   >
                     <span>{c}</span>
-                    <span className="text-[0.65rem] font-medium text-success">in vocabulary</span>
+                    <span className="text-[11px] font-medium text-success">in vocabulary</span>
                   </button>
                 ))
               )}
@@ -1548,7 +1548,7 @@ function LevelChips({
           <p className="text-xs font-semibold">
             {label} · {pts} pts
           </p>
-          <p className="mt-0.5 text-[0.68rem] text-muted-foreground">
+          <p className="mt-0.5 text-[11px] text-muted-foreground">
             {value.length > 1
               ? `Any of these — ${value.length} accepted`
               : "Add more than one to accept any of them"}
@@ -1558,7 +1558,7 @@ function LevelChips({
           type="button"
           size="sm"
           variant="outline"
-          className="h-7 shrink-0 text-[0.7rem]"
+          className="h-7 shrink-0 text-[11px]"
           onClick={() => setOpen((o) => !o)}
         >
           <Plus className="mr-1 h-3 w-3" /> Add level
@@ -1617,7 +1617,7 @@ function LevelChips({
                   onClick={() => add(level)}
                 >
                   <span>{level}</span>
-                  <span className="text-[0.65rem] font-medium text-success">in vocabulary</span>
+                  <span className="text-[11px] font-medium text-success">in vocabulary</span>
                 </button>
               ))
             )}
@@ -1762,7 +1762,7 @@ function BuilderEntitiesCard({
 
       {/* Scan result at a glance: how much the post declares, how much still
           needs vocabulary review, and which fields were read. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border/60 bg-secondary/30 px-3 py-2 text-[0.7rem]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border/60 bg-secondary/30 px-3 py-2 text-[11px]">
         <span className="font-semibold text-foreground">{recognizedCount} recognized</span>
         <span className="text-muted-foreground">{reviewCount} to review</span>
         <span className="text-muted-foreground">
@@ -1880,7 +1880,7 @@ function BuilderEntitiesCard({
             )}
           </div>
 
-          <p className="text-[0.7rem] leading-relaxed text-muted-foreground">
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
             Recognized terms match resumes. Unrecognized skill or certificate lines still publish
             with the post, but flag resumes until added to the vocabulary with +. Resumes need ≥
             {Math.round(scoring.coverageMin * 100)}% of required skills and score ≥
@@ -1911,7 +1911,7 @@ function RequisitionNote({ req }: { req: Requisition }) {
       <PopoverContent align="end" className="w-80 space-y-2 p-4 text-left">
         <div>
           <p className="font-display text-sm font-semibold">Request note — {req.id}</p>
-          <p className="text-[0.7rem] text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground">
             {req.position} · {req.department} · {req.count} opening(s)
           </p>
         </div>
@@ -1919,7 +1919,7 @@ function RequisitionNote({ req }: { req: Requisition }) {
           <Badge variant="outline" className={urgencyBadge(req.urgency)}>
             {req.urgency} urgency
           </Badge>
-          <span className="text-[0.7rem] text-muted-foreground">Requested {req.requestedAt}</span>
+          <span className="text-[11px] text-muted-foreground">Requested {req.requestedAt}</span>
         </div>
         <p className="rounded-md bg-secondary/40 p-3 text-xs italic leading-relaxed text-muted-foreground">
           “{req.justification}”
@@ -2784,7 +2784,7 @@ export function RequirementTemplateManager({
                 ))}
             </SelectContent>
           </Select>
-          <span className="block text-[0.7rem] text-muted-foreground">
+          <span className="block text-[11px] text-muted-foreground">
             {filtered.length} of {templates.length} template{templates.length === 1 ? "" : "s"} · ✓ in vocabulary
           </span>
         </div>
@@ -2830,12 +2830,12 @@ export function RequirementTemplateManager({
                       {template.name}
                     </span>
                     {!template.active && (
-                      <Badge variant="secondary" className="shrink-0 text-[0.6rem]">
+                      <Badge variant="secondary" className="shrink-0 text-[10px]">
                         Inactive
                       </Badge>
                     )}
                   </span>
-                  <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
                     {template.position_title ?? "Any position"} · {template.items.length}{" "}
                     requirement{template.items.length === 1 ? "" : "s"}
                   </span>
@@ -2890,7 +2890,7 @@ export function RequirementTemplateManager({
               )}
             </div>
           <div className="space-y-4">
-            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">Basics</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Basics</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label className="text-xs">Template name</Label>
@@ -2933,8 +2933,8 @@ export function RequirementTemplateManager({
 
             <div className="space-y-4 rounded-xl border border-border p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">Requirements by type</Label>
-                <label className="flex items-center gap-2 text-[0.7rem] text-muted-foreground">
+                <Label className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Requirements by type</Label>
+                <label className="flex items-center gap-2 text-[11px] text-muted-foreground">
                   Active
                   <Switch
                     checked={form.active}
@@ -3031,7 +3031,7 @@ export function RequirementTemplateManager({
               {itemCustom && (
                 <button
                   type="button"
-                  className="cursor-pointer text-[0.7rem] font-medium text-primary hover:underline"
+                  className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
                   onClick={() => {
                     setItemCustom(false);
                     setItemValue("");
@@ -3041,20 +3041,20 @@ export function RequirementTemplateManager({
                 </button>
               )}
 
-              <p className="text-[0.7rem] text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground">
                 These fill the job post&apos;s screening requirements and qualifications.
               </p>
 
               {suggestions.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-border/70 bg-muted/30 p-2">
-                  <span className="text-[0.65rem] font-medium text-muted-foreground">
+                  <span className="text-[11px] font-medium text-muted-foreground">
                     Suggested for this position:
                   </span>
                   {suggestions.map((s) => (
                     <Badge
                       key={s}
                       variant="outline"
-                      className="cursor-pointer gap-1 text-[0.65rem] hover:border-primary/60"
+                      className="cursor-pointer gap-1 text-[11px] hover:border-primary/60"
                       title={`Add "${s}" as a requirement entity`}
                       onClick={() => addItem(guessRefType(s), s)}
                     >
@@ -3065,7 +3065,7 @@ export function RequirementTemplateManager({
               )}
 
               {form.items.length === 0 ? (
-                <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-[0.7rem] text-muted-foreground">
+                <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
                   No entities yet — add what this role requires.
                 </p>
               ) : (
@@ -3077,13 +3077,13 @@ export function RequirementTemplateManager({
                           key={`${item.entity_type}-${index}`}
                           className="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5"
                         >
-                          <Badge variant="outline" className={cn("text-[0.65rem]", meta.className)}>
+                          <Badge variant="outline" className={cn("text-[11px]", meta.className)}>
                             {meta.label}
                           </Badge>
                           <span className="min-w-0 flex-1 truncate text-xs">{item.value}</span>
                           {isRecognized(item.value) ? (
                             <span
-                              className="text-[0.65rem] text-success"
+                              className="text-[11px] text-success"
                               title="Recognized by the screening model"
                             >
                               ✓ in vocabulary
@@ -3091,7 +3091,7 @@ export function RequirementTemplateManager({
                           ) : (
                             <button
                               type="button"
-                              className="cursor-pointer text-[0.65rem] font-semibold text-primary hover:underline"
+                              className="cursor-pointer text-[11px] font-semibold text-primary hover:underline"
                               title={`Add "${item.value}" to the screening vocabulary`}
                               onClick={() =>
                                 onAddToVocabulary(item.value, guessRefType(item.value))
@@ -3170,7 +3170,7 @@ export function RequirementTemplateManager({
                   <Download className="mr-1.5 h-3.5 w-3.5" /> Download sample
                 </Button>
               </div>
-              <p className="mt-1.5 text-[0.7rem] leading-relaxed text-muted-foreground">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
                 Drop a <code className="rounded bg-muted px-1">.csv / .txt</code> file here or pick
                 one. <code className="rounded bg-muted px-1">entity_type,value</code> adds entities;{" "}
                 <code className="rounded bg-muted px-1">
@@ -3304,7 +3304,7 @@ function PosterThumb({
         <span className="font-display text-sm font-semibold text-foreground">
           Oxford Suites Makati
         </span>
-        <span className="text-[0.65rem] font-medium uppercase tracking-wide text-muted-foreground">
+        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
           {alt}
         </span>
       </div>
@@ -6405,7 +6405,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         type="button"
         onClick={() => listSort.toggle(sortKey)}
         className={cn(
-          "flex items-center gap-1.5 text-left text-[0.65rem] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
+          "flex items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
           active ? "text-foreground" : "text-muted-foreground",
           align === "right" && "justify-end text-right",
           align === "center" && "justify-center text-center",
@@ -6440,7 +6440,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
         type="button"
         onClick={() => onSort(sortKey)}
         className={cn(
-          "flex items-center gap-1.5 text-left text-[0.65rem] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
+          "flex items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-wide transition-colors hover:text-foreground",
           active ? "text-foreground" : "text-muted-foreground",
           align === "right" && "justify-end text-right",
           align === "center" && "justify-center text-center",
@@ -6982,7 +6982,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
   /** Poster control: lets the recruiter swap the template photo used on the FB/IG hiring poster. */
   const PosterUploadControl = () => (
-    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border p-2.5 text-[0.7rem]">
+    <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border p-2.5 text-[11px]">
       <span className="font-medium text-muted-foreground">Picture of hiring:</span>
       <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-1 font-medium hover:border-primary/40">
         <input
@@ -6998,7 +6998,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           type="button"
           size="sm"
           variant="ghost"
-          className="h-7 px-2 text-[0.7rem]"
+          className="h-7 px-2 text-[11px]"
           onClick={handlePosterRemove}
         >
           Remove
@@ -7028,7 +7028,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           <h3 className="font-display text-3xl font-semibold leading-tight text-foreground">
             {draft.title || "Untitled role"}
           </h3>
-          <p className="mt-1.5 text-[0.7rem] text-muted-foreground">
+          <p className="mt-1.5 text-[11px] text-muted-foreground">
             {draft.employmentType} · {draft.schedule} · Makati City
           </p>
         </div>
@@ -7121,7 +7121,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 Recruitment Management
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -7209,7 +7209,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                 <span className="block truncate text-xs font-medium text-muted-foreground">
                   {m.label}
                 </span>
-                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                   {m.value.toLocaleString()}
                 </span>
               </span>
@@ -7229,7 +7229,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
           <TabsTrigger value="requisitions">
             <Send className="mr-1.5 h-3.5 w-3.5" /> Requisitions
             {pendingRequisitions.length > 0 && (
-              <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground">
+              <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
                 {pendingRequisitions.length}
               </span>
             )}
@@ -7388,7 +7388,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         <ListSortHead sortKey="salary">Salary</ListSortHead>
                         <ListSortHead sortKey="filled">Filled</ListSortHead>
                         <ListSortHead sortKey="posted">Posted</ListSortHead>
-                        <span className="text-right text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <span className="text-right text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                           Actions
                         </span>
                       </div>
@@ -7413,7 +7413,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 <h3 className="truncate font-display text-base font-semibold leading-tight">
                                   {j.title}
                                 </h3>
-                                <p className="truncate text-[0.7rem] text-muted-foreground">
+                                <p className="truncate text-[11px] text-muted-foreground">
                                   {j.employmentType} · {j.schedule}
                                 </p>
                               </div>
@@ -7433,7 +7433,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 {peso(j.salaryMin)} — {peso(j.salaryMax)}
                               </p>
                               <div>
-                                <div className="flex justify-between text-[0.65rem] text-muted-foreground">
+                                <div className="flex justify-between text-[11px] text-muted-foreground">
                                   <span>
                                     {j.filled}/{j.vacancies} filled
                                   </span>
@@ -7442,7 +7442,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 <Progress value={pct} className="mt-1 h-1.5" />
                               </div>
                               <span
-                                className="whitespace-nowrap text-[0.7rem] text-muted-foreground"
+                                className="whitespace-nowrap text-[11px] text-muted-foreground"
                                 title={`Posted ${j.posted}`}
                               >
                                 Posted {j.posted}
@@ -7522,7 +7522,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                             >
                               {j.title}
                             </h3>
-                            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[0.7rem] text-muted-foreground">
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                               <span className="rounded-full border border-border/70 px-2 py-0.5">
                                 {j.employmentType}
                               </span>
@@ -7551,11 +7551,11 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
 
                             <div className="mt-auto space-y-2 pt-4">
                               <div className="flex items-center justify-between gap-2 border-t border-border/70 pt-3">
-                                <span className="text-[0.7rem] text-muted-foreground">
+                                <span className="text-[11px] text-muted-foreground">
                                   Posted {j.posted}
                                 </span>
                                 <span className="flex items-center gap-1.5">
-                                  <span className="text-[0.7rem] font-medium text-muted-foreground">
+                                  <span className="text-[11px] font-medium text-muted-foreground">
                                     {j.active ? "Live" : "Paused"}
                                   </span>
                                   <Switch
@@ -7857,7 +7857,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                               <div className="flex flex-wrap items-center justify-end gap-1.5">
                                 <RequisitionNote req={r} />
                                 {r.status === "Converted" ? (
-                                  <span className="text-[0.68rem] text-muted-foreground">
+                                  <span className="text-[11px] text-muted-foreground">
                                     Job post created
                                   </span>
                                 ) : (
@@ -7870,7 +7870,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                     }
                                   >
                                     <SelectTrigger
-                                      className="h-7 w-[108px] rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                      className="h-7 w-[108px] rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                       title="Set requisition status"
                                     >
                                       <SelectValue />
@@ -7884,7 +7884,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[0.65rem]"
+                                  className="h-7 cursor-pointer gap-1 whitespace-nowrap rounded-full border-border/80 bg-card px-2.5 text-[11px]"
                                   title="Convert to job post"
                                   onClick={() => convertRequisition(r.id)}
                                 >
@@ -8010,7 +8010,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                             <FilePlus2 className="h-4 w-4 text-primary" />
                             {editingJobId ? "Edit job post" : "New job post"}
                           </h2>
-                          <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
                             {blocks.filter((id) => hasContentFor(id, draft)).length} of{" "}
                             {blocks.length} blocks filled · click a block to edit, drag to reorder
                           </p>
@@ -8050,7 +8050,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                           {/* Usage indicator — drafts spent today against the daily
                               cap, with a meter whenever a cap is configured. */}
                           <span
-                            className={`hidden items-center gap-2 rounded-full border px-2.5 py-1 text-[0.65rem] font-medium sm:inline-flex ${AI_TONE_CLASS[aiIndicator.tone]}`}
+                            className={`hidden items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium sm:inline-flex ${AI_TONE_CLASS[aiIndicator.tone]}`}
                             title={aiIndicator.title}
                           >
                             <span
@@ -8098,18 +8098,18 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                               {/* Usage & limits — the indicator's detail view */}
                               <div className="space-y-1.5 rounded-md bg-secondary/40 p-3">
                                 <div className="flex items-center justify-between gap-2">
-                                  <p className="text-[0.7rem] font-semibold">Usage &amp; limits</p>
+                                  <p className="text-[11px] font-semibold">Usage &amp; limits</p>
                                   <button
                                     type="button"
                                     onClick={() => void loadAiUsage(true)}
-                                    className="text-[0.65rem] font-medium text-primary underline-offset-2 hover:underline"
+                                    className="text-[11px] font-medium text-primary underline-offset-2 hover:underline"
                                   >
                                     Refresh
                                   </button>
                                 </div>
                                 {aiUsage ? (
                                   <>
-                                    <p className="text-[0.7rem] leading-relaxed text-muted-foreground">
+                                    <p className="text-[11px] leading-relaxed text-muted-foreground">
                                       {aiUsage.used_today} draft(s) today
                                       {aiUsage.daily_limit > 0 ? ` of ${aiUsage.daily_limit}` : ""}
                                       {aiUsage.failures_today > 0
@@ -8132,7 +8132,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       {(aiUsage.providers ?? []).map((p) => (
                                         <li
                                           key={`${p.kind}-${p.service}-${p.model}`}
-                                          className="flex items-start gap-1.5 text-[0.68rem] leading-relaxed text-muted-foreground"
+                                          className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground"
                                         >
                                           {p.blocked ? (
                                             <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-amber-500 dark:text-amber-400" />
@@ -8152,7 +8152,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       ))}
                                     </ul>
                                     {aiUsage.blocked_until && aiBlockedSeconds > 0 && (
-                                      <p className="text-[0.68rem] font-medium text-amber-600 dark:text-amber-400">
+                                      <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
                                         {aiUsage.blocked_code &&
                                         AI_LIMIT_CODES.has(aiUsage.blocked_code)
                                           ? `Limit reached — ready again in ${aiCountdown(aiBlockedSeconds)}.`
@@ -8160,20 +8160,20 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       </p>
                                     )}
                                     {aiUsage.last_error && (
-                                      <p className="text-[0.68rem] leading-relaxed text-muted-foreground">
+                                      <p className="text-[11px] leading-relaxed text-muted-foreground">
                                         Last failure: {aiFailureLabel(aiUsage.last_error.code)} —{" "}
                                         {aiUsage.last_error.message}
                                       </p>
                                     )}
                                   </>
                                 ) : (
-                                  <p className="text-[0.7rem] italic text-muted-foreground">
+                                  <p className="text-[11px] italic text-muted-foreground">
                                     Usage is unavailable right now — the indicator updates after the
                                     next attempt.
                                   </p>
                                 )}
                               </div>
-                              <p className="text-[0.65rem] italic text-muted-foreground">
+                              <p className="text-[11px] italic text-muted-foreground">
                                 Nothing publishes automatically — review each block, then Save draft
                                 or Publish.
                               </p>
@@ -8211,7 +8211,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                     {meta.label}
                                   </span>
                                   {activeBlock !== id && (
-                                    <p className="mt-0.5 truncate pl-5 text-[0.68rem] text-muted-foreground">
+                                    <p className="mt-0.5 truncate pl-5 text-[11px] text-muted-foreground">
                                       {blockPreview(id)}
                                     </p>
                                   )}
@@ -8241,7 +8241,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                     <div className="space-y-2">
                                       <div className="grid gap-2 sm:grid-cols-2">
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Department</Label>
+                                          <Label className="text-[11px]">Department</Label>
                                           <Select
                                             value={draft.department}
                                             onValueChange={(department) => {
@@ -8279,7 +8279,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           </Select>
                                         </div>
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Job title</Label>
+                                          <Label className="text-[11px]">Job title</Label>
                                           <Select
                                             value={
                                               draft.positionDbId != null
@@ -8326,7 +8326,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                         </div>
                                       </div>
                                       {draftPosition?.salaryBand && (
-                                        <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[0.65rem] leading-relaxed text-muted-foreground">
+                                        <p className="rounded-md bg-secondary/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
                                           Core HCM salary band — {draftPosition.salaryBand}
                                         </p>
                                       )}
@@ -8336,7 +8336,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                     <div className="space-y-2">
                                       <div className="grid gap-2 sm:grid-cols-3">
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Type</Label>
+                                          <Label className="text-[11px]">Type</Label>
                                           <Select
                                             value={draft.employmentType}
                                             onValueChange={(v) =>
@@ -8361,7 +8361,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           </Select>
                                         </div>
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Schedule</Label>
+                                          <Label className="text-[11px]">Schedule</Label>
                                           <Select
                                             value={draft.schedule || "Shifting Schedule"}
                                             onValueChange={(v) =>
@@ -8381,7 +8381,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           </Select>
                                         </div>
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Vacancies</Label>
+                                          <Label className="text-[11px]">Vacancies</Label>
                                           <Input
                                             type="number"
                                             min={1}
@@ -8401,7 +8401,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           {coreHcmVacancies && vacanciesLocked && (
                                             <button
                                               type="button"
-                                              className="text-[0.7rem] font-medium text-primary hover:underline"
+                                              className="text-[11px] font-medium text-primary hover:underline"
                                               onClick={() => {
                                                 setVacanciesLocked(false);
                                                 setDraft((d) => ({
@@ -8420,7 +8420,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           )}
                                         </div>
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Salary min (₱)</Label>
+                                          <Label className="text-[11px]">Salary min (₱)</Label>
                                           <Input
                                             type="number"
                                             min={0}
@@ -8436,7 +8436,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           />
                                         </div>
                                         <div className="space-y-1">
-                                          <Label className="text-[0.7rem]">Salary max (₱)</Label>
+                                          <Label className="text-[11px]">Salary max (₱)</Label>
                                           <Input
                                             type="number"
                                             min={0}
@@ -8456,7 +8456,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           {draftBand && salaryLocked && (
                                             <button
                                               type="button"
-                                              className="block text-[0.7rem] font-medium text-primary hover:underline"
+                                              className="block text-[11px] font-medium text-primary hover:underline"
                                               onClick={() => setSalaryLocked(false)}
                                             >
                                               Reset to band
@@ -8506,7 +8506,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                             ? "required"
                                             : "not required"}
                                         </span>
-                                        <span className="text-[0.65rem] text-muted-foreground">
+                                        <span className="text-[11px] text-muted-foreground">
                                           {draftPosition
                                             ? `From ${draftPosition.title}`
                                             : "Select a position to load its test requirements"}
@@ -8671,7 +8671,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         >
                           {blocks.length < fullBlocks.length ? (
                             <>
-                              <p className="text-[0.7rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                                 Add a block
                               </p>
                               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -8683,7 +8683,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                       type="button"
                                       title={b.hint}
                                       onClick={() => addBlock(b.id)}
-                                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[0.7rem] font-medium transition-colors hover:border-primary/50 hover:bg-secondary/60 hover:text-primary"
+                                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-medium transition-colors hover:border-primary/50 hover:bg-secondary/60 hover:text-primary"
                                     >
                                       <Plus className="h-3 w-3" /> {b.label}
                                     </button>
@@ -8691,7 +8691,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                               </div>
                             </>
                           ) : (
-                            <p className="text-center text-[0.7rem] text-muted-foreground">
+                            <p className="text-center text-[11px] text-muted-foreground">
                               All blocks are on the canvas — drag one here to move it to the end.
                             </p>
                           )}
@@ -8701,7 +8701,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
                         <span
                           className={cn(
-                            "flex items-center gap-1.5 text-[0.7rem]",
+                            "flex items-center gap-1.5 text-[11px]",
                             isDirty ? "font-medium text-caution" : "text-muted-foreground",
                           )}
                         >
@@ -9259,7 +9259,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       <p className="truncate text-xs font-semibold" title={addFileName}>
                         {addFileName}
                       </p>
-                      <p className="text-[0.7rem] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         {/\.pdf$/i.test(addResumeFile.name)
                           ? "PDF · Resume"
                           : /\.(jpe?g|png)$/i.test(addResumeFile.name) ||
@@ -9271,7 +9271,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 px-2 text-[0.7rem]"
+                      className="h-7 px-2 text-[11px]"
                       onClick={() => openLocalFile(addResumeFile)}
                     >
                       <Eye className="mr-1 h-3 w-3" /> View
@@ -9279,7 +9279,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     <Button
                       size="sm"
                       variant="outline"
-                      className="h-7 px-2 text-[0.7rem]"
+                      className="h-7 px-2 text-[11px]"
                       onClick={() => downloadLocalFile(addResumeFile)}
                     >
                       <Download className="mr-1 h-3 w-3" /> Download
@@ -9485,10 +9485,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                 value={stage.value}
                                 className="flex h-auto w-full cursor-pointer flex-col items-start justify-start gap-1 whitespace-normal rounded-lg border border-border bg-card px-2.5 py-2 text-left shadow-none data-[state=active]:border-primary/40 data-[state=active]:bg-primary/5 data-[state=active]:shadow-none"
                               >
-                                <span className="flex items-center gap-1.5 text-[0.6rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
                                   <span
                                     className={cn(
-                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[0.6rem] font-bold tabular-nums",
+                                      "flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold tabular-nums",
                                       stage.ok
                                         ? "bg-success text-success-foreground"
                                         : "bg-muted-foreground/20 text-muted-foreground",
@@ -9567,7 +9567,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                   {verificationDocs.length === 1 ? "" : "s"}
                                 </Badge>
                               </div>
-                              <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 {detail?.preview_documents && detail.preview_documents.length > 0
                                   ? `Checked against the resume in this preview — the ${screenResult.score}% score already includes this evidence. They will be re-verified after the applicant is saved.`
                                   : "Proofs staged with this application — they will be verified against the resume after the applicant is saved."}
@@ -9614,7 +9614,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           </span>
                                           <Badge
                                             variant="outline"
-                                            className={`text-[0.65rem] ${badgeClass}`}
+                                            className={`text-[11px] ${badgeClass}`}
                                             title={
                                               preview?.verification_result?.summary ??
                                               "Staged with this application"
@@ -9629,14 +9629,14 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                         >
                                           {d.title}
                                         </p>
-                                        <p className="truncate text-[0.7rem] text-muted-foreground">
+                                        <p className="truncate text-[11px] text-muted-foreground">
                                           {d.docType} · {d.originalCopy ? "Original" : "Copy"}
                                         </p>
                                         <div className="mt-2 flex gap-1.5">
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 flex-1 px-2 text-[0.7rem]"
+                                            className="h-7 flex-1 px-2 text-[11px]"
                                             onClick={() => openLocalFile(d.file)}
                                           >
                                             <Eye className="mr-1 h-3 w-3" /> View
@@ -9644,7 +9644,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                                           <Button
                                             size="sm"
                                             variant="outline"
-                                            className="h-7 flex-1 px-2 text-[0.7rem]"
+                                            className="h-7 flex-1 px-2 text-[11px]"
                                             onClick={() => downloadLocalFile(d.file)}
                                           >
                                             <Download className="mr-1 h-3 w-3" /> Download
@@ -9963,7 +9963,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             </DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border border-border/60 bg-secondary/30 p-3">
-            <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               Always sent to the AI
             </p>
             <div className="mt-2 grid grid-cols-[96px_1fr] gap-x-3 gap-y-1.5 text-xs">
@@ -9991,7 +9991,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                     return (
                       <span className="flex flex-wrap gap-1">
                         {skillLines.map((s) => (
-                          <Badge key={s} variant="secondary" className="text-[0.65rem]">
+                          <Badge key={s} variant="secondary" className="text-[11px]">
                             {s}
                           </Badge>
                         ))}
@@ -10005,17 +10005,17 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                       <span className="block space-y-1">
                         <span className="flex flex-wrap gap-1">
                           {referenceSkillTerms.slice(0, 12).map((s) => (
-                            <Badge key={s} variant="outline" className="text-[0.65rem]">
+                            <Badge key={s} variant="outline" className="text-[11px]">
                               {s}
                             </Badge>
                           ))}
                           {referenceSkillTerms.length > 12 && (
-                            <span className="self-center text-[0.65rem] text-muted-foreground">
+                            <span className="self-center text-[11px] text-muted-foreground">
                               +{referenceSkillTerms.length - 12} more
                             </span>
                           )}
                         </span>
-                        <span className="block text-[0.65rem] italic text-muted-foreground">
+                        <span className="block text-[11px] italic text-muted-foreground">
                           No screening requirements yet — grounded on {referenceSkillTerms.length}{" "}
                           Reference Data term{referenceSkillTerms.length === 1 ? "" : "s"}. The ones
                           the copy uses are added here when you generate, along with any certificate
@@ -10036,7 +10036,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   return certs.length ? (
                     <span className="flex flex-wrap gap-1">
                       {certs.map((c) => (
-                        <Badge key={c} variant="secondary" className="text-[0.65rem]">
+                        <Badge key={c} variant="secondary" className="text-[11px]">
                           {c}
                         </Badge>
                       ))}
@@ -10056,7 +10056,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               </span>
             </div>
           </div>
-          <p className="mt-3 text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+          <p className="mt-3 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Choose what to generate
           </p>
           <div className="space-y-2">
@@ -10114,7 +10114,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                   <span>
                     {r.detail}
                     {r.reused.length > 0 && (
-                      <ul className="mt-0.5 list-disc pl-4 text-[0.7rem] text-muted-foreground">
+                      <ul className="mt-0.5 list-disc pl-4 text-[11px] text-muted-foreground">
                         {r.reused.map((t) => (
                           <li key={t}>
                             {r.reusedPrefix ?? "✓ reused a term from your skills"} →{" "}
@@ -10137,7 +10137,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
             </div>
           )}
           <DialogFooter className="gap-2">
-            <span className="mr-auto text-[0.65rem] text-muted-foreground">
+            <span className="mr-auto text-[11px] text-muted-foreground">
               {lines(draft.skills).length
                 ? "Grounded in your screening requirements and vocabulary"
                 : referenceSkillTerms.length
@@ -10299,7 +10299,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                           : "Resume screening fails until the NLP service is running on port 8001."
                     }
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[0.68rem] font-medium",
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium",
                       nlpStatus && !nlpStatus.online
                         ? "border-destructive/40 bg-destructive/10 text-destructive"
                         : "border-border bg-muted/40 text-muted-foreground",
@@ -10347,10 +10347,10 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
               <TabsContent value="scoring" className="mt-0 flex min-h-0 flex-1 flex-col overflow-hidden">
                 <div className="flex min-h-0 flex-1 flex-col md:flex-row">
                   <aside className="max-h-[42%] w-full shrink-0 overflow-y-auto border-b border-border bg-muted/10 p-4 md:max-h-none md:w-[320px] md:border-b-0 md:border-r">
-                    <p className="text-[0.65rem] font-semibold uppercase tracking-wide text-muted-foreground">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                       Applies to
                     </p>
-                    <p className="mt-1 text-[0.7rem] leading-relaxed text-muted-foreground">
+                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                       General covers all positions. Select one to override its weights.
                     </p>
                     <div className="mt-3 space-y-2">
@@ -10366,7 +10366,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         )}
                       >
                         <span className="block text-sm font-medium">General</span>
-                        <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">
                           All positions
                         </span>
                       </button>
@@ -10392,13 +10392,13 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                               {String(p.dbId) in positionOverrides && (
                                 <Badge
                                   variant="secondary"
-                                  className="shrink-0 px-1 py-0 text-[0.6rem] leading-tight"
+                                  className="shrink-0 px-1 py-0 text-[10px] leading-tight"
                                 >
                                   Custom
                                 </Badge>
                               )}
                             </span>
-                            <span className="mt-0.5 block text-[0.7rem] text-muted-foreground">
+                            <span className="mt-0.5 block text-[11px] text-muted-foreground">
                               {String(p.dbId) in positionOverrides
                                 ? "Has its own weights"
                                 : "Uses General"}
@@ -10548,7 +10548,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         />
                       </div>
                       {totalWeight !== 100 && (
-                        <p className="mt-1 text-[0.65rem]">Enabled weights must total 100% to save.</p>
+                        <p className="mt-1 text-[11px]">Enabled weights must total 100% to save.</p>
                       )}
                     </div>
                   </div>
@@ -10575,7 +10575,7 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         step={1}
                         onValueChange={(v) => setPassing(v[0] ?? passing)}
                       />
-                      <p className="text-[0.7rem] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         A resume needs {passing}% or higher to pass. Below this, it is flagged
                         for review.
                       </p>
@@ -10594,12 +10594,12 @@ export function RecruitmentManagement({ role }: { role: "superadmin" | "admin" }
                         step={5}
                         onValueChange={(v) => setCoverageMin(v[0] ?? coverageMin)}
                       />
-                      <p className="text-[0.7rem] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         Must match at least {coverageMin}% of the required skills.
                       </p>
                     </div>
 
-                    <p className="rounded-md border border-dashed border-border px-3 py-2 text-[0.7rem] text-muted-foreground">
+                    <p className="rounded-md border border-dashed border-border px-3 py-2 text-[11px] text-muted-foreground">
                       Example — a resume scoring <strong>{passing}%</strong> with{" "}
                       <strong>{coverageMin}%</strong> skill coverage just passes.
                     </p>

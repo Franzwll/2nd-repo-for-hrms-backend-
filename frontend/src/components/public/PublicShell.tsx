@@ -220,7 +220,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
           {/* Navigation Columns */}
           <div className="md:col-span-2">
-            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
               Careers
             </p>
             <ul className="mt-4 space-y-2.5 text-sm">
@@ -238,7 +238,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
           </div>
 
           <div className="md:col-span-2">
-            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
               Policies
             </p>
             <ul className="mt-4 space-y-2.5 text-sm">
@@ -257,7 +257,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
 
           {/* Property Contact Column */}
           <div className="md:col-span-3">
-            <p className="font-mono text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-gold">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
               Property &amp; HR Desk
             </p>
             <ul className="mt-4 space-y-3 text-sm text-muted-foreground">
@@ -293,7 +293,7 @@ export function PublicShell({ children, bare = false }: { children: ReactNode; b
             <p>
               © {new Date().getFullYear()} {company.name}. All rights reserved.
             </p>
-            <p className="text-[0.7rem] text-muted-foreground/75">
+            <p className="text-[11px] text-muted-foreground/75">
               HRMS Recruitment Portal · spaCy NLP &amp; NER Screening Prototype
             </p>
           </div>

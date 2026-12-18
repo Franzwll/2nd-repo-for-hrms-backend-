@@ -1,5 +1,5 @@
 // Static contract checks for responsive primitives. Exit 1 on any failure.
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -125,7 +125,7 @@ has("components/modules/EmployeeRecords.tsx", "min-w-[170px]", "Employee name co
 // Dark Task 1: dark primary/destructive tokens bright enough for small text on espresso
 has("styles.css", "--primary: oklch(0.66 0.18 22)", "Dark primary token lightness");
 has("styles.css", "--destructive: oklch(0.7 0.18 23)", "Dark destructive token lightness");
-has("components/portal/PortalShell.tsx", "bg-gold px-1 text-[0.6rem] font-semibold text-gold-foreground", "Gold badge dark text");
+has("components/portal/PortalShell.tsx", "bg-gold px-1 text-[10px] font-semibold text-gold-foreground", "Gold badge dark text");
 countAtLeast("components/portal/PortalShell.tsx", "bg-primary-strong", 2, "Portal badges/avatar on primary-strong");
 has("routes/superadmin/index.tsx", "dark:text-warning", "Warning chip dark text");
 has("components/modules/ess/EssManagement.tsx", "dark:text-rose-400", "ESS queue Rejected dark pair");
@@ -148,6 +148,31 @@ has("routes/employee/index.tsx", "dark:text-slate-400", "Employee shift slate da
 // Dark fix pass 2: two non-contiguous solid fills the sweep pattern missed
 has("routes/superadmin/index.tsx", "bg-primary-strong px-2.5", "Dashboard range toggle solid strong");
 has("routes/employee/index.tsx", "w-full bg-primary-strong text-xs", "Employee Wall of Fame CTA solid strong");
+
+// Typography: no arbitrary micro rems / 15px / off-standard tracking outside brand logo lockup
+{
+  const banned = ["text-[0.55rem]", "text-[0.56rem]", "text-[0.58rem]", "text-[0.6rem]", "text-[0.62rem]", "text-[0.65rem]", "text-[0.66rem]", "text-[0.68rem]", "text-[0.7rem]", "text-[0.72rem]", "text-[0.8rem]", "text-[0.84rem]", "text-[1.45rem]", "text-[1.55rem]", "text-[1.65rem]", "text-[1.8rem]", "text-[1.95rem]", "text-[2rem]", "text-[3.75rem]", "text-[5.25rem]", "text-[15px]", "tracking-[0.16em]", "tracking-[0.22em]", "tracking-[0.2em]"];
+  const hits = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = resolve(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.(tsx|ts)$/.test(name)) {
+        const norm = p.split("\\").join("/");
+        if (norm.includes("brand/Logo")) continue;
+        const src = readFileSync(p, "utf8");
+        for (const b of banned) if (src.includes(b)) hits.push(`${norm.split("/src/")[1]} :: ${b}`);
+      }
+    }
+  };
+  walk(root);
+  console.log(`${hits.length ? "FAIL" : "PASS"} Typography micro-size normalization (${hits.length} banned hits)`);
+  if (hits.length) console.log("  " + hits.slice(0, 8).join("\n  "));
+  if (hits.length) failures++;
+}
+has("components/ui/report-menu.tsx", 'label = "Generate report"', "Report button sentence case");
+has("routes/_landing/about.tsx", "tracking-tight md:text-5xl", "About H1 standard scale");
+has("routes/_landing/jobs.$jobId.tsx", "max-w-[68ch]", "Job detail measure cap");
 
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1); }
 console.log("\nAll primitive checks passed");

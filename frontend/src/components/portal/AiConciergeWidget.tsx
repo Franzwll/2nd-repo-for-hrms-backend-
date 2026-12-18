@@ -210,7 +210,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
             <div className="flex items-center gap-2">
               <Bot className="h-4 w-4" />
               <span className="text-sm font-medium">HR Assistant</span>
-              <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[0.65rem] font-medium capitalize">
+              <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[11px] font-medium capitalize">
                 {chatRole}
               </span>
             </div>
@@ -296,7 +296,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
                             <span
                               key={s.faq_id}
                               title={`Based on FAQ: ${s.question}`}
-                              className="max-w-full truncate rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[0.65rem] text-muted-foreground"
+                              className="max-w-full truncate rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground"
                             >
                               Based on: {s.question}
                             </span>
@@ -309,7 +309,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
                             <button
                               key={s}
                               onClick={() => send(s)}
-                              className="rounded-full border border-border px-2.5 py-1 text-[0.7rem] text-muted-foreground hover:border-primary hover:text-primary"
+                              className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
                             >
                               {s}
                             </button>

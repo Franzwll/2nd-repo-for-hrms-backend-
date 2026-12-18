@@ -124,7 +124,7 @@ export function Preloader({ onComplete }: { onComplete?: () => void }) {
 
           <div className="h-px w-full max-w-[220px] bg-white/25 my-1" />
 
-          <p className="text-[11px] sm:text-xs tracking-[0.22em] font-semibold text-gold uppercase">
+          <p className="text-[11px] sm:text-xs tracking-[0.18em] font-semibold text-gold uppercase">
             Preparing your workspace
           </p>
 

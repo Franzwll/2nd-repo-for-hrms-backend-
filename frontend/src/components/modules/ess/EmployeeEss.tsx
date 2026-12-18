@@ -228,7 +228,7 @@ export function EmployeeEss() {
                 )}
               </span>
               <div>
-                <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+                <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                   {getPageTitle()}
                 </h1>
                 <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">

@@ -215,7 +215,7 @@ function Page() {
                     </div>
                     <span
                       className={cn(
-                        "inline-flex rounded-full border px-2 py-0.5 text-[0.68rem] font-medium tabular-nums",
+                        "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums",
                         accuracyTone(result ? result.accuracy : null),
                       )}
                     >
@@ -411,7 +411,7 @@ function Page() {
                     {modeResult.mode}
                     <span
                       className={cn(
-                        "inline-flex rounded-full border px-2 py-0.5 text-[0.68rem] font-medium",
+                        "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
                         modeResult.pass
                           ? "border-success/40 bg-success/10 text-success"
                           : "border-destructive/40 bg-destructive/10 text-destructive",

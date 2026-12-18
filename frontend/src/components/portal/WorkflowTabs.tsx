@@ -39,7 +39,7 @@ export function WorkflowTabs({
           <tab.icon className="h-3.5 w-3.5" />
           <span>{tab.label}</span>
           {typeof tab.count === "number" && tab.count > 0 && (
-            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-primary-foreground/20 group-data-[state=active]:text-primary-foreground">
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground group-data-[state=active]:bg-primary-foreground/20 group-data-[state=active]:text-primary-foreground">
               {tab.count}
             </span>
           )}

@@ -285,7 +285,7 @@ function Page() {
     ok === null ? null : (
       <span
         className={cn(
-          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.68rem] font-medium",
+          "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium",
           ok ? "border-success/40 bg-success/10 text-success" : "border-destructive/40 bg-destructive/10 text-destructive",
         )}
       >
@@ -401,7 +401,7 @@ function Page() {
             <div className="space-y-1">
               <Label htmlFor="qualifications">Qualifications (one per line)</Label>
               <Textarea id="qualifications" rows={5} value={qualifications} onChange={(e) => setQualifications(e.target.value)} />
-              <p className="text-[0.7rem] text-muted-foreground">
+              <p className="text-[11px] text-muted-foreground">
                 Lines mentioning NC / certificate become required certifications at screening time.
               </p>
             </div>

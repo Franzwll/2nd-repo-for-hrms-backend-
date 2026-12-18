@@ -495,7 +495,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
             </svg>
           </span>
           <div>
-            <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+            <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
               {t("Settings")}
             </h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
@@ -1150,7 +1150,7 @@ export function SettingsPage({ role }: { role: "superadmin" | "admin" | "employe
                             <TableCell className="text-xs text-muted-foreground">{b.timestamp}</TableCell>
                             <TableCell className="text-xs font-medium">{b.size}</TableCell>
                             <TableCell className="text-xs">
-                              <Badge variant="outline" className="rounded-full text-[0.68rem] font-semibold border-border">
+                              <Badge variant="outline" className="rounded-full text-[11px] font-semibold border-border">
                                 {b.type}
                               </Badge>
                             </TableCell>

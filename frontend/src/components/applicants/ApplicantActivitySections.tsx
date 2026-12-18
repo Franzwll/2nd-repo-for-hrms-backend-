@@ -40,7 +40,7 @@ export function ActivityTimelineSection({
           <Clock className="h-4 w-4 text-primary" />
           Activity Timeline
         </h4>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem] font-semibold tabular-nums text-muted-foreground">
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
           {audit.length + 1} {audit.length === 0 ? "event" : "events"}
         </span>
       </div>
@@ -50,11 +50,11 @@ export function ActivityTimelineSection({
           <span className="absolute -left-[21px] top-3.5 h-2.5 w-2.5 rounded-full bg-primary ring-4 ring-background" />
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-xs font-semibold text-foreground">Application submitted</p>
-            <span className="text-[0.68rem] tabular-nums text-muted-foreground">
+            <span className="text-[11px] tabular-nums text-muted-foreground">
               {appliedAtLabel}
             </span>
           </div>
-          <p className="mt-0.5 text-[0.68rem] text-muted-foreground">Source: {source}</p>
+          <p className="mt-0.5 text-[11px] text-muted-foreground">Source: {source}</p>
         </li>
 
         {visibleAudit.map((entry) => (
@@ -70,12 +70,12 @@ export function ActivityTimelineSection({
             />
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="text-xs font-semibold text-foreground">{entry.actionType}</p>
-              <span className="text-[0.68rem] tabular-nums text-muted-foreground">
+              <span className="text-[11px] tabular-nums text-muted-foreground">
                 {entry.date}
                 {entry.time ? ` · ${entry.time}` : ""}
               </span>
             </div>
-            <p className="mt-0.5 text-[0.68rem] text-muted-foreground">By {entry.actorName}</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">By {entry.actorName}</p>
             {entry.details && (
               <p
                 className={cn(

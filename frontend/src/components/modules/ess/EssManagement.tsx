@@ -789,7 +789,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
               </svg>
             </span>
             <div>
-              <h1 className="font-display text-[1.8rem] font-bold leading-tight tracking-tight sm:text-[2rem]">
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
                 ESS Management
               </h1>
               <p className="mt-0.5 text-sm text-muted-foreground">
@@ -846,7 +846,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                 <span className="block truncate text-xs font-medium text-muted-foreground">
                   {m.label}
                 </span>
-                <span className="mt-1 block font-display text-[1.45rem] font-bold leading-none tabular-nums text-foreground">
+                <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
                   {m.value.toLocaleString()}
                 </span>
               </span>
@@ -1311,10 +1311,10 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                           placeholder="Optional description — shown to employees as placeholder text"
                         />
                         <div className="space-y-1.5">
-                          <Label className="text-[0.7rem]">Request types</Label>
+                          <Label className="text-[11px]">Request types</Label>
                           <div className="flex flex-wrap gap-1.5">
                             {newCategory.types.map((t) => (
-                              <Badge key={t} variant="secondary" className="gap-1 text-[0.65rem]">
+                              <Badge key={t} variant="secondary" className="gap-1 text-[11px]">
                                 {t}
                                 <button
                                   type="button"
@@ -1327,7 +1327,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                               </Badge>
                             ))}
                             {newCategory.types.length === 0 && (
-                              <span className="text-[0.65rem] text-muted-foreground">
+                              <span className="text-[11px] text-muted-foreground">
                                 No types yet
                               </span>
                             )}
@@ -1380,10 +1380,10 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                             placeholder="Optional description shown to employees"
                           />
                           <div className="space-y-1.5">
-                            <Label className="text-[0.7rem]">Request types</Label>
+                            <Label className="text-[11px]">Request types</Label>
                             <div className="flex flex-wrap gap-1.5">
                               {editDraft.types.map((t) => (
-                                <Badge key={t} variant="secondary" className="gap-1 text-[0.65rem]">
+                                <Badge key={t} variant="secondary" className="gap-1 text-[11px]">
                                   {t}
                                   <button
                                     type="button"
@@ -1396,7 +1396,7 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                                 </Badge>
                               ))}
                               {editDraft.types.length === 0 && (
-                                <span className="text-[0.65rem] text-muted-foreground">
+                                <span className="text-[11px] text-muted-foreground">
                                   No types yet
                                 </span>
                               )}
@@ -1439,20 +1439,20 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                             <p className="flex items-center gap-1.5 text-sm font-medium">
                               <span className="truncate">{c.name}</span>
                               {(c as any).custom && (
-                                <Badge variant="secondary" className="shrink-0 text-[0.6rem]">
+                                <Badge variant="secondary" className="shrink-0 text-[10px]">
                                   Custom
                                 </Badge>
                               )}
                               {c.open === false && (
                                 <Badge
                                   variant="outline"
-                                  className="shrink-0 border-destructive/30 bg-destructive/10 text-[0.6rem] text-destructive"
+                                  className="shrink-0 border-destructive/30 bg-destructive/10 text-[10px] text-destructive"
                                 >
                                   Closed
                                 </Badge>
                               )}
                             </p>
-                            <p className="truncate text-[0.7rem] text-muted-foreground">
+                            <p className="truncate text-[11px] text-muted-foreground">
                               {c.description || "No description"}
                             </p>
                             <div className="mt-1 flex flex-wrap gap-1">
@@ -1461,13 +1461,13 @@ export function AdminEssManagement({ role }: { role: "superadmin" | "admin" }) {
                                   <Badge
                                     key={t}
                                     variant="outline"
-                                    className="text-[0.6rem] font-normal"
+                                    className="text-[10px] font-normal"
                                   >
                                     {t}
                                   </Badge>
                                 ))
                               ) : (
-                                <span className="text-[0.6rem] text-muted-foreground">
+                                <span className="text-[10px] text-muted-foreground">
                                   No request types
                                 </span>
                               )}

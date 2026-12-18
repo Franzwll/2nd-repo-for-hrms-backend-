@@ -226,7 +226,7 @@ function JobDetail() {
             <div className="mt-8 lg:mt-0">
               <section>
                 <h2 className="font-display text-2xl font-semibold">Job Description</h2>
-                <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                   {job.description}
                 </p>
               </section>
@@ -235,7 +235,7 @@ function JobDetail() {
                 <h2 className="font-display text-2xl font-semibold">Responsibilities</h2>
                 <ul className="mt-4 space-y-2.5">
                   {(job.responsibilities ?? []).map((r: string) => (
-                    <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                    <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                       {r}
                     </li>
@@ -247,7 +247,7 @@ function JobDetail() {
                 <h2 className="font-display text-2xl font-semibold">Qualifications</h2>
                 <ul className="mt-4 space-y-2.5">
                   {(job.qualifications ?? []).map((r: string) => (
-                    <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                    <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                       {r}
                     </li>
@@ -260,7 +260,7 @@ function JobDetail() {
                   <h2 className="font-display text-2xl font-semibold">Additional Info</h2>
                   <ul className="mt-4 space-y-2.5">
                     {(job.additional ?? []).map((r: string) => (
-                      <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                      <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                         {r}
                       </li>
@@ -272,7 +272,7 @@ function JobDetail() {
               {job.instructions?.trim() ? (
                 <section className="mt-10">
                   <h2 className="font-display text-2xl font-semibold">How to Apply</h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                  <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                     {job.instructions}
                   </p>
                 </section>
@@ -281,7 +281,7 @@ function JobDetail() {
               {job.about?.trim() ? (
                 <section className="mt-10">
                   <h2 className="font-display text-2xl font-semibold">About Company</h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                  <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                     {job.about}
                   </p>
                 </section>
