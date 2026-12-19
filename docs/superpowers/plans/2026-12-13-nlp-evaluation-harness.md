@@ -325,6 +325,22 @@ build_report(run_dir: Path, data_dir: Path, model_path: Path | None = None) -> P
 - [ ] **Step 4: Run train and dev fully** (`--split train`, then `--split dev`), then build one report per split. These are the numbers used for debugging the service.
 - [ ] **Step 5: Stop and report** the run directories, the number of failed calls and why, and the headline numbers per SOP for dev. **Do not run `--split test`.** The owner decides when to run it, once, after any service changes are finished.
 
+**Updated execution order (2026-12-18):**
+
+1. Start the service in a new window with the same interpreter/environment
+   that has Tesseract on PATH (new windows only; `tesseract --version` must
+   work there): from `nlp-service/`,
+   `.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8001`.
+2. Run `python -m training.synthetic.evaluate preflight` and require all PASS
+   (health, Tesseract, custom model, dictionary fingerprint, sampled files,
+   disk ≥ 3 GB, cases/problems, service fingerprint).
+3. Run `python -m training.synthetic.evaluate run --split dev --limit 30`;
+   check the time estimate against the real time; failed calls are listed
+   with reasons.
+4. Run train and dev in full (`--split train`, then `--split dev`), then the
+   `--variants` run, then build one report per run/split.
+5. Test split only after the owner approves, once, with `--allow-test`.
+
 
 ## Amendments after Task 1
 
@@ -356,3 +372,24 @@ g. Task 3 client: verify(case, doc, resume_profile) takes the profile the
    service extracted in the score call (or, with --oracle-profile in Task 4, a
    profile built from the case facts). The client never receives an expected
    verdict, mutation tag, strength or any other answer-key field.
+h. SOP 3 is reported in two views, always side by side. View A "as
+   constructed": every case, with the answer key as it is. View B "fair": removes
+   (1) applicants whose only INVALID_CREDENTIAL cause at the pre-document stage
+   is malformed_email or malformed_phone (the system calls these INVALID_FORMAT;
+   list their count), and (2) at the post-document stage, applicants whose
+   INVALID_CREDENTIAL expectation depends only on documents with strength
+   name_gate_conflict or scorer_unchecked_field, or on documents in the
+   scorer_ambiguous group. Show the number removed per split and per reason.
+   Never change the answer key.
+i. Every SOP 3 table includes baseline rows: always-the-most-common-class
+   (name the class) and always INVALID_CREDENTIAL, with accuracy and macro F1.
+j. Any class with support below 10 in a table is marked "low support: interpret
+   with caution", and the report lists the supports.
+k. SOP 2 MISSING uses the missing-information variants: python -m
+   training.synthetic.evaluate run --variants runs the score call only on the
+   files in data/synthetic/missing_variants (same flow header, profile_source n/a,
+   no documents). MISSING recall = share of variants where the service lists every
+   expected missing field in validation.missing_information; wrong extra fields
+   are counted separately. MISSING false alarms = base cases (resume text has all
+   three fields) where the service lists name, email or phone as missing. The
+   variants are never mixed into SOP 1, 3, 4 or 5.

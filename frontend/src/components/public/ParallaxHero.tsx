@@ -28,7 +28,7 @@ export function ParallaxHero({
     <section
       ref={far.ref}
       className={cn(
-        "relative isolate flex min-h-[78vh] items-end overflow-hidden bg-neutral-800 text-white md:min-h-[84vh]",
+        "relative isolate flex min-h-dvh items-end overflow-hidden bg-neutral-800 text-white",
         className,
       )}
       aria-label={typeof eyebrow === "string" ? eyebrow : "Featured"}
@@ -41,7 +41,7 @@ export function ParallaxHero({
           role="presentation"
           fetchPriority="high"
           decoding="async"
-          className="h-[118%] w-full object-cover object-center brightness-[0.9] contrast-[1.02] saturate-[1.05] will-change-transform"
+          className="h-[118%] w-full object-cover object-[35%_center] brightness-[0.9] contrast-[1.02] saturate-[1.05] will-change-transform md:object-center"
           style={{
             transform: `translate3d(0, ${far.offset * 0.35}px, 0) scale(${dynamicScale})`,
           }}
@@ -52,7 +52,7 @@ export function ParallaxHero({
       {/* Lighter Left-to-Right Editorial Scrim (keeps right side bright & airy) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-neutral-950/65 via-neutral-950/35 to-transparent"
+        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-neutral-950/75 via-neutral-950/40 to-neutral-950/15 md:bg-gradient-to-r md:from-neutral-950/65 md:via-neutral-950/35 md:to-transparent"
       />
       <div
         aria-hidden="true"
