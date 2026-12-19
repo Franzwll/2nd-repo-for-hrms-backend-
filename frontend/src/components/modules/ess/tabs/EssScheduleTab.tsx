@@ -116,7 +116,7 @@ export function EssScheduleTab() {
     const timeStr = punchNow();
     setPunchLog((prev) => ({ ...prev, breakOut: timeStr }));
     setCurrentDutyStatus("clocked_in");
-    toast.success(`Duty resumed at ${timeStr}. Welcome back to your station! 💼`);
+    toast.success(`Duty resumed at ${timeStr}. Welcome back to your station.`);
   };
 
   const handleClockOut = () => {
@@ -140,11 +140,7 @@ export function EssScheduleTab() {
       </div>
 
       {/* Unified Executive Hero: Live Timecard Terminal & Station Verification */}
-      <div className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-sm">
-        {/* Ambient Decorative Lighting */}
-        <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/5 blur-3xl" />
-        <div className="pointer-events-none absolute -left-24 -bottom-24 h-72 w-72 rounded-full bg-amber-500/5 dark:bg-amber-400/10 blur-3xl" />
-
+      <div className="relative overflow-hidden rounded-xl border border-primary/20 bg-card shadow-xs">
         {/* Hero Top Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/60 bg-muted/30 px-6 py-4">
           <div className="flex items-center gap-3">
@@ -190,12 +186,12 @@ export function EssScheduleTab() {
           {/* Left Column: Digital Clock Display & Today's Punches (7 cols) */}
           <div className="lg:col-span-7 flex flex-col justify-between space-y-4">
             {/* Giant Live Clock Display */}
-            <div className="relative overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-b from-background/90 via-background/60 to-background/90 p-6 text-center shadow-xs backdrop-blur-sm">
+            <div className="relative overflow-hidden rounded-xl border border-border/70 bg-muted/20 p-6 text-center shadow-xs">
               <p className="text-xs uppercase font-semibold text-muted-foreground tracking-widest">
                 {formattedDate}
               </p>
               <div className="my-2.5">
-                <span className="text-5xl sm:text-6xl font-extrabold font-mono tracking-tight text-foreground drop-shadow-xs">
+                <span className="text-5xl sm:text-6xl font-bold font-mono tracking-tight text-foreground drop-shadow-xs">
                   {formattedTime}
                 </span>
               </div>
@@ -208,12 +204,12 @@ export function EssScheduleTab() {
             </div>
 
             {/* DAILY WEB CLOCKING INTERACTIVE BUTTONS */}
-            <div className="rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-2.5">
+            <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2.5">
               <div className="flex items-center justify-between pb-1">
                 <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 text-primary" /> Daily Web Clocking Actions
                 </p>
-                <span className="text-[10px] text-muted-foreground font-mono">1-Click Punch Sync</span>
+                <span className="text-[11px] text-muted-foreground font-mono">1-Click Punch Sync</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -240,7 +236,7 @@ export function EssScheduleTab() {
                   type="button"
                   onClick={handleBreakIn}
                   variant="outline"
-                  className="h-10 text-xs font-bold border-teal-500/40 dark:border-teal-400/20 text-teal-600 dark:text-teal-400 bg-teal-500/10 hover:bg-teal-500/20 dark:bg-teal-400/10 dark:hover:bg-teal-400/15 shadow-2xs gap-1.5 cursor-pointer active:scale-95 transition-all"
+                  className="h-10 text-xs font-bold border-primary/30 text-primary bg-primary/5 hover:bg-primary/10 shadow-2xs gap-1.5 cursor-pointer active:scale-95 transition-all"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   <span>Break In</span>
@@ -259,33 +255,33 @@ export function EssScheduleTab() {
 
             {/* Today's Punch Summary Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="rounded-xl border border-border/80 p-3 bg-card/80 backdrop-blur-xs text-center hover:border-primary/40 transition-colors shadow-2xs">
-                <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Time In</p>
+              <div className="rounded-xl border border-border/80 p-3 bg-card text-center hover:border-primary/40 transition-colors shadow-2xs">
+                <p className="text-[11px] uppercase font-semibold text-muted-foreground tracking-wider">Time In</p>
                 <p className="font-bold text-foreground mt-1 text-sm font-mono">{punchLog.timeIn}</p>
               </div>
-              <div className="rounded-xl border border-border/80 p-3 bg-card/80 backdrop-blur-xs text-center hover:border-primary/40 transition-colors shadow-2xs">
-                <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Break Out</p>
+              <div className="rounded-xl border border-border/80 p-3 bg-card text-center hover:border-primary/40 transition-colors shadow-2xs">
+                <p className="text-[11px] uppercase font-semibold text-muted-foreground tracking-wider">Break Out</p>
                 <p className="font-bold text-foreground mt-1 text-sm font-mono">{punchLog.breakIn}</p>
               </div>
-              <div className="rounded-xl border border-border/80 p-3 bg-card/80 backdrop-blur-xs text-center hover:border-primary/40 transition-colors shadow-2xs">
-                <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Break In</p>
+              <div className="rounded-xl border border-border/80 p-3 bg-card text-center hover:border-primary/40 transition-colors shadow-2xs">
+                <p className="text-[11px] uppercase font-semibold text-muted-foreground tracking-wider">Break In</p>
                 <p className="font-bold text-foreground mt-1 text-sm font-mono">{punchLog.breakOut}</p>
               </div>
-              <div className="rounded-xl border border-border/80 p-3 bg-card/80 backdrop-blur-xs text-center hover:border-primary/40 transition-colors shadow-2xs">
-                <p className="text-[10px] uppercase font-semibold text-muted-foreground tracking-wider">Time Out</p>
+              <div className="rounded-xl border border-border/80 p-3 bg-card text-center hover:border-primary/40 transition-colors shadow-2xs">
+                <p className="text-[11px] uppercase font-semibold text-muted-foreground tracking-wider">Time Out</p>
                 <p className="font-bold text-foreground mt-1 text-sm font-mono">{punchLog.timeOut}</p>
               </div>
             </div>
           </div>
 
           {/* Right Column: Station Verification & Shift Info (5 cols) */}
-          <div className="lg:col-span-5 flex flex-col justify-between rounded-2xl border border-border/70 bg-background/50 p-5 backdrop-blur-xs shadow-2xs">
+          <div className="lg:col-span-5 flex flex-col justify-between rounded-xl border border-border/70 bg-card p-5 shadow-2xs">
             <div>
               <div className="flex items-center justify-between pb-3.5 border-b border-border/60">
                 <h4 className="font-display text-sm font-semibold text-foreground">
                   Station Verification &amp; Shift Info
                 </h4>
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                   Verified
                 </span>
               </div>

@@ -391,7 +391,7 @@ export function AnnouncementsModal({
                           {a.title}
                         </h3>
                         {isHighlighted && (
-                          <Badge variant="outline" className="bg-primary text-primary-foreground text-[10px] px-1.5 py-0">
+                          <Badge variant="outline" className="bg-primary-strong text-primary-foreground text-[10px] px-1.5 py-0">
                             Selected
                           </Badge>
                         )}

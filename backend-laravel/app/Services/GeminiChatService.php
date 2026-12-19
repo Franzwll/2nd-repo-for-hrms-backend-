@@ -148,9 +148,9 @@ class GeminiChatService
                 }
 
                 $this->recordSuccess();
-                $this->logUsage($provider, $response->json());
+                $tokens = $this->logUsage($provider, $response->json());
 
-                return ['ok' => true, 'text' => trim($text), 'via' => strtolower($provider['kind']) === 'openrouter' ? 'openrouter' : strtolower($provider['kind']), 'model' => $provider['model']];
+                return ['ok' => true, 'text' => trim($text), 'via' => strtolower($provider['kind']) === 'openrouter' ? 'openrouter' : strtolower($provider['kind']), 'model' => $provider['model'], 'tokens' => $tokens];
             } catch (\Throwable $e) {
                 Log::warning('Chat AI exception (' . $provider['label'] . '): ' . $e->getMessage());
                 $lastError = $e->getMessage();
@@ -235,8 +235,8 @@ class GeminiChatService
             );
     }
 
-    /** Persist token usage: structured log entry + monthly running total. */
-    private function logUsage(array $provider, $json): void
+    /** Persist token usage: structured log entry + monthly running total. Returns total tokens. */
+    private function logUsage(array $provider, $json): int
     {
         $usage = is_array($json) ? $json : [];
         // Gemini nests usage under usageMetadata; OpenAI-style providers use usage.
@@ -262,6 +262,8 @@ class GeminiChatService
         } catch (\Throwable $e) {
             // Metrics must never break chat.
         }
+
+        return $prompt + $completion;
     }
 
     /**

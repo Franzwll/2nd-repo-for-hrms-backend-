@@ -30,6 +30,11 @@ Route::prefix('v1')->group(function () {
                Route::post('/{id}/restore', [BackupController::class, 'restore'])->name('restore');
           });
 
+     // AI usage snapshot — must be declared BEFORE the {key} wildcard
+     Route::get('settings/ai-usage', [SettingsController::class, 'aiUsage'])
+          ->middleware(['auth:sanctum', 'permission:Settings'])
+          ->name('settings.ai-usage');
+
      // Bulk upsert — must be declared BEFORE the {key} wildcard
      Route::patch('settings/bulk', [SettingsController::class, 'bulkUpsert'])
           ->middleware(['auth:sanctum', 'permission:Settings:Edit'])

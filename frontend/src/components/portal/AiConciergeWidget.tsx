@@ -206,11 +206,11 @@ export function AiConciergeWidget({ role }: { role: Role }) {
     <>
       {open && (
         <div className="fixed bottom-24 right-4 z-50 flex h-[30rem] w-[min(23rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xl">
-          <div className="flex items-center justify-between border-b border-border bg-primary px-4 py-3 text-primary-foreground">
+          <div className="flex items-center justify-between border-b border-border bg-primary-strong px-4 py-3 text-primary-foreground">
             <div className="flex items-center gap-2">
               <Bot className="h-4 w-4" />
               <span className="text-sm font-medium">HR Assistant</span>
-              <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[0.65rem] font-medium capitalize">
+              <span className="rounded-full bg-primary-foreground/20 px-2 py-0.5 text-[11px] font-medium capitalize">
                 {chatRole}
               </span>
             </div>
@@ -285,7 +285,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
                           "max-w-[85%] whitespace-pre-line rounded-lg px-3 py-2 text-sm",
                           m.from === "bot"
                             ? "bg-muted text-foreground"
-                            : "ml-auto bg-primary text-primary-foreground",
+                            : "ml-auto bg-primary-strong text-primary-foreground",
                         )}
                       >
                         {renderRichText(m.text)}
@@ -296,7 +296,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
                             <span
                               key={s.faq_id}
                               title={`Based on FAQ: ${s.question}`}
-                              className="max-w-full truncate rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[0.65rem] text-muted-foreground"
+                              className="max-w-full truncate rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[11px] text-muted-foreground"
                             >
                               Based on: {s.question}
                             </span>
@@ -309,7 +309,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
                             <button
                               key={s}
                               onClick={() => send(s)}
-                              className="rounded-full border border-border px-2.5 py-1 text-[0.7rem] text-muted-foreground hover:border-primary hover:text-primary"
+                              className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary hover:text-primary"
                             >
                               {s}
                             </button>
@@ -355,7 +355,7 @@ export function AiConciergeWidget({ role }: { role: Role }) {
       <button
         onClick={() => setOpen((v) => !v)}
         aria-label="Open HR assistant"
-        className="fixed bottom-6 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105"
+        className="fixed bottom-6 right-4 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary-strong text-primary-foreground shadow-lg transition-transform hover:scale-105"
       >
         {open ? <X className="h-5 w-5" /> : <Bot className="h-6 w-6" />}
       </button>

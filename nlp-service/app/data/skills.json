@@ -4,7 +4,8 @@
     "guest service",
     "customer assistance",
     "client service",
-    "customer care"
+    "customer care",
+    "guest assistance"
   ],
   "Communication": [
     "communication",
@@ -208,7 +209,8 @@
     "banquet service",
     "banquet operations",
     "function service",
-    "banquet coordination"
+    "banquet coordination",
+    "banquet preparation"
   ],
   "Event Coordination": [
     "event coordination",
@@ -419,7 +421,8 @@
     "transportation coordination",
     "restaurant & activity reservations",
     "restaurant reservations",
-    "activity reservations"
+    "activity reservations",
+    "concierge service"
   ],
   "Fine Dining Service": [
     "fine dining service",
@@ -502,7 +505,8 @@
     "sanitation protocols",
     "guestroom inspection",
     "housekeeping standards",
-    "cleaning inspection"
+    "cleaning inspection",
+    "inspection"
   ],
   "Laundry Operations and Quality Control": [
     "laundry quality control",
@@ -517,7 +521,8 @@
     "drink preparation",
     "cocktail service",
     "bar setup",
-    "bar station management"
+    "bar station management",
+    "bartending"
   ],
   "Beverage Operations Supervision": [
     "beverage operations supervision"
@@ -587,5 +592,31 @@
   ],
   "Training Program Development": [
     "training program development"
+  ],
+  "Cooking": [
+    "cooking",
+    "cookery"
+  ],
+  "Driving": [
+    "driving",
+    "defensive driving"
+  ],
+  "Encoding": [
+    "encoding",
+    "data encoding"
+  ],
+  "Guest Billing": [
+    "guest billing",
+    "folio billing",
+    "guest folio billing"
+  ],
+  "Luggage Handling": [
+    "luggage handling",
+    "baggage handling",
+    "luggage assistance"
+  ],
+  "Wine Service": [
+    "wine service",
+    "wine serving"
   ]
 }

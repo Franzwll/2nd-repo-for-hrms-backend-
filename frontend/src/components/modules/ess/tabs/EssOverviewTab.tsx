@@ -226,8 +226,8 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
                       variant="outline"
                       className={
                         onboarding.pending.length === 0
-                          ? "bg-emerald-500/15 dark:bg-emerald-400/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 dark:border-emerald-400/25 text-[10px]"
-                          : "bg-amber-500/15 dark:bg-amber-400/10 text-amber-700 dark:text-amber-400 border-amber-500/40 dark:border-amber-400/25 text-[10px]"
+                          ? "bg-emerald-500/15 dark:bg-emerald-400/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/40 dark:border-emerald-400/25 text-[11px]"
+                          : "bg-amber-500/15 dark:bg-amber-400/10 text-amber-700 dark:text-amber-400 border-amber-500/40 dark:border-amber-400/25 text-[11px]"
                       }
                     >
                       {onboarding.pending.length === 0
@@ -280,9 +280,9 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
       {loading ? (
         <StatCardsSkeleton count={5} />
       ) : (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {/* Attendance Card */}
-        <Card className="border-border/70 h-full flex flex-col justify-between transition-all shadow-xs group cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+        <Card className="border-border/70 h-full flex flex-col justify-between shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">Attendance</span>
@@ -313,16 +313,16 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
         </Card>
 
         {/* Payroll Card */}
-        <Card className="border-border/70 h-full flex flex-col justify-between transition-all shadow-xs group cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+        <Card className="border-border/70 h-full flex flex-col justify-between shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">Payroll</span>
-              <div className="rounded-md bg-emerald-500/10 dark:bg-emerald-400/10 p-2 text-emerald-600 dark:text-emerald-400">
+              <div className="rounded-md bg-primary/10 p-2 text-primary">
                 <FileText className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-3">
-              <p className="text-xl font-bold font-display text-emerald-600 dark:text-emerald-400">
+              <p className="text-xl font-bold font-display text-foreground">
                 ₱{(overview?.payroll_summary?.estimated_net ?? 0).toLocaleString()}
               </p>
               <p className="text-xs text-muted-foreground mt-1 truncate">Payout: <strong className="text-foreground">{overview?.payroll_summary?.next_payout ?? "—"}</strong></p>
@@ -342,11 +342,11 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
         </Card>
 
         {/* Performance Card */}
-        <Card className="border-border/70 h-full flex flex-col justify-between transition-all shadow-xs group cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+        <Card className="border-border/70 h-full flex flex-col justify-between shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">Performance</span>
-              <div className="rounded-md bg-purple-500/10 dark:bg-purple-400/10 p-2 text-purple-600 dark:text-purple-400">
+              <div className="rounded-md bg-primary/10 p-2 text-primary">
                 <TrendingUp className="h-4 w-4" />
               </div>
             </div>
@@ -373,11 +373,11 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
         </Card>
 
         {/* Documents Card */}
-        <Card className="border-border/70 h-full flex flex-col justify-between transition-all shadow-xs group cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md">
+        <Card className="border-border/70 h-full flex flex-col justify-between shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">Documents</span>
-              <div className="rounded-md bg-blue-500/10 dark:bg-blue-400/10 p-2 text-blue-600 dark:text-blue-400">
+              <div className="rounded-md bg-primary/10 p-2 text-primary">
                 <FileCheck className="h-4 w-4" />
               </div>
             </div>
@@ -385,7 +385,7 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
               <p className="text-xl font-bold font-display text-foreground">
                 {overview?.documents_summary?.verified ?? 0} Verified
               </p>
-              <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 font-medium truncate">
+              <p className="text-xs text-muted-foreground mt-1 font-medium truncate">
                 {overview?.pending_requests_count ?? 0} Active Request(s)
               </p>
             </div>
@@ -404,20 +404,20 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
         </Card>
 
         {/* Recognition Card (5th Card from Spec) */}
-        <Card className="border-border/70 h-full flex flex-col justify-between transition-all shadow-xs group cursor-pointer hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md bg-gradient-to-br from-amber-500/5 dark:from-amber-400/10 via-card to-card">
+        <Card className="border-border/70 h-full flex flex-col justify-between shadow-xs">
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <span className="text-xs uppercase font-semibold text-muted-foreground tracking-wider">Recognition</span>
-              <div className="rounded-md bg-amber-500/15 dark:bg-amber-400/10 p-2 text-amber-600 dark:text-amber-400">
+              <div className="rounded-md bg-primary/10 p-2 text-primary">
                 <Sparkles className="h-4 w-4" />
               </div>
             </div>
             <div className="mt-3">
-              <p className="text-xl font-bold font-display text-amber-600 dark:text-amber-400">
+              <p className="text-xl font-bold font-display text-foreground">
                 {recStats.received} Received <span className="text-xs font-normal text-muted-foreground">· {recStats.given} Given</span>
               </p>
               <p className="text-xs text-muted-foreground mt-1 truncate">
-                Top Pillar: <strong className="text-foreground">{recStats.topPillar ? `⭐ ${recStats.topPillar}` : "—"}</strong>
+                Top Pillar: <strong className="text-foreground">{recStats.topPillar || "—"}</strong>
               </p>
             </div>
             <Button
@@ -442,11 +442,10 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
       <Card className="border-border/70 shadow-xs">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3">
           <div>
-            <CardTitle className="font-display text-xl font-semibold flex items-center gap-2">
+            <CardTitle className="font-display text-lg font-semibold flex items-center gap-2">
               <Clock className="h-5 w-5 text-primary" />
               Recent Self-Service Activity
             </CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">Click any activity row to view approval timeline &amp; audit history.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -521,7 +520,16 @@ export function EssOverviewTab({}: EssOverviewTabProps) {
                       <EssStatusBadge status={item.status} />
                     </TableCell>
                     <TableCell className="text-right py-1">
-                      <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-primary">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs text-primary"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRowClick(item);
+                        }}
+                        aria-label={`View ${item.type} activity timeline`}
+                      >
                         Timeline →
                       </Button>
                     </TableCell>

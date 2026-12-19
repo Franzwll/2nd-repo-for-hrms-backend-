@@ -60,11 +60,20 @@ class FinalEvaluationScoreService
         ?float $practical,
         bool $practicalRequired,
         ?bool $assessmentRequired = null,
-        bool $screeningApplicable = true
+        bool $screeningApplicable = true,
+        ?float $finalInterview = null,
+        bool $finalInterviewRequired = false
     ): array {
         $weights = self::weights();
         $assessmentRequired ??= AssessmentConfig::assessmentTestEnabled();
         $practicalRequired = $practicalRequired && AssessmentConfig::practicalTestEnabled();
+
+        $initialWeight = $finalInterviewRequired ? round($weights['interview'] / 2, 2) : $weights['interview'];
+        $finalWeight = $finalInterviewRequired ? round($weights['interview'] - $initialWeight, 2) : 0.0;
+        if ($finalInterviewRequired) {
+            $weights['interview'] = $initialWeight;
+            $weights['final_interview'] = $finalWeight;
+        }
 
         $components = [];
         $weightedSum = 0.0;
@@ -111,7 +120,8 @@ class FinalEvaluationScoreService
         };
 
         $add('screening', 'Screening / Role Fit', $screening, $weights['screening'], $screeningApplicable);
-        $add('interview', 'Interview', $interview, $weights['interview'], true);
+        $add('interview', $finalInterviewRequired ? 'Initial Interview' : 'Interview', $interview, $initialWeight, true);
+        $add('final_interview', 'Final Interview', $finalInterview, $finalWeight, $finalInterviewRequired);
         $add('assessment', 'Assessment Test', $assessment, $weights['assessment'], $assessmentRequired);
         $add('practical', 'Practical Test', $practical, $weights['practical'], $practicalRequired);
 
@@ -123,6 +133,7 @@ class FinalEvaluationScoreService
                     'overall_score_rounded' => null,
                     'complete' => false,
                     'practical_required' => $practicalRequired,
+                    'final_interview_required' => $finalInterviewRequired,
                     'weights' => $weights,
                     'applicable_weight' => round($applicableWeight, 2),
                     'breakdown' => $components,
@@ -136,6 +147,7 @@ class FinalEvaluationScoreService
                 'overall_score_rounded' => null,
                 'complete' => false,
                 'practical_required' => $practicalRequired,
+                'final_interview_required' => $finalInterviewRequired,
                 'weights' => $weights,
                 'applicable_weight' => 0,
                 'breakdown' => $components,
@@ -152,6 +164,7 @@ class FinalEvaluationScoreService
             'overall_score_rounded' => round($overall, 1),
             'complete' => true,
             'practical_required' => $practicalRequired,
+            'final_interview_required' => $finalInterviewRequired,
             'weights' => $weights,
             'applicable_weight' => round($applicableWeight, 2),
             'breakdown' => $components,

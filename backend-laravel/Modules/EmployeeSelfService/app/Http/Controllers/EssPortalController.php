@@ -6,15 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\AttendanceRecord;
 use App\Models\Department;
 use App\Models\Employee;
-use App\Models\EmployeeBenefit;
 use App\Models\EmployeeDocument;
+use App\Models\EmployeeLearningAttempt;
 use App\Models\EssCategory;
 use App\Models\EssRequest;
 use App\Models\EssRequestAttachment;
 use App\Models\EssRequestStatusHistory;
 use App\Models\LeaveBalance;
 use App\Models\Position;
-use App\Models\WorkSchedule;
 use App\Services\AuditLogger;
 use App\Services\HandbookTextCleaner;
 use App\Services\LmsQuizGenerator;
@@ -23,6 +22,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\PersonalAccessToken;
 use App\Models\SystemUser;
@@ -47,10 +47,11 @@ class EssPortalController extends Controller
     /**
      * Resolve the employee's pay basis plus where it came from.
      *
-     * Order: the employee's salary grade -> the position's grade -> the latest
-     * released payroll record (gross or its basic-pay item). Only returns 0
-     * when none of those exist, so a linked payroll history still drives the
-     * ESS payslip even if the grade was never assigned.
+     * Order: the employee's own monthly rate -> the employee's salary grade ->
+     * the position's grade -> the latest released payroll record (gross or its
+     * basic-pay item). Only returns 0 when none of those exist, so a linked
+     * payroll history still drives the ESS payslip even if the grade was
+     * never assigned.
      *
      * @return array{0: float, 1: string}
      */
@@ -58,6 +59,10 @@ class EssPortalController extends Controller
     {
         if (! $employee) {
             return [0.0, 'none'];
+        }
+
+        if ($employee->monthly_rate !== null) {
+            return [(float) $employee->monthly_rate, 'monthly_rate'];
         }
 
         $grade = $employee->salaryGrade ?? $employee->position?->salaryGrade;
@@ -137,7 +142,7 @@ class EssPortalController extends Controller
     {
         $user = $request->user();
         $isStaff = $user && in_array((int) $user->role_id, [1, 2], true);
-        $relations = ['department', 'position.salaryGrade', 'salaryGrade', 'supervisor', 'emergencyContacts'];
+        $relations = ['department', 'position.salaryGrade', 'salaryGrade', 'supervisor'];
 
         if ($user?->employee_id) {
             $emp = Employee::with($relations)->find($user->employee_id);
@@ -388,12 +393,9 @@ class EssPortalController extends Controller
         $dayOfWeek = ($today->dayOfWeekIso) % 7; // 0=Sunday..6=Saturday or standard index
 
         // Today's work schedule
-        $todaySchedule = WorkSchedule::where('employee_id', $employee->employee_id)
-            ->where(function ($q) use ($dayOfWeek) {
-                $q->where('day_of_week', $dayOfWeek)
-                  ->orWhere('day_of_week', $dayOfWeek === 0 ? 7 : $dayOfWeek);
-            })
-            ->first();
+        $todaySchedule = $employee->work_schedules
+            ->first(fn ($s) => $s->day_of_week === $dayOfWeek
+                || $s->day_of_week === ($dayOfWeek === 0 ? 7 : $dayOfWeek));
 
         // Today's attendance record
         $todayAttendance = AttendanceRecord::where('employee_id', $employee->employee_id)
@@ -498,6 +500,7 @@ class EssPortalController extends Controller
                 'employment_type' => $employee->employment_type,
                 'date_hired' => $employee->date_hired?->toDateString(),
                 'salary_grade' => $employee->salaryGrade?->code ?? $employee->position?->salaryGrade?->code,
+                'monthly_rate' => $employee->monthly_rate !== null ? (float) $employee->monthly_rate : null,
                 'salary_step' => $employee->salary_step,
                 'phone' => $employee->phone ?? '',
                 'personal_email' => $employee->personal_email ?? '',
@@ -582,7 +585,7 @@ class EssPortalController extends Controller
             return response()->json(['message' => 'Employee not found.'], 404);
         }
 
-        $schedules = WorkSchedule::where('employee_id', $employee->employee_id)->get();
+        $schedules = $employee->work_schedules;
 
         $dayMap = [
             1 => 'Monday',
@@ -688,7 +691,7 @@ class EssPortalController extends Controller
             return response()->json(['message' => 'Employee not found.'], 404);
         }
 
-        $benefits = EmployeeBenefit::where('employee_id', $employee->employee_id)->get();
+        $benefits = $employee->benefits;
 
         return response()->json([
             'benefits' => $benefits,
@@ -744,6 +747,7 @@ class EssPortalController extends Controller
                     ? (config("ess_routing.modules.{$r->routed_module}.label") ?? ucfirst($r->routed_module))
                     : null,
                 'details' => $r->details,
+                'details_meta' => $r->details_meta,
                 'review_note' => $r->review_note,
                 'returned_count' => $r->returned_count,
                 'completed_at' => $r->completed_at?->toIso8601String(),
@@ -813,18 +817,36 @@ class EssPortalController extends Controller
             'details' => 'required|string',
             'attachment_path' => ['nullable', 'string', 'max:255', 'regex:/^[\w\-.\/\\: ]+$/'],
             'attachments' => 'nullable|array|max:5',
-            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
+            // Structured payloads used by the requests tracker (loans today,
+            // other request types can add their own keys later).
+            'loan_amount' => 'nullable|numeric|min:0|max:99999999',
+            'loan_term_months' => 'nullable|integer|min:1|max:120',
         ]);
 
-        // Find or associate category. Fall back to the human name when the
-        // client-supplied code does not match a stored category code (the
-        // frontend derives codes from names, e.g. "hr_document" vs "ESS-HRDOC").
+        // Find or associate category. Match case-insensitively by code or name
+        // (the frontend derives codes from names, e.g. "hr_document" vs "ESS-HRDOC",
+        // "career_promotion" vs "ESS-CAREER", "schedule" vs "ESS-SCHED").
         $category = null;
         if (! empty($validated['category_code'])) {
-            $category = EssCategory::where('code', $validated['category_code'])->first();
+            $catCode = strtolower(trim($validated['category_code']));
+            $category = EssCategory::whereRaw('LOWER(code) = ?', [$catCode])->first();
+            // Handle aliases/prefixes like "ESS-CAREER" vs "career" / "career_promotion"
+            if (! $category) {
+                if (str_contains($catCode, 'career') || str_contains($catCode, 'promot')) {
+                    $category = EssCategory::whereRaw('LOWER(code) LIKE ? OR LOWER(name) LIKE ?', ['%career%', '%career%'])->first();
+                } elseif (str_contains($catCode, 'sched')) {
+                    $category = EssCategory::whereRaw('LOWER(code) LIKE ? OR LOWER(name) LIKE ?', ['%sched%', '%sched%'])->first();
+                } elseif (str_contains($catCode, 'hrdoc') || str_contains($catCode, 'doc')) {
+                    $category = EssCategory::whereRaw('LOWER(code) LIKE ? OR LOWER(name) LIKE ?', ['%hrdoc%', '%document%'])->first();
+                } elseif (str_contains($catCode, 'att')) {
+                    $category = EssCategory::whereRaw('LOWER(code) LIKE ? OR LOWER(name) LIKE ?', ['%att%', '%attendance%'])->first();
+                }
+            }
         }
         if (! $category && ! empty($validated['category_name'])) {
-            $category = EssCategory::where('name', $validated['category_name'])->first();
+            $category = EssCategory::whereRaw('LOWER(name) = ?', [strtolower(trim($validated['category_name']))])->first()
+                ?: EssCategory::where('name', $validated['category_name'])->first();
         }
 
         // Promotions must be filed through the dedicated endpoint so the ESS
@@ -853,6 +875,7 @@ class EssPortalController extends Controller
             'date_to' => $validated['date_to'] ?? null,
             'status' => 'Pending',
             'details' => $validated['details'],
+            'details_meta' => $this->buildDetailsMeta($validated),
             'attachment_path' => $validated['attachment_path'] ?? null,
         ]);
 
@@ -913,6 +936,30 @@ class EssPortalController extends Controller
             'message' => 'Request submitted successfully.',
             'request' => $essRequest->load(['category', 'employee', 'attachments', 'statusHistory']),
         ], 201);
+    }
+
+    /**
+     * Normalise structured request payloads into the details_meta JSON column.
+     * Loan amounts/terms are stored once so every reader (employee tracker, HR
+     * queue, exports) renders the same summary without parsing free text.
+     */
+    private function buildDetailsMeta(array $validated): ?array
+    {
+        $amount = isset($validated['loan_amount']) ? (float) $validated['loan_amount'] : null;
+        if ($amount === null || $amount <= 0) {
+            return null;
+        }
+
+        $term = isset($validated['loan_term_months']) ? (int) $validated['loan_term_months'] : null;
+        $term = $term && $term > 0 ? $term : null;
+
+        return [
+            'loan' => [
+                'amount' => round($amount, 2),
+                'term_months' => $term,
+                'monthly_amortization' => $term ? round($amount / $term, 2) : null,
+            ],
+        ];
     }
 
     /**
@@ -1033,11 +1080,26 @@ class EssPortalController extends Controller
                 ->get();
 
             if ($dbPayslips->isNotEmpty()) {
-                // All item lines in one query, grouped per record.
-                $recordIds = $dbPayslips->pluck('payroll_record_id')->all();
-                $itemsByRecord = $recordIds
-                    ? DB::table('payroll_items')->whereIn('payroll_record_id', $recordIds)->get()->groupBy('payroll_record_id')
-                    : collect();
+                // All item lines grouped per record from inlined items_json or legacy payroll_items.
+                $itemsByRecord = collect();
+                if (Schema::hasTable('payroll_items')) {
+                    $recordIds = $dbPayslips->pluck('payroll_record_id')->all();
+                    $itemsByRecord = $recordIds
+                        ? DB::table('payroll_items')->whereIn('payroll_record_id', $recordIds)->get()->groupBy('payroll_record_id')
+                        : collect();
+                } else {
+                    $itemsByRecord = $dbPayslips->mapWithKeys(function ($pr) {
+                        $raw = is_string($pr->items_json ?? null)
+                            ? json_decode($pr->items_json, true)
+                            : ($pr->items_json ?? []);
+                        $mapped = collect($raw ?? [])->map(fn ($it) => (object) [
+                            'item_type' => $it['item_type'] ?? $it['type'] ?? '',
+                            'label'     => $it['label'] ?? '',
+                            'amount'    => (float) ($it['amount'] ?? 0),
+                        ]);
+                        return [$pr->payroll_record_id => $mapped];
+                    });
+                }
                 $endById = $dbPayslips->mapWithKeys(fn ($pr) => [
                     $pr->payroll_record_id => Carbon::parse($pr->pay_period_end),
                 ]);
@@ -1093,6 +1155,38 @@ class EssPortalController extends Controller
             }
         }
 
+        // YTD aggregates: gross earnings and tax withheld across all
+        // Released records whose period ends in the current calendar year.
+        $currentYear = $today->year;
+        $ytdGross = 0.0;
+        $ytdTaxWithheld = 0.0;
+        $processingPayslip = null;
+
+        if (! empty($payslips)) {
+            foreach ($dbPayslips as $pr) {
+                $prYear = Carbon::parse($pr->pay_period_end)->year;
+                if ($prYear === $currentYear && $pr->status === 'Released') {
+                    $ytdGross += (float) $pr->gross_pay;
+                    // Sum withholding tax items for this record.
+                    $items = $itemsByRecord->get($pr->payroll_record_id, collect());
+                    foreach ($items as $item) {
+                        if ($item->item_type === 'Deduction' && stripos($item->label, 'tax') !== false) {
+                            $ytdTaxWithheld += (float) $item->amount;
+                        }
+                    }
+                }
+                // Identify the first processing (Draft) payslip for the banner.
+                if ($pr->status === 'Draft' && ! $processingPayslip) {
+                    $processingPayslip = [
+                        'period' => Carbon::parse($pr->pay_period_start)->format('M j') . ' - ' . Carbon::parse($pr->pay_period_end)->format('M j'),
+                        'payout_date' => $pr->payout_date
+                            ? Carbon::parse($pr->payout_date)->format('M j')
+                            : null,
+                    ];
+                }
+            }
+        }
+
         return response()->json([
             'employee_name' => $employee->full_name,
             'position' => $employee->position?->title ?? '',
@@ -1119,6 +1213,9 @@ class EssPortalController extends Controller
                 'total' => $totalDeductions,
             ],
             'payslips' => $payslips,
+            'ytd_gross' => $ytdGross,
+            'ytd_tax_withheld' => $ytdTaxWithheld,
+            'processing_payslip' => $processingPayslip,
         ]);
     }
 
@@ -1236,7 +1333,7 @@ class EssPortalController extends Controller
         $validated = $request->validate([
             'title' => 'required|string|max:255',
             'category' => 'required|string|max:100',
-            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif',
             'file_path' => 'nullable|string',
             'expiry_date' => 'nullable|date',
         ]);
@@ -1521,7 +1618,7 @@ class EssPortalController extends Controller
         $validated = $request->validate([
             'note' => 'nullable|string|max:2000',
             'attachments' => 'nullable|array|max:5',
-            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'attachments.*' => 'file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
         ]);
 
         if (trim((string) ($validated['note'] ?? '')) === '' && ! $request->hasFile('attachments')) {
@@ -1578,20 +1675,37 @@ class EssPortalController extends Controller
             return response()->json(['message' => 'Employee not found.'], 404);
         }
 
-        $courses = DB::table('learning_courses')->get();
+        // Only show courses that target this employee's department/position,
+        // plus universal courses (those with no targets at all).
+        $courses = DB::table('learning_courses')
+            ->where(function ($q) use ($employee) {
+                // Universal courses: no rows in learning_course_targets
+                $q->whereNotExists(function ($sub) {
+                    $sub->select(DB::raw(1))
+                        ->from('learning_course_targets')
+                        ->whereColumn('learning_course_targets.course_id', 'learning_courses.course_id');
+                })
+                // OR courses targeted to this employee's department or position
+                ->orWhereExists(function ($sub) use ($employee) {
+                    $sub->select(DB::raw(1))
+                        ->from('learning_course_targets')
+                        ->whereColumn('learning_course_targets.course_id', 'learning_courses.course_id')
+                        ->where(function ($w) use ($employee) {
+                            $w->where('learning_course_targets.department_id', $employee->department_id);
+                            if ($employee->position_id) {
+                                $w->orWhere('learning_course_targets.position_id', $employee->position_id);
+                            }
+                        });
+                });
+            })
+            ->get();
         $userLearning = DB::table('employee_learning')
             ->where('employee_id', $employee->employee_id)
             ->get();
 
         // A failed attempt is final, so the card needs to know about it even
         // though employee_learning.status stays 'In Progress'.
-        $failedCourseIds = DB::table('employee_learning_attempts')
-            ->where('employee_id', $employee->employee_id)
-            ->where('passed', false)
-            ->pluck('course_id')
-            ->map(fn ($id) => (int) $id)
-            ->unique()
-            ->all();
+        $failedCourseIds = $this->failedCourseIdsFromAttemptsJson($userLearning);
 
         // Real curriculum: every catalog course with this employee's progress
         // joined in ("Not Assigned" when no employee_learning row exists yet).
@@ -1730,17 +1844,16 @@ class EssPortalController extends Controller
         $employee = $this->resolveEmployee($request);
         $empId = $employee?->employee_id;
 
-        $posts = SocialRecognition::with('reactions')
-            ->orderByDesc('created_at')
+        // Reactions live in social_recognitions.reactions_json (Phase 3e),
+        // so there is no child table to eager-load here. The feed's reaction
+        // counts come from the count columns and `userReactions` is resolved
+        // separately via RecognitionReaction::byEmployee().
+        $posts = SocialRecognition::orderByDesc('created_at')
             ->get();
 
         $userReactions = [];
         if ($empId) {
-            $userReactions = RecognitionReaction::where('employee_id', $empId)
-                ->get()
-                ->groupBy('recognition_id')
-                ->map(fn ($group) => $group->pluck('reaction_type')->all())
-                ->all();
+            $userReactions = RecognitionReaction::byEmployee($empId);
         }
 
         $badgeColorMap = [
@@ -1833,11 +1946,7 @@ class EssPortalController extends Controller
         ]);
 
         if ($employee) {
-            RecognitionReaction::create([
-                'recognition_id' => $post->recognition_id,
-                'employee_id' => $employee->employee_id,
-                'reaction_type' => 'clap',
-            ]);
+            RecognitionReaction::record($post, $employee->employee_id, 'clap');
         }
 
         AuditLogger::log(
@@ -1873,21 +1982,11 @@ class EssPortalController extends Controller
         $empId = $employee?->employee_id;
 
         if ($empId) {
-            $existing = RecognitionReaction::where('recognition_id', $rec->recognition_id)
-                ->where('employee_id', $empId)
-                ->where('reaction_type', $type)
-                ->first();
-
-            if ($existing) {
-                $existing->delete();
-                $rec->decrement($column);
-            } else {
-                RecognitionReaction::create([
-                    'recognition_id' => $rec->recognition_id,
-                    'employee_id' => $empId,
-                    'reaction_type' => $type,
-                ]);
+            $toggle = RecognitionReaction::toggle($rec, $empId, $type);
+            if ($toggle['delta'] > 0) {
                 $rec->increment($column);
+            } else {
+                $rec->decrement($column);
             }
         } else {
             $rec->increment($column);
@@ -2140,12 +2239,35 @@ class EssPortalController extends Controller
      */
     private function failedQuizAttempt(int $employeeId, int $courseId): ?object
     {
-        return DB::table('employee_learning_attempts')
+        return EmployeeLearningAttempt::query()
             ->where('employee_id', $employeeId)
             ->where('course_id', $courseId)
             ->where('passed', false)
             ->orderByDesc('attempt_id')
             ->first();
+    }
+
+    /**
+     * Course IDs whose quiz has a failed attempt for the employee.
+     *
+     * @param  iterable<object>  $learningRows
+     * @return int[]
+     */
+    private function failedCourseIdsFromAttemptsJson(iterable $learningRows): array
+    {
+        $employeeIds = collect($learningRows)->pluck('employee_id')->unique()->all();
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        return EmployeeLearningAttempt::query()
+            ->whereIn('employee_id', $employeeIds)
+            ->where('passed', false)
+            ->pluck('course_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -2536,14 +2658,15 @@ class EssPortalController extends Controller
                 ]);
         }
 
-        DB::table('employee_learning_attempts')->insert([
-            'employee_id' => $employee->employee_id,
-            'course_id' => $course->course_id,
+        // Persist the attempt as its own row.
+        EmployeeLearningAttempt::create([
+            'employee_id' => (int) $employee->employee_id,
+            'course_id' => (int) $course->course_id,
             'score' => $score,
             'correct_count' => $correct,
             'total_count' => $total,
             'passed' => $passed,
-            'answers_json' => json_encode($answered),
+            'answers_json' => $answered,
             'submitted_at' => now(),
         ]);
 
@@ -2665,7 +2788,7 @@ class EssPortalController extends Controller
             return response()->json(['message' => 'No linked employee record found.'], 404);
         }
 
-        $hire = \Modules\NewHireOnboarding\Models\NewHire::with(['position', 'onboardingItems.templateItem.template'])
+        $hire = \Modules\NewHireOnboarding\Models\NewHire::with(['position', 'onboardingItems'])
             ->where(function ($outer) use ($employee) {
                 $outer->where('employee_id', $employee->employee_id)
                     ->orWhere(function ($q) use ($employee) {
@@ -2710,7 +2833,7 @@ class EssPortalController extends Controller
             'justification' => ['required', 'string', 'min:10', 'max:2000'],
             'details' => ['nullable', 'string', 'max:5000'],
             'attachments' => ['nullable', 'array', 'max:5'],
-            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,doc,docx'],
+            'attachments.*' => ['file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif'],
         ]);
 
         if ((int) $data['requested_position_id'] === (int) $employee->position_id) {

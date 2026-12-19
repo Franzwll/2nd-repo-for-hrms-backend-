@@ -93,13 +93,16 @@ class PositionController extends Controller
         $validated = $request->validated();
         $position->update($validated);
 
-        if (array_key_exists('requires_assessment', $validated) || array_key_exists('requires_practical', $validated)) {
+        if (array_key_exists('requires_assessment', $validated) || array_key_exists('requires_practical', $validated) || array_key_exists('requires_final_interview', $validated)) {
             $sync = [];
             if (array_key_exists('requires_assessment', $validated)) {
                 $sync['requires_assessment'] = (bool) $validated['requires_assessment'];
             }
             if (array_key_exists('requires_practical', $validated)) {
                 $sync['requires_practical'] = (bool) $validated['requires_practical'];
+            }
+            if (array_key_exists('requires_final_interview', $validated)) {
+                $sync['requires_final_interview'] = (bool) $validated['requires_final_interview'];
             }
             \Modules\RecruitmentManagement\Models\JobPost::where('position_id', $position->position_id)->update($sync);
         }

@@ -1,0 +1,131 @@
+{
+  "profile": {
+    "personal_information": {
+      "name": "Full Name: Valerie De Guzman",
+      "email": "valeriedeguzman560@example.com",
+      "phone": "0977-555-3613",
+      "address": "Zero-Incident Safety Commendation (2021)"
+    },
+    "education": [
+      "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent"
+    ],
+    "work_experience": [
+      {
+        "job_title": "Housekeeping Attendant",
+        "company": null,
+        "location": null,
+        "period": null,
+        "recognized_role": true
+      }
+    ],
+    "skills": [
+      "Chemical Safety",
+      "Cooking",
+      "Housekeeping Operations",
+      "Linen Handling",
+      "Public Area Cleaning",
+      "Room Turnover"
+    ],
+    "certifications": [
+      "TESDA Housekeeping NC II"
+    ],
+    "unrecognized_certifications": [],
+    "estimated_years_experience": 0.0,
+    "estimated_experience_months": 0,
+    "job_roles": {
+      "recognized": [
+        "Housekeeping Attendant"
+      ],
+      "unrecognized": []
+    },
+    "unrecognized_skills": [
+      "Breakfast Buffet Refill Pacing",
+      "Ice Machine Descaling"
+    ]
+  },
+  "validation": {
+    "missing_information": [],
+    "invalid_format": [],
+    "skill_analysis": {
+      "recognized": [
+        "Chemical Safety",
+        "Cooking",
+        "Housekeeping Operations",
+        "Linen Handling",
+        "Public Area Cleaning",
+        "Room Turnover"
+      ],
+      "unrecognized": [
+        "Breakfast Buffet Refill Pacing",
+        "Ice Machine Descaling"
+      ]
+    },
+    "job_role_analysis": {
+      "recognized": [
+        "Housekeeping Attendant"
+      ],
+      "unrecognized": []
+    },
+    "credential_analysis": [
+      {
+        "required": "TESDA Front Office NC II",
+        "status": "MISSING",
+        "matched_value": null,
+        "note": "Required certification not found in resume; treated as unmet qualification requirement."
+      }
+    ],
+    "credential_issues": [],
+    "credential_verification": {
+      "flags": [],
+      "warning_count": 0,
+      "info_count": 0,
+      "risk_level": "LOW",
+      "score_penalty": 0.0,
+      "escalate_invalid": false,
+      "summary": "All internal credential consistency checks passed. No timeline or credential anomalies detected.",
+      "checks_performed": [
+        "timeline_overlap",
+        "future_dates",
+        "experience_graduation_gap",
+        "seniority_experience_mismatch",
+        "excessive_job_hopping",
+        "education_cert_prerequisites",
+        "chronological_coherence"
+      ]
+    },
+    "review_flags": []
+  },
+  "requirements": {
+    "title": "Front Office Supervisor",
+    "required_skills": [
+      "Front Office Operations",
+      "Reservations",
+      "Night Audit Procedures",
+      "Revenue Management Support",
+      "Team Leadership"
+    ],
+    "preferred_skills": [],
+    "education_level": "associate",
+    "experience_level": "3.0",
+    "required_certifications": [
+      "TESDA Front Office NC II"
+    ],
+    "required_information": [
+      "name",
+      "email",
+      "phone"
+    ]
+  },
+  "open_jobs": [],
+  "document_verifications": [],
+  "screening_settings": {
+    "weights": {
+      "skills": 40,
+      "experience": 30,
+      "education": 20,
+      "certifications": 10
+    },
+    "passing_score": 75,
+    "required_skills_coverage_min": 0.6
+  }
+}

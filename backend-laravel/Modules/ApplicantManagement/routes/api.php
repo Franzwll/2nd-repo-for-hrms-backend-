@@ -104,6 +104,10 @@ Route::prefix('v1')
                 ->name('screening.status');
            Route::put('screening/configuration', [ScreeningReferenceController::class, 'saveConfiguration'])
                 ->name('screening.configuration.save');
+           // Drop a per-position override so the role inherits the general config.
+           Route::delete('screening/configuration/{positionId}', [ScreeningReferenceController::class, 'resetConfiguration'])
+                ->whereNumber('positionId')
+                ->name('screening.configuration.reset');
 
            Route::post('screening/reference-data', [ScreeningReferenceController::class, 'store'])
                 ->name('screening.reference-data.store');
@@ -229,6 +233,9 @@ Route::prefix('v1')
           Route::post('applicants/{applicant}/assessment-invites', [AssessmentInviteController::class, 'store'])
                ->name('applicants.assessment-invites.store');
 
+          Route::get('applicants/{applicant}/assessment-questions', [AssessmentInviteController::class, 'bank'])
+               ->name('applicants.assessment-questions.bank');
+
           /* ------------------------------------------------------------------ */
           /* Practical assessments (designated positions only)                    */
           /* ------------------------------------------------------------------ */
@@ -265,6 +272,12 @@ Route::prefix('v1')
 
           Route::post('applicants/{applicant}/offer/response', [FinalEvaluationController::class, 'respondToOffer'])
                ->name('applicants.offer.respond');
+
+          Route::post('applicants/{applicant}/offer/counter', [FinalEvaluationController::class, 'counter'])
+               ->name('applicants.offer.counter');
+
+          Route::post('applicants/{applicant}/offer/counter/{negotiation}/decision', [FinalEvaluationController::class, 'decideCounter'])
+               ->name('applicants.offer.counter.decision');
 
           /* ------------------------------------------------------------------ */
           /* Verification documents (COE / Certificate / Credential / Others)     */

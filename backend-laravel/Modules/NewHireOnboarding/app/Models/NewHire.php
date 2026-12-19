@@ -22,12 +22,14 @@ class NewHire extends Model
         'department_id',
         'stage',
         'start_date',
+        'offer_salary',
         'evaluation_requested_at',
         'completed_at',
     ];
 
     protected $casts = [
         'start_date'               => 'date',
+        'offer_salary'             => 'decimal:2',
         'evaluation_requested_at'  => 'datetime',
         'completed_at'             => 'datetime',
     ];
@@ -35,6 +37,11 @@ class NewHire extends Model
     /* ------------------------------------------------------------------ */
     /* Relationships                                                         */
     /* ------------------------------------------------------------------ */
+
+    public function applicant(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\ApplicantManagement\Models\Applicant::class, 'applicant_id', 'applicant_id');
+    }
 
     public function department(): BelongsTo
     {
@@ -71,6 +78,32 @@ class NewHire extends Model
         return round(($items->where('done', true)->count() / $items->count()) * 100, 1);
     }
 
+    /**
+     * Deployment-blocking pre-employment items, matched by item text.
+     * shortcut: keyword list, upgrade to an is_blocking flag on template
+     * items when HR needs per-template classification.
+     */
+    public static function isBlockingItemText(string $itemText): bool
+    {
+        $t = mb_strtolower($itemText);
+        foreach (['signed employment contract', 'medical', 'nbi', 'police clearance'] as $needle) {
+            if (str_contains($t, $needle)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Names of blocking checklist items still incomplete for this hire. */
+    public function blockingPendingItems(): array
+    {
+        return collect($this->visibleOnboardingItems())
+            ->filter(fn ($i) => ($i['blocking'] ?? false) && ! $i['done'])
+            ->pluck('item_text')
+            ->values()
+            ->all();
+    }
+
     /** Phase for an onboarding item whose template link is missing, inferred
      *  from the hire's own stage so untagged legacy items keep working. */
     public function stageForOnboardingItem(EmployeeOnboardingItem $item): string
@@ -92,8 +125,7 @@ class NewHire extends Model
     protected static function activeTemplates(): \Illuminate\Support\Collection
     {
         if (static::$activeTemplatesCache === null) {
-            static::$activeTemplatesCache = OnboardingChecklistTemplate::with('items')
-                ->where('status', 'Active')
+            static::$activeTemplatesCache = OnboardingChecklistTemplate::where('status', 'Active')
                 ->get();
         }
 
@@ -121,7 +153,7 @@ class NewHire extends Model
     {
         $rows = $this->relationLoaded('onboardingItems')
             ? $this->getRelation('onboardingItems')
-            : $this->onboardingItems()->with('templateItem.template')->get();
+            : $this->onboardingItems()->get();
 
         $placedItemIds = [];
         $placedTexts = [];
@@ -169,6 +201,7 @@ class NewHire extends Model
                 'phase'                        => $template !== null
                     ? $template->phase
                     : $this->stageForOnboardingItem($item),
+                'blocking'                     => self::isBlockingItemText($item->item_text),
             ];
         }
 
@@ -203,6 +236,7 @@ class NewHire extends Model
                     'review_note'                  => null,
                     'returned_count'               => 0,
                     'phase'                        => $template->phase,
+                    'blocking'                     => self::isBlockingItemText($templateItem->item_text),
                 ];
             }
         }

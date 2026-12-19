@@ -52,6 +52,7 @@ export type Job = {
    *  owner; legacy job-post columns are fallback). Read-only in Recruitment. */
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 };
 
 export const jobs: Job[] = [

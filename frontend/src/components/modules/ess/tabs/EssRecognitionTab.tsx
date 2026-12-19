@@ -90,7 +90,7 @@ const CORE_VALUES = [
     label: "Guest Delight",
     icon: Star,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Exceeding guest expectations with warmth and prompt hospitality.",
   },
   {
@@ -98,7 +98,7 @@ const CORE_VALUES = [
     label: "Teamwork & Malasakit",
     icon: Users,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Cross-departmental care, collaboration, and supporting teammates.",
   },
   {
@@ -106,7 +106,7 @@ const CORE_VALUES = [
     label: "Going the Extra Mile",
     icon: Sparkles,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Taking initiative beyond duty to resolve urgent guest or operational needs.",
   },
   {
@@ -114,7 +114,7 @@ const CORE_VALUES = [
     label: "Operational Excellence",
     icon: TrendingUp,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Flawless standards in cleanliness, kitchen prep, and hotel safety.",
   },
   {
@@ -122,7 +122,7 @@ const CORE_VALUES = [
     label: "Integrity & Trust",
     icon: ShieldCheck,
     color: "bg-primary/10 text-primary border-primary/20",
-    activeColor: "bg-primary text-primary-foreground shadow-xs",
+    activeColor: "bg-primary-strong text-primary-foreground shadow-xs",
     desc: "Honesty, punctuality, and unwavering professionalism in hotel service.",
   },
 ] as const;
@@ -358,7 +358,7 @@ export function EssRecognitionTab() {
     if (e) e.preventDefault();
     const message = praiseMessage.trim();
     if (!message) {
-      toast.error("Please enter a praise message!");
+      toast.error("Please enter a praise message.");
       return;
     }
     if (message.length > 200) {
@@ -366,7 +366,7 @@ export function EssRecognitionTab() {
       return;
     }
     if (selectedRecipient.trim().toLowerCase() === currentUserName.trim().toLowerCase()) {
-      toast.error("You can't recognize yourself — pick a colleague!");
+      toast.error("You can't recognize yourself — pick a colleague.");
       return;
     }
     const recipient = colleagues.find((c) => c.name === selectedRecipient) || {
@@ -386,7 +386,7 @@ export function EssRecognitionTab() {
       setPosts((list?.recognitions ?? []).map(mapApiPost));
       setPraiseMessage("");
       setCreatePostOpen(false);
-      toast.success(res?.message || `Recognition posted for ${recipient.name}! 🎉`);
+      toast.success(res?.message || `Recognition posted for ${recipient.name}.`);
     } catch (err: any) {
       toast.error(err?.message || "Could not post recognition — please retry.");
     } finally {
@@ -440,12 +440,12 @@ export function EssRecognitionTab() {
 
   const handleCopyQuote = () => {
     if (!selectedSharePost) return;
-    const citation = `⭐ [${selectedSharePost.coreValue}] ${selectedSharePost.recipientName} recognized by ${selectedSharePost.senderName}: "${selectedSharePost.message}" — Oxford Suites Wall of Fame`;
+    const citation = `[${selectedSharePost.coreValue}] ${selectedSharePost.recipientName} recognized by ${selectedSharePost.senderName}: "${selectedSharePost.message}" — Oxford Suites Wall of Fame`;
 
     if (navigator?.clipboard?.writeText) {
       navigator.clipboard.writeText(citation).then(() => {
         setCopiedQuote(true);
-        toast.success("Praise citation copied! Ready to paste into Slack or Teams. 💬");
+        toast.success("Praise citation copied. Ready to paste into Slack or Teams.");
         setTimeout(() => setCopiedQuote(false), 2000);
       }).catch(() => {
         toast.info(citation);
@@ -516,7 +516,7 @@ export function EssRecognitionTab() {
     setIsSharing(false);
     setShareModalOpen(false);
     setShareComment("");
-    toast.success("Recognition shared to Wall of Fame feed! 🚀");
+    toast.success("Recognition shared to the Wall of Fame feed.");
   };
 
   if (loading) {
@@ -647,7 +647,7 @@ export function EssRecognitionTab() {
           <CardHeader className="pb-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <CardTitle className="font-display text-xl font-semibold flex items-center gap-2">
+                <CardTitle className="font-display text-lg font-semibold flex items-center gap-2">
                   <Award className="h-5 w-5 text-primary" />
                   Wall of Fame &amp; Peer Recognitions
                 </CardTitle>
@@ -664,7 +664,7 @@ export function EssRecognitionTab() {
                     onClick={() => setActiveFilter("all")}
                     className={`text-xs px-2.5 py-1 rounded-md font-medium transition-all cursor-pointer ${
                       activeFilter === "all"
-                        ? "bg-primary text-primary-foreground shadow-2xs font-semibold"
+                        ? "bg-primary-strong text-primary-foreground shadow-2xs font-semibold"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -675,7 +675,7 @@ export function EssRecognitionTab() {
                     onClick={() => setActiveFilter("received")}
                     className={`text-xs px-2.5 py-1 rounded-md font-medium transition-all cursor-pointer ${
                       activeFilter === "received"
-                        ? "bg-primary text-primary-foreground shadow-2xs font-semibold"
+                        ? "bg-primary-strong text-primary-foreground shadow-2xs font-semibold"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -742,14 +742,14 @@ export function EssRecognitionTab() {
                               <Share2 className="h-3.5 w-3.5 text-primary shrink-0" />
                               <div className="flex items-center gap-2 min-w-0">
                                 <Avatar className="h-6 w-6 border border-border/80 bg-primary/10">
-                                  <AvatarFallback className="bg-primary/10 text-primary font-bold text-[10px]">
+                                  <AvatarFallback className="bg-primary/10 text-primary font-bold text-[11px]">
                                     {post.sharedByInitials || "OS"}
                                   </AvatarFallback>
                                 </Avatar>
                                 <p className="truncate">
                                   <span className="font-bold text-foreground">{post.sharedBy}</span> shared a recognition
                                 </p>
-                                <span className="text-[10px] text-muted-foreground">· {post.timestamp}</span>
+                                <span className="text-[11px] text-muted-foreground">· {post.timestamp}</span>
                               </div>
                             </div>
 
@@ -766,13 +766,13 @@ export function EssRecognitionTab() {
                                 <div className="flex items-center gap-2.5">
                                   <div className="relative flex items-center">
                                     <Avatar className="h-8 w-8 border border-border/80 bg-muted">
-                                      <AvatarFallback className="bg-muted text-foreground font-semibold text-[10px]">
+                                      <AvatarFallback className="bg-muted text-foreground font-semibold text-[11px]">
                                         {post.originalPost.senderInitials}
                                       </AvatarFallback>
                                     </Avatar>
                                     <span className="mx-1 text-xs text-primary font-bold">→</span>
                                     <Avatar className="h-8 w-8 border border-primary/40 ring-1 ring-primary/20 bg-primary/10">
-                                      <AvatarFallback className="bg-primary/10 text-primary font-bold text-[10px]">
+                                      <AvatarFallback className="bg-primary/10 text-primary font-bold text-[11px]">
                                         {post.originalPost.recipientInitials}
                                       </AvatarFallback>
                                     </Avatar>
@@ -782,12 +782,12 @@ export function EssRecognitionTab() {
                                       <span className="font-bold">{post.originalPost.senderName}</span> recognized{" "}
                                       <span className="font-bold text-primary">{post.originalPost.recipientName}</span>
                                     </p>
-                                    <p className="text-[10px] text-muted-foreground">
+                                    <p className="text-[11px] text-muted-foreground">
                                       {post.originalPost.recipientRole} · {post.originalPost.timestamp}
                                     </p>
                                   </div>
                                 </div>
-                                <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[10px] font-semibold shrink-0">
+                                <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30 text-[11px] font-semibold shrink-0">
                                   {post.originalPost.coreValue}
                                 </Badge>
                               </div>
@@ -938,7 +938,7 @@ export function EssRecognitionTab() {
                           size="sm"
                           className={`h-8 w-8 p-0 text-xs font-semibold ${
                             page === currentPage
-                              ? "bg-primary text-primary-foreground shadow-2xs hover:bg-primary/90"
+                              ? "bg-primary-strong text-primary-foreground shadow-2xs hover:bg-primary-strong/90"
                               : "border-border/70 hover:border-primary hover:text-primary"
                           }`}
                           onClick={() => setCurrentPage(page)}
@@ -1007,7 +1007,7 @@ export function EssRecognitionTab() {
               </Avatar>
               <div>
                 <p className="text-xs font-bold text-foreground">{currentUserName}</p>
-                <div className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full border border-border/60 w-fit mt-0.5">
+                <div className="flex items-center gap-1 text-[11px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full border border-border/60 w-fit mt-0.5">
                   <Globe className="h-3 w-3 text-primary" />
                   <span>Public · Oxford Suites Feed</span>
                 </div>
@@ -1092,7 +1092,7 @@ export function EssRecognitionTab() {
                 type="submit"
                 size="sm"
                 disabled={isSubmittingPost || !praiseMessage.trim()}
-                className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
+                className="h-8 text-xs bg-primary-strong text-primary-foreground hover:bg-primary-strong/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{isSubmittingPost ? "Posting..." : "Post to Wall of Fame"}</span>
@@ -1126,7 +1126,7 @@ export function EssRecognitionTab() {
                 </Avatar>
                 <div>
                   <p className="text-xs font-bold text-foreground">{currentUserName}</p>
-                  <div className="flex items-center gap-1 text-[10px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full border border-border/60 w-fit mt-0.5">
+                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-full border border-border/60 w-fit mt-0.5">
                     <Globe className="h-3 w-3 text-primary" />
                     <span>Public · Wall of Fame Feed</span>
                   </div>
@@ -1150,13 +1150,13 @@ export function EssRecognitionTab() {
                   <div className="flex items-center gap-2.5">
                     <div className="relative flex items-center">
                       <Avatar className="h-7 w-7 border border-border/80 bg-muted">
-                        <AvatarFallback className="bg-muted text-foreground font-semibold text-[10px]">
+                        <AvatarFallback className="bg-muted text-foreground font-semibold text-[11px]">
                           {selectedSharePost.senderInitials}
                         </AvatarFallback>
                       </Avatar>
-                      <span className="mx-1 text-[10px] text-primary font-bold">→</span>
+                      <span className="mx-1 text-[11px] text-primary font-bold">→</span>
                       <Avatar className="h-7 w-7 border border-primary/40 ring-1 ring-primary/20 bg-primary/10">
-                        <AvatarFallback className="bg-primary/10 text-primary font-bold text-[10px]">
+                        <AvatarFallback className="bg-primary/10 text-primary font-bold text-[11px]">
                           {selectedSharePost.recipientInitials}
                         </AvatarFallback>
                       </Avatar>
@@ -1165,12 +1165,12 @@ export function EssRecognitionTab() {
                       <p className="text-xs font-bold text-foreground">
                         {selectedSharePost.senderName} recognized {selectedSharePost.recipientName}
                       </p>
-                      <p className="text-[10px] text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         {selectedSharePost.recipientRole} · {selectedSharePost.timestamp}
                       </p>
                     </div>
                   </div>
-                  <Badge variant="outline" className="text-[10px] bg-primary/10 text-primary border-primary/30 font-medium shrink-0">
+                  <Badge variant="outline" className="text-[11px] bg-primary/10 text-primary border-primary/30 font-medium shrink-0">
                     {selectedSharePost.coreValue}
                   </Badge>
                 </div>
@@ -1238,7 +1238,7 @@ export function EssRecognitionTab() {
                     size="sm"
                     onClick={handleShareToFeed}
                     disabled={isSharing}
-                    className="h-8 text-xs bg-primary text-primary-foreground hover:bg-primary/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
+                    className="h-8 text-xs bg-primary-strong text-primary-foreground hover:bg-primary-strong/90 font-semibold gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Share2 className="h-3.5 w-3.5" />
                     <span>{isSharing ? "Sharing..." : "Share Now"}</span>

@@ -49,7 +49,7 @@ class EmployeeDocumentController extends Controller
             'document_status' => ['nullable', Rule::in(['Pending Verification', 'Verified', 'Rejected'])],
             'document_date' => ['nullable', 'date'],
             'expiry_date' => ['nullable', 'date'],
-            'file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,doc,docx'],
+            'file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif'],
         ]);
 
         $payload = [

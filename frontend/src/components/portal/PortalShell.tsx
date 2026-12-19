@@ -394,11 +394,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
   const searchStr = location.searchStr || "";
 
-  const [expanded, setExpanded] = useState<string[]>(() =>
-
-    nav.filter((i) => i.children?.length).map((i) => i.label),
-
-  );
+  const [expanded, setExpanded] = useState<string[]>([]);
 
   const [announceOpen, setAnnounceOpen] = useState(false);
 
@@ -728,7 +724,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                     className={cn(
 
-                      "block rounded-md px-3 py-2 text-[0.8rem] transition-colors",
+                      "flex items-center gap-2 rounded-md px-3 py-2 text-xs transition-colors",
 
                       isChildActive(child.to)
 
@@ -739,6 +735,8 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
                     )}
 
                   >
+
+                    {child.icon && <child.icon className="h-4 w-4 shrink-0" />}
 
                     {t(child.label)}
 
@@ -980,7 +978,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
             </Button>
 
-            <div className="shrink-0">
+            <div className="shrink-0 md:hidden lg:block">
 
               <p className="text-sm font-medium">{t(`${meta.label} Portal`)}</p>
 
@@ -994,48 +992,6 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
             <GlobalSearch base={meta.base} />
 
-            {/* Live Digital Clock & Date â€” minimal, no border */}
-
-            <div className="hidden items-center gap-2.5 min-[500px]:flex">
-
-              <div className="hidden sm:flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10">
-
-                <Clock3 className="h-4 w-4 text-primary" />
-
-              </div>
-
-              <div className="flex flex-col items-end leading-none sm:items-start">
-
-                <span
-
-                  className="font-mono text-sm font-semibold tabular-nums tracking-tight"
-
-                  suppressHydrationWarning
-
-                >
-
-                  {timeString}
-
-                </span>
-
-                <span
-
-                  className="text-[10px] font-medium tracking-wider text-muted-foreground sm:text-[11px] mt-1"
-
-                  suppressHydrationWarning
-
-                >
-
-                  {dateString}
-
-                </span>
-
-              </div>
-
-            </div>
-
-
-
             <div className="flex items-center gap-2">
 
             <Popover>
@@ -1048,7 +1004,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadAnnouncements.length > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[0.6rem] font-semibold text-primary-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 text-[10px] font-semibold text-gold-foreground">
 
                       {unreadAnnouncements.length}
 
@@ -1068,7 +1024,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadAnnouncements.length > 0 && (
 
-                    <Badge variant="outline" className="text-[0.65rem]">
+                    <Badge variant="outline" className="text-[11px]">
 
                       {unreadAnnouncements.length} new
 
@@ -1172,7 +1128,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                           <p className="min-w-0 text-sm font-medium group-hover:text-primary transition-colors">{a.title}</p>
 
-                          <Badge variant="outline" className="ml-auto shrink-0 text-[0.6rem]">
+                          <Badge variant="outline" className="ml-auto shrink-0 text-[10px]">
 
                             {a.audience}
 
@@ -1226,7 +1182,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                         <p className="mt-1 text-xs text-muted-foreground line-clamp-2">{a.body}</p>
 
-                        <p className="mt-1 text-[0.7rem] text-muted-foreground">
+                        <p className="mt-1 text-[11px] text-muted-foreground">
 
                           {a.author} · {a.createdAt}
 
@@ -1256,7 +1212,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadCount > 0 && (
 
-                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.6rem] font-semibold text-primary-foreground">
+                    <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary-strong px-1 text-[10px] font-semibold text-primary-foreground">
 
                       {unreadCount}
 
@@ -1276,7 +1232,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                   {unreadCount > 0 && (
 
-                    <Badge variant="outline" className="text-[0.65rem]">
+                    <Badge variant="outline" className="text-[11px]">
 
                       {unreadCount} new
 
@@ -1436,7 +1392,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                             <span className="block text-xs text-muted-foreground">{n.detail}</span>
 
-                            <span className="mt-1 block text-[0.7rem] text-muted-foreground">
+                            <span className="mt-1 block text-[11px] text-muted-foreground">
 
                               {n.time}
 
@@ -1448,7 +1404,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                             <span
 
-                              className="mt-0.5 flex shrink-0 items-center gap-0.5 self-center rounded-full border border-border/70 bg-background/70 px-1.5 py-0.5 text-[0.6rem] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                              className="mt-0.5 flex shrink-0 items-center gap-0.5 self-center rounded-full border border-border/70 bg-background/70 px-1.5 py-0.5 text-[10px] font-semibold text-primary opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
 
                               aria-hidden="true"
 
@@ -1503,7 +1459,7 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
 
                       suppressHydrationWarning
 
-                      className="bg-primary text-[0.7rem] text-primary-foreground font-semibold"
+                      className="bg-primary-strong text-[11px] text-primary-foreground font-semibold"
 
                     >
 
@@ -1528,11 +1484,19 @@ export function PortalShell({ role, children }: { role: Role; children: ReactNod
               <DropdownMenuContent align="end" className="w-56">
 
                 <DropdownMenuLabel>
-
                   <p className="text-sm font-medium truncate">{displayName}</p>
-
                   <p className="text-xs font-normal text-muted-foreground truncate">{displayDept}</p>
-
+                  <div className="mt-2.5 flex items-center gap-2 rounded-md bg-muted/50 p-2 font-normal border border-border/40">
+                    <Clock3 className="h-4 w-4 text-primary shrink-0" />
+                    <div className="flex flex-col leading-tight">
+                      <span className="font-mono text-xs font-semibold tabular-nums text-foreground" suppressHydrationWarning>
+                        {timeString}
+                      </span>
+                      <span className="text-[11px] text-muted-foreground mt-0.5" suppressHydrationWarning>
+                        {dateString}
+                      </span>
+                    </div>
+                  </div>
                 </DropdownMenuLabel>
 
                 <DropdownMenuSeparator />

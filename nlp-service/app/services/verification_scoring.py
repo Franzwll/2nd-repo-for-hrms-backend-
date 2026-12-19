@@ -104,20 +104,22 @@ def classify_evidence_status(
     decisive_count: int,
     verified_count: int,
     discrepancy_count: int,
+    pending_count: int = 0,
 ) -> str:
     """Human-facing evidence status for the whole document set.
 
     PARTIAL means some evidence participated in the score without being fully
     corroborated (mixed results, or documents that could not be compared), so
     the caller must report the blended score rather than claiming the resume
-    was fully verified.
+    was fully verified. PENDING is reserved for documents actually awaiting a
+    verdict; a set of unusable ("Others") documents is NOT_PROVIDED.
     """
     if not documents:
         return config.EVIDENCE_NOT_PROVIDED
     if discrepancy_count > 0:
         return config.EVIDENCE_DISCREPANCY
     if decisive_count == 0:
-        return config.EVIDENCE_PENDING
+        return config.EVIDENCE_PENDING if pending_count > 0 else config.EVIDENCE_NOT_PROVIDED
     if verified_count == decisive_count:
         return config.EVIDENCE_VERIFIED
     return config.EVIDENCE_PARTIAL
@@ -150,7 +152,7 @@ def aggregate_document_verifications(
     mismatched_fields: List[str] = []
     credits: List[float] = []
     verified_count = discrepancy_count = unable_count = 0
-    pending_count = ignored_count = 0
+    pending_count = ignored_count = no_result_count = 0
 
     for entry in documents:
         doc_type = _normalize_doc_type(entry.get("doc_type") or entry.get("document_type"))
@@ -163,6 +165,7 @@ def aggregate_document_verifications(
         if credit is None and status not in _PENDING_STATUSES:
             # No verification result yet (or an unknown status): nothing to say.
             ignored_count += 1
+            no_result_count += 1
             ignored_reason = "no verification result recorded"
         elif doc_type not in docver.SUPPORTED_TYPES:
             # "Others" cannot be mapped to a resume section: informational only.
@@ -214,8 +217,11 @@ def aggregate_document_verifications(
         config.DOCUMENT_VERIFICATION_ESCALATE_ON_DISCREPANCY and discrepancy_count > 0
     )
 
+    # Documents still awaiting a verdict (explicit PENDING/PROCESSING, or no
+    # result recorded yet) keep the set PENDING; unusable types do not.
+    awaiting_count = pending_count + no_result_count
     status_label = classify_evidence_status(
-        documents, decisive_count, verified_count, discrepancy_count
+        documents, decisive_count, verified_count, discrepancy_count, awaiting_count
     )
 
     return {

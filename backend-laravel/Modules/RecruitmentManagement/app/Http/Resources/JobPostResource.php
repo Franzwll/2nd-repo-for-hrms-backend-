@@ -41,6 +41,12 @@ class JobPostResource extends JsonResource
                 $this->title,
                 $this->resource instanceof JobPost ? $this->resource->position : null,
             ),
+            /* Final interview requirement — Core HCM position flag owner. */
+            'requires_final_interview' => \Modules\ApplicantManagement\Services\FinalInterviewRequirement::required(
+                $this->resource instanceof JobPost ? $this->resource : null,
+                $this->title,
+                $this->resource instanceof JobPost ? $this->resource->position : null,
+            ),
             'experience_level'      => $this->experience_level,
             'education_level'       => $this->education_level,
             /* Accepted level chips ("any of these"). Posts saved before the
@@ -60,9 +66,7 @@ class JobPostResource extends JsonResource
             'about'                 => $this->about,
             /* Saved canvas arrangement; null means "use the default order". */
             'blocks'                => $this->blocks_json,
-            'platforms'             => $this->whenLoaded('platforms',
-                fn () => $this->platforms->where('status', 'published')->pluck('platform')->values()
-            ),
+            'platforms'             => $this->platforms->where('status', 'published')->pluck('platform')->values(),
             'picture'               => $this->picture,
             'picture_url'           => $this->picture
                 ? $request->getSchemeAndHttpHost() . '/api/v1/job-posts/' . $this->job_post_id . '/picture'

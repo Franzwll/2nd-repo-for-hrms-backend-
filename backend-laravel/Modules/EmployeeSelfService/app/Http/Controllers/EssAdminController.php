@@ -99,6 +99,7 @@ class EssAdminController extends Controller
                             ? 'Unassigned'
                             : ($r->routed_module ? $routing->label($r->routed_module) : 'HR Admin')),
                     'details' => $r->details,
+                    'details_meta' => $r->details_meta,
                     'note' => $r->review_note,
                     'returnedCount' => $r->returned_count,
                     'attachment_path' => $r->attachment_path,
@@ -239,7 +240,7 @@ class EssAdminController extends Controller
         $validated = $request->validate([
             'decision' => 'required|in:start,approve,reject,return',
             'note' => 'nullable|string|max:2000',
-            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif',
         ]);
 
         $essRequest = $this->findRequest($id);
@@ -315,7 +316,7 @@ class EssAdminController extends Controller
     public function fulfill(Request $request, $id): JsonResponse
     {
         $validated = $request->validate([
-            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,doc,docx|required_without:document_id',
+            'file' => 'nullable|file|max:10240|mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif|required_without:document_id',
             'document_id' => 'nullable|integer|exists:employee_documents,document_id|required_without:file',
             'note' => 'nullable|string|max:2000',
         ]);

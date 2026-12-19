@@ -97,7 +97,7 @@ function ForgotPasswordPage() {
               <KeyRound className="h-6 w-6" />
             </div>
 
-            <p className="text-center text-[11px] font-semibold uppercase tracking-[0.22em] text-gold">
+            <p className="text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-gold">
               Password Recovery
             </p>
             <h2 className="mt-1.5 text-center font-display text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">

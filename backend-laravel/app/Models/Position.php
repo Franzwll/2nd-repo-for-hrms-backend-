@@ -21,6 +21,7 @@ class Position extends Model
         'filled_count',
         'requires_assessment',
         'requires_practical',
+        'requires_final_interview',
     ];
 
     public function department(): BelongsTo
@@ -38,8 +39,14 @@ class Position extends Model
         return $this->hasMany(Employee::class, 'position_id', 'position_id');
     }
 
+    public function assessmentQuestions(): HasMany
+    {
+        return $this->hasMany(PositionAssessmentQuestion::class, 'position_id', 'position_id');
+    }
+
     protected $casts = [
         'requires_assessment' => 'boolean',
         'requires_practical' => 'boolean',
+        'requires_final_interview' => 'boolean',
     ];
 }

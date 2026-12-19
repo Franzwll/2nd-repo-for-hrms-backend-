@@ -13,6 +13,11 @@ const BASE_URL =
   (RAW_BASE_URL.replace(/\/+$/, "").endsWith("/v1") ? "" : "/v1");
 export const API_BASE_URL = BASE_URL;
 
+/** Python NLP service root. Its routes are mounted at "/" (no /v1 prefix). */
+export const NLP_BASE_URL = (
+  (import.meta.env["VITE_NLP_BASE_URL"] as string) || "http://127.0.0.1:8001"
+).replace(/\/+$/, "");
+
 function fileApiUrl(path: string): string {
   const suffix = path.replace(/^\/api\/v1(?=\/|$)/, "");
   return `${BASE_URL}${suffix.startsWith("/") ? suffix : `/${suffix}`}`;
@@ -182,6 +187,7 @@ export interface ApiApplicant {
     | "Assessed"
     | "Assessment Test"
     | "Practical Test"
+    | "Final Interview"
     | "Final Evaluation"
     | "Offer"
     | "Hired"
@@ -190,6 +196,9 @@ export interface ApiApplicant {
   /** Offer workflow — set when the final evaluation decision emails the
    *  applicant an offer (7-day response window) and HR records their reply. */
   offer_status?: "Pending" | "Accepted" | "Declined" | null;
+  offer_salary?: number | null;
+  offer_salary_band?: { min: number; max: number } | null;
+  offer_negotiations?: ApiOfferNegotiation[];
   offer_sent_at?: string | null;
   offer_expires_at?: string | null;
   offer_start_date?: string | null;
@@ -235,6 +244,7 @@ export interface ApiApplicant {
     /** Whether this position takes a practical assessment — Core HCM position
      *  flag (owner); legacy job-post flag is the fallback. */
     requires_practical?: boolean;
+    requires_final_interview?: boolean;
   };
   screening_entities?: { entity_id: number; label: string; value: string }[];
   screening_scores?: { score_id: number; criterion: string; score: number }[];
@@ -351,9 +361,23 @@ export interface ApiScreening {
     matched_skills?: string[];
     reason?: string;
   } | null;
+  /** Real per-stage timings/outcomes of the run that produced this result. */
+  stage_events?: StageEvent[];
+  /** How many times document evidence recomputed this screening (0 = original run). */
+  stage_recompute_count?: number;
   reasons?: string[];
   model_info?: { base_model?: string; custom_ner_loaded?: boolean } | null;
   error_message?: string | null;
+}
+
+/** One real pipeline stage of a screening run, emitted by the NLP service
+ *  and merged by Laravel (extract/preprocess/entities kept from the original
+ *  run; verify from supporting documents; match/score replaced on recompute). */
+export interface StageEvent {
+  stage: string;
+  status: string;
+  duration_ms: number;
+  detail?: Record<string, unknown>;
 }
 
 export interface ApiScreeningPreview extends ApiScreening {
@@ -361,6 +385,17 @@ export interface ApiScreeningPreview extends ApiScreening {
   /** Staged supporting documents verified in-memory for the Add Applicant
    *  preview (Step 3). Negative applicant_document_ids mark unsaved rows. */
   preview_documents?: ApiApplicantDocument[];
+}
+
+export interface ApiOfferNegotiation {
+  offer_negotiation_id: number;
+  round: number;
+  amount: number;
+  note: string | null;
+  status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+  decided_at: string | null;
+  decided_by: string | null;
+  decision_note: string | null;
 }
 
 export interface ApiFacility {
@@ -406,6 +441,7 @@ export interface ApiInterview {
   zoom_password: string | null;
   interview_notes?: string | null;
   status: "Scheduled" | "Completed" | "No Show";
+  round?: "Initial" | "Final";
   applicant?: {
     applicant_id: number;
     applicant_code: string;
@@ -429,6 +465,7 @@ export interface ApiAssessment {
   total_score: number | null;
   outcome: "Recommended" | "Hold" | "Not Recommended";
   result: "Passed" | "Failed" | null;
+  round?: "Initial" | "Final";
   remarks: string | null;
   applicant?: {
     applicant_id: number;
@@ -504,6 +541,9 @@ export interface ApiFinalEvaluation {
   screening_status: string | null;
   interview_score: number | null;
   interview_result: "Passed" | "Failed" | null;
+  final_interview_required?: boolean;
+  final_interview_score?: number | null;
+  final_interview_result?: "Passed" | "Failed" | null;
   assessment_test_score: number | null;
   assessment_test_result: "Passed" | "Failed" | null;
   practical_required: boolean;
@@ -646,10 +686,26 @@ export const applicantsApi = {
     }),
   /** Emails the offer (after a Final Evaluation recommended the candidate)
    *  and starts the applicant's 7-day response window. */
-  sendOffer: (id: number | string, details?: string) =>
+  sendOffer: (id: number | string, payload: { salary: number; details?: string }) =>
     request<ApiApplicant>(`/applicants/${id}/offer`, {
       method: "POST",
-      body: JSON.stringify(details ? { details } : {}),
+      body: JSON.stringify(payload),
+    }),
+  /** Records an applicant's counter-offer as a new negotiation round. */
+  recordCounter: (id: number | string, payload: { amount: number; note?: string }) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  /** HR accepts or rejects a counter-offer round. */
+  decideCounter: (
+    id: number | string,
+    negotiationId: number,
+    payload: { decision: "accept" | "reject"; note?: string },
+  ) =>
+    request<ApiApplicant>(`/applicants/${id}/offer/counter/${negotiationId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   /** Records the applicant's reply to the offer (HR reads the email/SMS/call).
    *  `channel` is how it arrived; accepting requires the start-of-work date. */
@@ -792,6 +848,7 @@ export interface ApiApplicantHistoryRow {
   applied_at: string | null;
   stage: string;
   status: string;
+  fit_score?: number | string | null;
   offer_status?: string | null;
   rejected_at?: string | null;
   cooldown_lifted_at?: string | null;
@@ -969,13 +1026,28 @@ export const screeningApi = {
             weights: Record<string, number> | null;
             thresholds: Record<string, number> | null;
           } | null;
+          /** Per-position overrides keyed by Core HR position_id string. */
+          position_overrides: Record<string, ScreeningConfiguration>;
         };
       }>("/screening/status"),
-    /** Persists the configuration used by every new screening run. */
-    save: (configuration: ScreeningConfiguration) =>
+    /** Persists the configuration. When positionId is given, saves an override
+     *  for that specific role; otherwise saves the general (all-position) config. */
+    save: (configuration: ScreeningConfiguration, positionId?: number) =>
       request<{ success: boolean; data: ScreeningConfiguration; message: string }>(
         "/screening/configuration",
-        { method: "PUT", body: JSON.stringify({ configuration }) },
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            configuration,
+            ...(positionId !== undefined ? { position_id: positionId } : {}),
+          }),
+        },
+      ),
+    /** Drops a per-position override so the role inherits the general config. */
+    reset: (positionId: number) =>
+      request<{ success: boolean; message: string }>(
+        `/screening/configuration/${positionId}`,
+        { method: "DELETE" },
       ),
   },
 
@@ -1015,6 +1087,59 @@ export const screeningApi = {
         { method: "PATCH" },
       ),
   },
+};
+
+/** Dev-only service tester (see /test-services page). Endpoints 404 outside local/testing. */
+export interface DevServiceEntry {
+  key: string;
+  label: string;
+  service_file: string;
+  tester_files: string[];
+}
+
+export interface DevServiceTestCase {
+  name: string;
+  status: "passed" | "failed" | "error" | "skipped";
+  duration_ms: number;
+  message: string | null;
+}
+
+export interface DevServiceTestRun {
+  key: string;
+  label: string;
+  tester_files: string[];
+  accuracy: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+  duration_ms: number;
+  tests: DevServiceTestCase[];
+}
+
+export interface DevNlpAccuracyRun {
+  checker: "extraction" | "screening";
+  scope: string | null;
+  mode: string | null;
+  duration_ms: number;
+  exit_code: number | null;
+  report: Record<string, any>;
+}
+
+export const devApi = {
+  services: () =>
+    request<{ success: boolean; data: { services: DevServiceEntry[]; environment: string } }>(
+      "/dev/service-tests",
+    ),
+  runService: (key: string) =>
+    request<{ success: boolean; data: DevServiceTestRun }>(`/dev/service-tests/${key}/run`, {
+      method: "POST",
+    }),
+  runNlpAccuracy: (payload: { checker: "extraction" | "screening"; scope?: string; mode?: string }) =>
+    request<{ success: boolean; data: DevNlpAccuracyRun }>("/dev/nlp-accuracy/run", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const interviewsApi = {
@@ -1154,7 +1279,9 @@ export const practicalTestsApi = {
 export interface ApiFinalEvaluationPreview {
   applicant_id: number;
   position: string | null;
+  assessment_required?: boolean;
   practical_required: boolean;
+  final_interview_required?: boolean;
   /** False when the applicant was never screened (no resume) — Screening is then excluded from the overall. */
   screening_applicable: boolean;
   scores: {
@@ -1162,6 +1289,8 @@ export interface ApiFinalEvaluationPreview {
     screening_status: string | null;
     interview_score: number | null;
     interview_result: "Passed" | "Failed" | null;
+    final_interview_score?: number | null;
+    final_interview_result?: "Passed" | "Failed" | null;
     assessment_test_score: number | null;
     assessment_test_result: "Passed" | "Failed" | null;
     practical_test_score: number | null;
@@ -1170,10 +1299,13 @@ export interface ApiFinalEvaluationPreview {
   overall_score: number | null;
   overall_score_rounded: number | null;
   score_breakdown: ApiScoreBreakdownItem[];
-  weights: { screening: number; interview: number; assessment: number; practical: number };
+  weights: { screening: number; interview: number; final_interview?: number; assessment: number; practical: number };
   calculation_complete: boolean;
   requirements: {
     interview_passed: boolean;
+    final_interview_required?: boolean;
+    final_interview_passed?: boolean | null;
+    interview_round?: "Initial" | "Final";
     assessment_passed: boolean;
     practical: "passed" | "missing_or_failed" | "not_required";
     all_passed: boolean;
@@ -1288,6 +1420,7 @@ export interface ApiJobPost {
    *  owner; legacy job-post columns are fallback). Read-only in Recruitment. */
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiRequisition {
@@ -1497,6 +1630,7 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 /** Core HCM lookups — departments & positions live in the database. */
@@ -1527,6 +1661,93 @@ export const coreHcmApi = {
   },
 };
 
+/** Position-Based Assessment Bank API types */
+export interface AssessmentQuestionInput {
+  title: string;
+  category?: string;
+  scenario?: string | null;
+  options: string[];
+  correct_index: number;
+  points?: number;
+  is_active?: boolean;
+}
+
+export interface ApiAssessmentQuestion {
+  question_id: number;
+  title: string;
+  category: string;
+  scenario: string | null;
+  options: string[];
+  correct_index: number;
+  points: number | string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Assessment Questions API — position-specific question banks */
+export const assessmentQuestionsApi = {
+  /** Get all questions for a position */
+  list: (positionId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+      active_count: number;
+      total_count: number;
+    }>(`/positions/${positionId}/assessment-questions`),
+  /** Get the active bank for one applicant's position (staff-run test). */
+  forApplicant: (applicantId: number) =>
+    request<{
+      position_id: number;
+      position_title: string;
+      questions: ApiAssessmentQuestion[];
+    }>(`/applicants/${applicantId}/assessment-questions`),
+  /** Create a new question */
+  create: (positionId: number, data: AssessmentQuestionInput) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
+      `/positions/${positionId}/assessment-questions`,
+      {
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Update an existing question */
+  update: (questionId: number, data: Partial<AssessmentQuestionInput>) =>
+    request<{ message: string; question: ApiAssessmentQuestion }>(
+      `/assessment-questions/${questionId}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(data),
+      }
+    ),
+  /** Delete a question */
+  delete: (questionId: number) =>
+    request<{ message: string; question_id: number }>(`/assessment-questions/${questionId}`, {
+      method: "DELETE",
+    }),
+  /** Bulk create questions */
+  bulkCreate: (positionId: number, questions: AssessmentQuestionInput[]) =>
+    request<{ message: string; questions: ApiAssessmentQuestion[] }>(
+      `/positions/${positionId}/assessment-questions/bulk`,
+      {
+        method: "POST",
+        body: JSON.stringify({ questions }),
+      }
+    ),
+  /** Generate AI-powered draft questions from the position's latest job post */
+  generate: (positionId: number, data: { count: number }) =>
+    request<{
+      message: string;
+      questions: AssessmentQuestionInput[];
+      generated_by: string | null;
+      via: unknown;
+    }>(`/positions/${positionId}/assessment-questions/generate`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+};
+
 /* ========================================================================= */
 /* 3. NEW HIRE ONBOARDING                                                    */
 /* ========================================================================= */
@@ -1545,6 +1766,9 @@ export interface ApiNewHire {
   position?: string;
   stage: "Pre-onboarding" | "Probationary" | "Regular";
   start_date: string;
+  /** Agreed Day 1 from the applicant offer record; start_date becomes the
+   *  actual reporting day once HR confirms it at promotion. */
+  agreed_start_date?: string | null;
   /** When HR requested the probationary performance evaluation (ISO timestamp
    *  or null) — drives the DOLE auto-regularization countdown. */
   evaluation_requested_at?: string | null;
@@ -1564,6 +1788,8 @@ export interface ApiNewHire {
     completed_at: string | null;
     template_item_id: number | null;
     phase: string;
+    /** Deployment-blocking pre-employment item (contract/medical/clearance). */
+    blocking?: boolean;
   }[];
 }
 
@@ -1803,7 +2029,46 @@ export interface ApiBackupEntry {
   filename: string;
 }
 
+export type AiFeatureKey =
+  | "landing_chatbot"
+  | "ess_chatbot"
+  | "job_post"
+  | "assessment_questions";
+
+export interface AiFeatureUsage {
+  key: AiFeatureKey;
+  enabled: boolean;
+  daily_limit: number;
+  used_today: number;
+  remaining_today: number | null;
+  attempts_today: number;
+  failures_today: number;
+  tokens_today: number;
+  success_rate: number | null;
+  configured: boolean;
+  primary_model: string | null;
+  blocked: "disabled" | "daily_limit" | null;
+  last: { outcome: string; provider: string | null; model: string | null; tokens: number; at: string } | null;
+  series_14d: { date: string; success: number; tokens: number }[];
+}
+
+export interface AiModelUsage {
+  provider: string | null;
+  model: string;
+  calls_today: number;
+  failures_today: number;
+  tokens_today: number;
+}
+
+export interface AiUsageSnapshot {
+  features: AiFeatureUsage[];
+  models: AiModelUsage[];
+  totals: { calls_today: number; success_today: number; tokens_today: number; active_features: number };
+}
+
 export const settingsApi = {
+  getAiUsage: () =>
+    request<{ data: AiUsageSnapshot }>(`/settings/ai-usage?t=${Date.now()}`),
   getAll: () => request<{ data: ApiSystemSetting[]; map: Record<string, any> }>("/settings"),
   get: (key: string) => request<ApiSystemSetting>(`/settings/${key}`),
   upsert: (key: string, value: any) =>
@@ -2174,6 +2439,7 @@ export interface ApiPosition {
   vacancies?: number;
   requires_assessment?: boolean;
   requires_practical?: boolean;
+  requires_final_interview?: boolean;
 }
 
 export interface ApiSalaryGrade {
@@ -2653,7 +2919,8 @@ export interface ApiDashboardStats {
 }
 
 export const dashboardApi = {
-  stats: () => request<{ data: ApiDashboardStats }>("/dashboard/stats"),
+  stats: (year?: number) =>
+    request<{ data: ApiDashboardStats }>(year ? `/dashboard/stats?year=${year}` : "/dashboard/stats"),
 };
 
 export const landingApi = {
@@ -2812,6 +3079,12 @@ export interface ApiPayrollData {
     earnings?: { label: string; amount: number; ytd: number }[];
     deductions_breakdown?: { label: string; amount: number; ytd: number }[];
   }[];
+  ytd_gross?: number;
+  ytd_tax_withheld?: number;
+  processing_payslip?: {
+    period: string;
+    payout_date: string | null;
+  } | null;
 }
 
 export interface ApiEssOverview {
@@ -2903,6 +3176,14 @@ export interface ApiEssRequestItem {
   assignedTo?: string;
   assigned_to?: string;
   details: string;
+  /** Structured, type-specific payloads (e.g. loan amount and term). */
+  details_meta?: {
+    loan?: {
+      amount: number;
+      term_months: number | null;
+      monthly_amortization: number | null;
+    };
+  } | null;
   note?: string;
   review_note?: string | null;
   returnedCount?: number;

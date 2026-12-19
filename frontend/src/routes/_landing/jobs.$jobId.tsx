@@ -186,9 +186,11 @@ function JobDetail() {
         </Link>
 
         {/* Two-column layout — apply form on the right, top-aligned with the header */}
-        <div className="mt-6 grid gap-8 md:grid-cols-[1fr_400px]">
-          {/* Left column — poster header, gold rule, and job details */}
-          <div className="min-w-0">
+        <div className="mt-6 grid gap-8 lg:grid-cols-[1fr_400px]">
+          {/* Header column — poster header and gold rule. On mobile the apply
+              form (order-2) renders between this header and the details
+              (order-3), so applicants reach it without scrolling the posting. */}
+          <div className="order-1 min-w-0 lg:order-none lg:col-start-1">
             {/* Header — poster on the left, vacancy info on the right */}
             <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
               {job.picture && (
@@ -217,12 +219,14 @@ function JobDetail() {
             </div>
 
             <div className="gold-rule mt-6" />
+          </div>
 
-            {/* Job details */}
-            <div className="mt-8">
+          {/* Details column — below the form on mobile, below the header at lg */}
+          <div className="order-3 min-w-0 lg:order-none lg:col-start-1">
+            <div className="mt-8 lg:mt-0">
               <section>
                 <h2 className="font-display text-2xl font-semibold">Job Description</h2>
-                <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                   {job.description}
                 </p>
               </section>
@@ -231,7 +235,7 @@ function JobDetail() {
                 <h2 className="font-display text-2xl font-semibold">Responsibilities</h2>
                 <ul className="mt-4 space-y-2.5">
                   {(job.responsibilities ?? []).map((r: string) => (
-                    <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                    <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                       {r}
                     </li>
@@ -243,7 +247,7 @@ function JobDetail() {
                 <h2 className="font-display text-2xl font-semibold">Qualifications</h2>
                 <ul className="mt-4 space-y-2.5">
                   {(job.qualifications ?? []).map((r: string) => (
-                    <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                    <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                       {r}
                     </li>
@@ -256,7 +260,7 @@ function JobDetail() {
                   <h2 className="font-display text-2xl font-semibold">Additional Info</h2>
                   <ul className="mt-4 space-y-2.5">
                     {(job.additional ?? []).map((r: string) => (
-                      <li key={r} className="flex gap-2.5 text-[15px] text-foreground/75">
+                      <li key={r} className="flex gap-2.5 text-base text-foreground/75">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                         {r}
                       </li>
@@ -268,7 +272,7 @@ function JobDetail() {
               {job.instructions?.trim() ? (
                 <section className="mt-10">
                   <h2 className="font-display text-2xl font-semibold">How to Apply</h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                  <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                     {job.instructions}
                   </p>
                 </section>
@@ -277,7 +281,7 @@ function JobDetail() {
               {job.about?.trim() ? (
                 <section className="mt-10">
                   <h2 className="font-display text-2xl font-semibold">About Company</h2>
-                  <p className="mt-3 text-[15px] leading-relaxed text-foreground/75">
+                  <p className="mt-3 max-w-[68ch] text-base leading-relaxed text-foreground/75">
                     {job.about}
                   </p>
                 </section>
@@ -287,7 +291,7 @@ function JobDetail() {
           </div>
 
           {/* Application form — top-aligned with the header, above the gold rule level */}
-          <aside className="h-fit md:sticky md:top-24">
+          <aside className="order-2 h-fit lg:order-none lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-24">
             <Card className="border-border/70">
               <CardContent className="p-6">
                 {submitted ? (

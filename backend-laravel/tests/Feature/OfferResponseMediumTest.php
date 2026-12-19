@@ -103,6 +103,7 @@ class OfferResponseMediumTest extends TestCase
         )->assertOk();
 
         $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+        $this->completeBlockingItems($newHire);
 
         $this->postJson(
             "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
@@ -114,6 +115,209 @@ class OfferResponseMediumTest extends TestCase
         $this->assertNotNull($employee, 'A Probationary hire must appear in Core HCM.');
         $this->assertSame('Probationary', $employee->employment_type);
         $this->assertSame($employee->employee_id, $newHire->fresh()->employee_id);
+    }
+
+    public function test_promotion_before_start_date_is_blocked(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-10-20');
+        try {
+            $token = $this->loginViaOtp();
+            $applicant = $this->applicantWithOffer();
+
+            $this->postJson(
+                "/api/v1/applicants/{$applicant->applicant_id}/offer/response",
+                ['response' => 'accepted', 'start_date' => '2026-11-03', 'channel' => 'Email'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+
+            // Probation clock cannot start during Pre-onboarding: promotion is
+            // rejected until the agreed first working day arrives.
+            $this->postJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
+                [],
+                $this->authHeaders($token),
+            )->assertStatus(422);
+
+            $this->assertSame('Pre-onboarding', $newHire->fresh()->stage);
+            $this->assertNull(\App\Models\Employee::where('email', 'offer.medium@example.com')->first());
+
+            // The plain update path must not bypass the same guard.
+            $this->putJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}",
+                ['stage' => 'Probationary'],
+                $this->authHeaders($token),
+            )->assertStatus(422);
+
+            $this->assertSame('Pre-onboarding', $newHire->fresh()->stage);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /** Mark only the deployment-blocking pre-employment items done. */
+    private function completeBlockingItems(NewHire $newHire): void
+    {
+        \Modules\NewHireOnboarding\Models\EmployeeOnboardingItem::where('new_hire_id', $newHire->new_hire_id)
+            ->where(function ($q) {
+                $q->where('item_text', 'like', '%contract%')
+                    ->orWhere('item_text', 'like', '%medical%')
+                    ->orWhere('item_text', 'like', '%nbi%')
+                    ->orWhere('item_text', 'like', '%police clearance%');
+            })
+            ->update(['done' => true]);
+    }
+
+    public function test_promotion_blocked_by_incomplete_blocking_item(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-11-03');
+        try {
+            $token = $this->loginViaOtp();
+            $applicant = $this->applicantWithOffer();
+
+            $this->postJson(
+                "/api/v1/applicants/{$applicant->applicant_id}/offer/response",
+                ['response' => 'accepted', 'start_date' => '2026-11-03', 'channel' => 'Email'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+
+            // Contract/medical/clearance are deployment requirements: while
+            // any is incomplete the hire cannot enter Probationary, even on
+            // or after the start-of-work date.
+            $this->postJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
+                [],
+                $this->authHeaders($token),
+            )->assertStatus(422);
+            $this->assertSame('Pre-onboarding', $newHire->fresh()->stage);
+
+            // Stage update must not bypass the same gate.
+            $this->putJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}",
+                ['stage' => 'Probationary'],
+                $this->authHeaders($token),
+            )->assertStatus(422);
+            $this->assertSame('Pre-onboarding', $newHire->fresh()->stage);
+            $this->assertNull(\App\Models\Employee::where('email', 'offer.medium@example.com')->first());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_promotion_with_incomplete_soft_items_carries_over(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-11-03');
+        try {
+            $token = $this->loginViaOtp();
+            $applicant = $this->applicantWithOffer();
+
+            $this->postJson(
+                "/api/v1/applicants/{$applicant->applicant_id}/offer/response",
+                ['response' => 'accepted', 'start_date' => '2026-11-03', 'channel' => 'Email'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+            $this->completeBlockingItems($newHire);
+
+            // Soft/to-follow items (e.g. government ID copies) do not block
+            // Day 1: promotion succeeds and incomplete items carry over.
+            $this->postJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
+                [],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $fresh = $newHire->fresh();
+            $this->assertSame('Probationary', $fresh->stage);
+            $employee = \App\Models\Employee::where('email', 'offer.medium@example.com')->first();
+            $this->assertNotNull($employee);
+            $this->assertSame('2026-11-03', $employee->date_hired->toDateString());
+            $this->assertGreaterThan(
+                0,
+                \Modules\NewHireOnboarding\Models\EmployeeOnboardingItem::where('new_hire_id', $fresh->new_hire_id)
+                    ->where('done', false)->count(),
+                'Incomplete soft items must carry over, not disappear or auto-complete.'
+            );
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_delayed_start_promotion_sets_actual_and_preserves_agreed_date(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-11-10');
+        try {
+            $token = $this->loginViaOtp();
+            $applicant = $this->applicantWithOffer();
+
+            // Agreed Day 1 was Nov 3, but reporting slipped a week.
+            $this->postJson(
+                "/api/v1/applicants/{$applicant->applicant_id}/offer/response",
+                ['response' => 'accepted', 'start_date' => '2026-11-03', 'channel' => 'Email'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+            $this->completeBlockingItems($newHire);
+
+            // Alternative A: at promotion HR confirms the actual reporting
+            // day. new_hires.start_date becomes actual; the agreed date on
+            // the applicant record is untouched, so variance stays derivable.
+            $this->postJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
+                ['start_date' => '2026-11-10'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $this->assertSame('2026-11-03', $applicant->fresh()->offer_start_date->toDateString());
+            $fresh = $newHire->fresh();
+            $this->assertSame('2026-11-10', $fresh->start_date->toDateString());
+            $this->assertSame('Probationary', $fresh->stage);
+            $employee = \App\Models\Employee::where('email', 'offer.medium@example.com')->first();
+            $this->assertSame('2026-11-10', $employee->date_hired->toDateString());
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_promotion_with_future_actual_start_date_is_blocked(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-11-10');
+        try {
+            $token = $this->loginViaOtp();
+            $applicant = $this->applicantWithOffer();
+
+            $this->postJson(
+                "/api/v1/applicants/{$applicant->applicant_id}/offer/response",
+                ['response' => 'accepted', 'start_date' => '2026-11-03', 'channel' => 'Email'],
+                $this->authHeaders($token),
+            )->assertOk();
+
+            $newHire = NewHire::where('applicant_id', $applicant->applicant_id)->firstOrFail();
+            $this->completeBlockingItems($newHire);
+
+            $this->postJson(
+                "/api/v1/new-hires/{$newHire->new_hire_id}/promote-stage",
+                ['start_date' => '2026-11-20'],
+                $this->authHeaders($token),
+            )->assertStatus(422);
+
+            $fresh = $newHire->fresh();
+            $this->assertSame('Pre-onboarding', $fresh->stage);
+            $this->assertSame('2026-11-03', $fresh->start_date->toDateString());
+            $this->assertNull(\App\Models\Employee::where('email', 'offer.medium@example.com')->first());
+        } finally {
+            $this->travelBack();
+        }
     }
 
     public function test_declining_records_the_reply_medium(): void

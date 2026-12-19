@@ -81,6 +81,7 @@ function transformApiNewHire(h: ApiNewHire): NewHire {
     phone: h.phone || "",
     stage: h.stage as "Pre-onboarding" | "Probationary",
     startDate: h.start_date || new Date().toISOString().slice(0, 10),
+    agreedStartDate: h.agreed_start_date ?? null,
     evaluationRequestedAt: h.evaluation_requested_at ?? null,
     completedAt: h.completed_at ?? null,
     checklist: (h.onboarding_items || []).map((i) => ({
@@ -89,6 +90,7 @@ function transformApiNewHire(h: ApiNewHire): NewHire {
       ...(i.employee_onboarding_item_id != null ? { dbId: i.employee_onboarding_item_id } : {}),
       ...(i.template_item_id != null ? { templateItemId: i.template_item_id } : {}),
       ...(i.phase === "Probationary" || i.phase === "Pre-onboarding" ? { phase: i.phase } : {}),
+      ...(i.blocking ? { blocking: true } : {}),
     })),
   };
 }
@@ -492,6 +494,30 @@ export const hireStore = {
   promoteHire: async (id: string) => {
     const target = hires.find((h) => h.id === id);
     if (!target?.dbId) return;
+    // Required pre-employment items (contract/medical/clearance) must clear
+    // before deployment. Other incomplete items carry over to Probationary.
+    if (target.stage === "Pre-onboarding") {
+      const blockingPending = target.checklist.filter((c) => c.blocking && !c.done);
+      if (blockingPending.length > 0) {
+        toast.error(
+          `"${target.name}" cannot advance yet — required item(s) incomplete: ${blockingPending
+            .map((c) => c.item)
+            .join(", ")}.`,
+        );
+        return;
+      }
+    }
+    // Probation (and its day count) cannot start before the first working
+    // day — the hire is only completing pre-employment requirements until then.
+    if (
+      target.stage === "Pre-onboarding" &&
+      target.startDate > new Date().toISOString().slice(0, 10)
+    ) {
+      toast.error(
+        `"${target.name}" cannot move to Probationary before the start-of-work date (${target.startDate}).`,
+      );
+      return;
+    }
     try {
       const updated = await newHiresApi.promoteStage(target.dbId);
       // The promoted hire comes back with checklists auto-applied from

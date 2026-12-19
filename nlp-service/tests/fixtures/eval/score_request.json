@@ -1,0 +1,37 @@
+{
+  "file": {
+    "filename": "app_0006.pdf"
+  },
+  "requirements": {
+    "title": "Front Office Supervisor",
+    "required_skills": [
+      "Front Office Operations",
+      "Reservations",
+      "Night Audit Procedures",
+      "Revenue Management Support",
+      "Team Leadership"
+    ],
+    "preferred_skills": [],
+    "education_level": "associate",
+    "experience_level": "3.0",
+    "required_certifications": [
+      "TESDA Front Office NC II"
+    ],
+    "required_information": [
+      "name",
+      "email",
+      "phone"
+    ]
+  },
+  "open_jobs": [],
+  "screening_settings": {
+    "weights": {
+      "skills": 40,
+      "experience": 30,
+      "education": 20,
+      "certifications": 10
+    },
+    "passing_score": 75,
+    "required_skills_coverage_min": 0.6
+  }
+}

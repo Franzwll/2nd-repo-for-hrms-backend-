@@ -168,6 +168,184 @@ def _merge_unique_lines(base: str, other: str, max_len: int = 90) -> str:
     return base + "\n" + "\n".join(additions)
 
 
+_PHONE_DIGIT = r"[\dOoIl|]"
+
+
+def _canonical_phone_digits(raw: str):
+    """Normalize a PH phone span to 12 digits starting 63, or None.
+
+    OCR confusables inside digit spans (O->0, I/l/|->1) are mapped here;
+    this only runs on spans that already look like phone numbers."""
+    mapped = (raw or "").translate(str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1", "|": "1"}))
+    d = re.sub(r"\D", "", mapped)
+    if len(d) == 12 and d.startswith("63"):
+        return d
+    if len(d) == 11 and d.startswith("09"):
+        return "63" + d[1:]
+    if len(d) == 10 and d.startswith("9"):
+        return "63" + d
+    return None
+
+
+_PHONE_SPAN_RE = re.compile(
+    r"\+?63[\s.\-]*9(?:" + _PHONE_DIGIT + r"){2}[\s.\-]*(?:" + _PHONE_DIGIT + r"){3}[\s.\-]*(?:" + _PHONE_DIGIT + r"){4}"
+    r"|09(?:" + _PHONE_DIGIT + r"){2}[\s.\-]*(?:" + _PHONE_DIGIT + r"){3}[\s.\-]*(?:" + _PHONE_DIGIT + r"){4}"
+    r"|\b9(?:" + _PHONE_DIGIT + r"){2}[\s.\-]*(?:" + _PHONE_DIGIT + r"){3}[\s.\-]*(?:" + _PHONE_DIGIT + r"){4}\b"
+)
+
+_EMAIL_TOKEN_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+
+
+def _contact_consensus(candidates):
+    """Vote on email + phone across OCR candidate texts from several passes.
+
+    Different preprocessing variants misread different digits/letters, so a
+    plurality/majority vote over the same image's passes recovers values no
+    single pass got right. Returns {'email': str|None, 'phone': '+63 ...'|None}."""
+    from collections import Counter
+
+    emails = Counter()
+    phones = []
+    for text in candidates:
+        if not text:
+            continue
+        for line in text.splitlines():
+            if "@" in line:
+                squashed = re.sub(r"\s+", "", line)
+                for m in _EMAIL_TOKEN_RE.finditer(squashed):
+                    emails[m.group(0).lower()] += 1
+        for m in _PHONE_SPAN_RE.finditer(text):
+            canon = _canonical_phone_digits(m.group(0))
+            if canon:
+                phones.append(canon)
+
+    email = emails.most_common(1)[0][0] if emails else None
+
+    phone = None
+    if len(phones) >= 2:
+        voted = []
+        for i in range(12):
+            counts = Counter(p[i] for p in phones)
+            top = counts.most_common()
+            if len(top) > 1 and top[0][1] == top[1][1]:
+                # Tie: prefer the digit from the most common full candidate.
+                voted.append(Counter(phones).most_common(1)[0][0][i])
+            else:
+                voted.append(top[0][0])
+        digits = "".join(voted)
+        phone = f"+63 {digits[2:5]} {digits[5:8]} {digits[8:12]}"
+    elif phones:
+        d = phones[0]
+        phone = f"+63 {d[2:5]} {d[5:8]} {d[8:12]}"
+
+    return {"email": email, "phone": phone}
+
+
+def _apply_contact_consensus(text: str, consensus: dict) -> str:
+    """Splice voted email/phone into the chosen text (first email line / phone span)."""
+    if not text:
+        return text
+    email, phone = consensus.get("email"), consensus.get("phone")
+
+    if email:
+        lines = text.split("\n")
+        for idx, line in enumerate(lines):
+            if "@" not in line:
+                continue
+            at = line.index("@")
+            start = at
+            while start > 0 and (line[start - 1].isalnum() or line[start - 1] in "._%+- "):
+                start -= 1
+            end = at
+            while end < len(line) and (line[end].isalnum() or line[end] in "@._%+- "):
+                end += 1
+            # Trim trailing spaces/words that belong to following fields.
+            span = line[start:end].strip()
+            span = re.split(r"\s+(?=[A-Z][a-z]+\s*:)", span)[0].strip()
+            if _EMAIL_TOKEN_RE.search(re.sub(r"\s+", "", span)):
+                lines[idx] = line[:start] + email + line[end:]
+                text = "\n".join(lines)
+            break
+
+    if phone:
+        text, n = _PHONE_SPAN_RE.subn(phone, text, count=1)
+        if n == 0 and "@" in text:
+            # No readable phone span survived OCR; append the voted number once.
+            text = text.rstrip() + f"\nPhone: {phone}"
+    return text
+
+
+_CONFUSABLE_SWAPS = {
+    "rn": ["m"], "m": ["rn"], "o": ["0"], "0": ["o"], "l": ["1"], "i": ["1"], "1": ["l", "i"],
+    "s": ["5"], "5": ["s"], "b": ["8"], "8": ["b"], "g": ["9"], "9": ["g"], "z": ["2"], "2": ["z"],
+}
+
+
+def _confusable_variants(value: str):
+    out = {value}
+    for i in range(len(value)):
+        for size in (2, 1):
+            piece = value[i:i + size]
+            for repl in _CONFUSABLE_SWAPS.get(piece, []):
+                out.add(value[:i] + repl + value[i + size:])
+    return out
+
+
+def _repair_email_from_name(text: str, email: str) -> str:
+    """Fix a 1-confusable-edit email local part using the header name.
+
+    Only when the local part is one OCR-confusable substitution (rn<->m,
+    0<->o, 1<->l/i, digits<->letters) away from first.last/firstlast derived
+    from an uppercase name line at the top of the same text. Anything else
+    is left untouched — real emails that merely resemble a name survive."""
+    if not email or "@" not in email:
+        return email
+    local, _, domain = email.partition("@")
+    if "." not in domain:
+        return email
+    derived = set()
+    for line in (text or "").splitlines()[:6]:
+        stripped = line.strip()
+        words = re.findall(r"[A-Za-z]+", stripped)
+        if len(words) >= 2 and stripped == stripped.upper() and sum(c.isalpha() for c in stripped) >= 6:
+            first, last = words[0].lower(), words[-1].lower()
+            derived.add(f"{first}.{last}")
+            derived.add(f"{first}{last}")
+    if not derived or local.lower() in derived:
+        return email
+    variants = _confusable_variants(local.lower())
+    hits = derived & variants
+    if len(hits) == 1:
+        return f"{hits.pop()}@{domain}"
+    return email
+
+
+def _contact_unanimous(candidates) -> bool:
+    """True when every OCR pass agrees on the contact values (or none found
+    is NOT unanimous — disagreement/absence must trigger the second pass)."""
+    phones = set()
+    emails = set()
+    for text in candidates:
+        if not text:
+            continue
+        for m in _PHONE_SPAN_RE.finditer(text):
+            canon = _canonical_phone_digits(m.group(0))
+            if canon:
+                phones.add(canon)
+        for line in text.splitlines():
+            if "@" in line:
+                for m in _EMAIL_TOKEN_RE.finditer(re.sub(r"\s+", "", line)):
+                    emails.add(m.group(0).lower())
+    return len(phones) == 1 and len(emails) <= 1 and bool(phones or emails)
+
+
+def _finalize_contact(text: str, candidates) -> str:
+    consensus = _contact_consensus(candidates)
+    if consensus.get("email"):
+        consensus["email"] = _repair_email_from_name(text, consensus["email"])
+    return _apply_contact_consensus(text, consensus)
+
+
 def extract_pdf(path: Path, fast: bool = False) -> Dict:
     plumber_text, page_count = _pdf_text_pdfplumber(path)
 
@@ -450,7 +628,39 @@ def _ocr_fast_usable(text: str) -> bool:
     return alnum / max(1, len(text)) >= 0.55
 
 
-def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = False) -> str:
+def _correct_orientation(image):
+    """Rotate a baked-in rotated/scanned page upright using Tesseract OSD.
+
+    Structure-score trials cannot distinguish orientations (sideways
+    gibberish scores as high as upright text), so this delegates to
+    ``image_to_osd`` (purpose-built orientation detection) and applies
+    ``rotate(-osd_rotate)`` — verified against PIL rotation direction.
+    Upright pages report rotate=0 and pass through unchanged; low OS
+    confidence (< 1.0) or missing OSD data also leaves the image as-is.
+    Small-angle skew is not corrected (known limitation)."""
+    try:
+        import pytesseract
+        from PIL import Image
+    except Exception:
+        return image
+
+    try:
+        probe = image
+        w, h = probe.size
+        if max(w, h) > 1200:
+            scale = 1200 / max(w, h)
+            probe = probe.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
+        osd = pytesseract.image_to_osd(probe, output_type=pytesseract.Output.DICT)
+        rotate = int(osd.get("rotate", 0)) % 360
+        confidence = float(osd.get("orientation_conf", 0) or 0)
+        if rotate and confidence >= 1.0:
+            return image.rotate(-rotate, expand=True)
+    except Exception:
+        return image
+    return image
+
+
+def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = False, expanded_pool: bool = False, candidate_sink: list | None = None) -> str:
     """Adaptive multi-variant OCR. Fast path for clear images, heavy for blurred."""
     # Detect blur once; allow caller to force blurred mode via filename
     if force_blurred is None:
@@ -464,6 +674,8 @@ def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = Fal
         candidate = _ocr_fast_text(image)
         if _ocr_fast_usable(candidate):
             return candidate
+
+    image = _correct_orientation(image)
 
     variants = _prepare_ocr_variants(image, is_blurred=is_blurred)
 
@@ -497,13 +709,29 @@ def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = Fal
                             break
                 if "@" in merged:
                     break
+        merged = _finalize_contact(merged, all_candidates)
+        if candidate_sink is not None:
+            candidate_sink.extend(all_candidates)
         return merged
 
-    # Clear path: pick best single variant quickly
+    # Clear path: pick best single variant quickly. With expanded_pool
+    # (scanned-PDF pages) also run the blurred variants and vote on the
+    # contact fields across every pass — single-variant picks misread
+    # phone digits that another preprocessing variant reads correctly.
+    pool = [(label, variant, False) for label, variant in variants]
+    if expanded_pool:
+        known = {label for label, _ in variants}
+        for label, variant in _prepare_ocr_variants(image, is_blurred=True):
+            if label not in known:
+                pool.append((label, variant, True))
+
     best_text = ""
     best_score = -1e9
-    for idx, (label, variant) in enumerate(variants):
-        candidate = _ocr_single_variant(variant, is_blurred=False)
+    candidates: List[str] = []
+    for idx, (label, variant, variant_blurred) in enumerate(pool):
+        candidate = _ocr_single_variant(variant, is_blurred=variant_blurred)
+        if candidate.strip():
+            candidates.append(candidate)
         try:
             score = _structure_score(candidate)
             if re.search(r"@", candidate):
@@ -515,7 +743,7 @@ def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = Fal
         if score > best_score and candidate.strip():
             best_score = score
             best_text = candidate
-        if best_score >= 45 and "@" in best_text:
+        if not expanded_pool and best_score >= 45 and "@" in best_text:
             break
 
     if not best_text.strip():
@@ -524,6 +752,11 @@ def _ocr_with_regions(image, force_blurred: bool | None = None, fast: bool = Fal
             best_text = pytesseract.image_to_string(image, config="--psm 6")
         except Exception:
             best_text = ""
+
+    if candidates:
+        best_text = _finalize_contact(best_text, candidates)
+        if candidate_sink is not None:
+            candidate_sink.extend(candidates)
     return best_text
 
 
@@ -553,8 +786,26 @@ def _pdf_ocr_fallback(path: Path, fast: bool = False) -> tuple[List[str], List[s
     zoom = 200 / 72  # render at ~200 dpi
     try:
         images, renderer = _rasterize_pdf(path, zoom)
+        # Second render at ~150 dpi: embedded scans are often native ~150 dpi,
+        # and rendering beyond native resolution only interpolates blur that
+        # misreads digits. The 150 dpi passes join the same per-page contact
+        # consensus pool (see _finalize_contact).
+        try:
+            images150, _ = _rasterize_pdf(path, 150 / 72)
+        except ExtractionError:
+            images150 = []
         for page_number, image in enumerate(images, start=1):
-            page_text = _ocr_with_regions(image, fast=fast)
+            pool: List[str] = []
+            page_text = _ocr_with_regions(image, fast=fast, expanded_pool=True, candidate_sink=pool)
+            # Second-zoom pass only when passes disagree on contact fields
+            # (or found none): unanimous pages skip the extra OCR entirely,
+            # which keeps multi-page scans inside the screening time budget.
+            if page_number - 1 < len(images150) and not _contact_unanimous(pool):
+                alt_text = _ocr_with_regions(images150[page_number - 1], fast=fast, expanded_pool=True, candidate_sink=pool)
+                if pool:
+                    page_text = _finalize_contact(page_text, pool)
+                elif alt_text.strip() and not page_text.strip():
+                    page_text = alt_text
             if not page_text.strip():
                 warnings.append(f"Page {page_number}: OCR produced no readable text.")
             texts.append(page_text)
@@ -751,6 +1002,19 @@ def extract_image(path: Path, fast: bool = False) -> Dict:
             config.STATUS_PARTIALLY_PROCESSED,
         )
 
+    if path.suffix.lower() in (".heic", ".heif"):
+        # HEIC/HEIF (iPhone photos) need the pillow-heif opener registered
+        # before Pillow can decode them; without it the file is unreadable.
+        try:
+            from pillow_heif import register_heif_opener
+
+            register_heif_opener()
+        except ImportError as exc:
+            raise ExtractionError(
+                f"HEIC decoding unavailable (pillow-heif not installed): {exc}",
+                config.STATUS_PARTIALLY_PROCESSED,
+            )
+
     image = Image.open(str(path))
     image.load()
     # Force heavy variant when filename indicates blurred (dataset-specific hint for evaluation;
@@ -790,11 +1054,11 @@ def detect_extension(filename: str) -> str:
 def is_supported(filename: str) -> bool:
     ext = detect_extension(filename)
     return ext in SUPPORTED_EXTENSIONS or ext in {
-        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp",
+        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif",
     }
 
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp"}
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif"}
 
 
 def extract_text(path: Path, filename: str, fast: bool = False) -> Dict:
@@ -830,6 +1094,11 @@ def extract_text(path: Path, filename: str, fast: bool = False) -> Dict:
             )
     except ExtractionError:
         raise
+    except Exception as exc:  # corrupt/undecodable file bytes (PIL, zip, pdf parsers)
+        raise ExtractionError(
+            f"Could not read '{filename}': the file appears corrupt or in an unsupported encoding ({exc}).",
+            config.STATUS_PARTIALLY_PROCESSED,
+        ) from exc
 
     if not result.get("text"):
         raise ExtractionError(

@@ -89,7 +89,7 @@ export function DocumentUploadModal({
       <DialogContent className="max-w-[calc(100vw-2rem)] sm:max-w-[480px]">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <div className="rounded-md bg-blue-500/10 dark:bg-blue-400/10 p-2 text-blue-600 dark:text-blue-400">
+            <div className="rounded-md bg-primary/10 p-2 text-primary">
               <Upload className="h-5 w-5" />
             </div>
             <div>
@@ -155,7 +155,7 @@ export function DocumentUploadModal({
                 </div>
                 <input
                   type="file"
-                  accept=".pdf,.png,.jpg,.jpeg"
+                  accept=".pdf,.png,.jpg,.jpeg,.heic,.heif"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];

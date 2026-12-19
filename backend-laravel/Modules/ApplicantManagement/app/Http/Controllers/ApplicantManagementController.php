@@ -23,10 +23,12 @@ use Modules\ApplicantManagement\Http\Requests\StoreApplicantRequest;
 use Modules\ApplicantManagement\Http\Requests\UpdateApplicantRequest;
 use Modules\ApplicantManagement\Http\Resources\ApplicantResource;
 use Modules\ApplicantManagement\Models\Applicant;
+use Modules\ApplicantManagement\Models\ApplicantAssessment;
 use Modules\ApplicantManagement\Models\ApplicantBlockHistory;
 use Modules\ApplicantManagement\Models\AssessmentInvite;
 use Modules\ApplicantManagement\Models\FinalEvaluation;
 use Modules\ApplicantManagement\Services\DocumentVerificationService;
+use Modules\ApplicantManagement\Services\FinalInterviewRequirement;
 use Modules\ApplicantManagement\Services\OfferService;
 use Modules\ApplicantManagement\Services\ScreeningService;
 use Modules\NewHireOnboarding\Models\NewHire;
@@ -51,9 +53,17 @@ class ApplicantManagementController extends Controller
         // treated as a declined applicant before the list is returned.
         OfferService::expireOverdue();
 
+        // Lazy stage correction: any applicant whose interview is active
+        // (Scheduled or Completed) cannot be below Interview Scheduled. Correct
+        // any stale Screened/Accepted rows in a single bulk update so the
+        // pipeline and Move-to-Stage dialog always reflect the true stage.
+        Applicant::whereIn('stage', ['Screened', 'Accepted'])
+            ->whereHas('interviews', fn ($q) => $q->whereIn('status', ['Scheduled', 'Completed']))
+            ->update(['stage' => 'Interview Scheduled']);
+
         // `jobPost.position` is eager-loaded so the resource can resolve the
         // Core HCM test-requirement flags (owner) without N+1 queries.
-        $query = Applicant::with(['jobPost.department', 'jobPost.position', 'screeningEntities', 'screeningScores', 'latestScreening'])
+        $query = Applicant::with(['jobPost.department', 'jobPost.position', 'latestScreening'])
             ->withCount('documents')
             ->orderByDesc('applied_at');
 
@@ -317,8 +327,6 @@ class ApplicantManagementController extends Controller
         $model = Applicant::with([
             'jobPost.department',
             'jobPost.position',
-            'screeningEntities',
-            'screeningScores',
             'interviews',
             'assessment',
             'latestScreening',
@@ -382,9 +390,21 @@ class ApplicantManagementController extends Controller
                     'applied_at' => $row->applied_at?->toISOString(),
                     'stage' => $row->stage,
                     'status' => $row->status,
+                    'fit_score' => $row->fit_score,
                     'offer_status' => $row->offer_status,
                     'rejected_at' => $row->rejected_at?->toISOString(),
                     'cooldown_lifted_at' => $row->cooldown_lifted_at?->toISOString(),
+                    'archived_at' => $row->archived_at?->toISOString(),
+                    'archived_by' => $row->archived_by,
+                    'archived_reason' => $row->archived_reason,
+                    'is_archived' => $row->isArchived(),
+                    'is_blocked' => $row->isBlocked(),
+                    'blocked_at' => $row->blocked_at?->toISOString(),
+                    'blocked_by' => $row->blocked_by,
+                    'blocked_reason' => $row->blocked_reason,
+                    'block_scope' => $row->block_scope,
+                    'block_expires_at' => $row->block_expires_at?->toISOString(),
+                    'is_active_blocked' => $row->isBlocked(),
                     'is_current' => $row->applicant_id === $model->applicant_id,
                     'matched_rules' => $matchInfo['matched_rules'] ?? ['Current record'],
                     'confidence' => $matchInfo['confidence'] ?? 'High',
@@ -487,8 +507,6 @@ class ApplicantManagementController extends Controller
             'applicant' => new ApplicantResource($model->fresh([
                 'jobPost.department',
                 'jobPost.position',
-                'screeningEntities',
-                'screeningScores',
                 'latestScreening',
                 'documents',
             ])),
@@ -761,8 +779,28 @@ class ApplicantManagementController extends Controller
         }
         unset($data['resume']);
 
+        // A flagged position must pass the final interview before the final
+        // evaluation (or any later stage) can be entered directly.
+        if (isset($data['stage']) && $data['stage'] !== $oldStage
+            && in_array($data['stage'], ['Final Evaluation', 'Offer', 'Hired'], true)
+            && FinalInterviewRequirement::required(
+                $model->jobPost,
+                $model->jobPost?->title,
+                $model->jobPost?->position,
+            )) {
+            $latestFinalAssessment = $model->assessments()
+                ->where('round', 'Final')
+                ->latest('evaluation_id')
+                ->first();
+            if (! $latestFinalAssessment || $latestFinalAssessment->result !== 'Passed') {
+                return response()->json([
+                    'message' => 'Complete the final interview (Passed) before moving to the final evaluation.',
+                ], 422);
+            }
+        }
+
         $model->update($data);
-        $model->refresh()->load(['jobPost.department', 'jobPost.position', 'screeningEntities', 'screeningScores', 'interviews', 'assessment']);
+        $model->refresh()->load(['jobPost.department', 'jobPost.position', 'interviews', 'assessment', 'latestScreening']);
 
         // Re-screen automatically when the resume was replaced.
         if (isset($data['resume_file_path']) && $model->job_post_id) {
@@ -936,7 +974,7 @@ class ApplicantManagementController extends Controller
         }
 
         if ($model->stage === 'Final Evaluation') {
-            $final = $model->finalEvaluation()->latest('final_evaluation_id')->first();
+            $final = $model->finalEvaluation()->latest('evaluation_id')->first();
             if (! $final || $final->recommendation !== 'Recommended for Hire') {
                 return response()->json([
                     'message' => 'A final evaluation with a "Recommended for Hire" recommendation is required before extending an offer.',
@@ -1007,9 +1045,10 @@ class ApplicantManagementController extends Controller
         'Assessed'            => 3,
         'Assessment Test'     => 4,
         'Practical Test'      => 5,
-        'Final Evaluation'    => 6,
-        'Offer'               => 7,
-        'Hired'               => 8,
+        'Final Interview'     => 6,
+        'Final Evaluation'    => 7,
+        'Offer'               => 8,
+        'Hired'               => 9,
     ];
 
     /**
@@ -1026,6 +1065,13 @@ class ApplicantManagementController extends Controller
 
         if (FinalEvaluation::where('applicant_id', $model->applicant_id)->exists()) {
             return 'Final Evaluation';
+        }
+
+        if (ApplicantAssessment::where('applicant_id', $model->applicant_id)->where('round', 'Final')->exists()
+            || $model->interviews()->where('round', 'Final')
+                ->whereIn('status', ['Scheduled', 'Completed'])
+                ->exists()) {
+            return 'Final Interview';
         }
 
         if ($model->practicalTests()->exists()) {
@@ -1049,7 +1095,8 @@ class ApplicantManagementController extends Controller
 
     /**
      * Active stages this applicant may be returned to — strictly earlier than
-     * their current step, or than the step where a Rejected applicant failed.
+     * their current step. A Rejected applicant may also return to the stage
+     * where they failed, so that stage's result is cleared and can be retaken.
      * A rejection at screening has nothing before it, so Screened is offered
      * as the restart point.
      *
@@ -1069,7 +1116,7 @@ class ApplicantManagementController extends Controller
 
             $allowed = array_values(array_filter(
                 $active,
-                fn (string $stage): bool => $order[$stage] < $failedAt,
+                fn (string $stage): bool => $order[$stage] <= $failedAt,
             ));
 
             return $allowed !== [] ? $allowed : ['Screened'];
@@ -1122,7 +1169,7 @@ class ApplicantManagementController extends Controller
         // An Offer must still be backed by a positive final evaluation —
         // otherwise the pipeline would jump past the whole process.
         if ($targetStage === 'Offer') {
-            $final = $model->finalEvaluation()->latest('final_evaluation_id')->first();
+            $final = $model->finalEvaluation()->latest('evaluation_id')->first();
             if (! $final || $final->recommendation === 'Not Recommended') {
                 return response()->json([
                     'message' => 'Returning to Offer requires a final evaluation that is not "Not Recommended".',
@@ -1223,24 +1270,36 @@ class ApplicantManagementController extends Controller
     {
         $targetIndex = self::RETURN_STAGE_ORDER[$targetStage] ?? 0;
 
-        // Stages >= 6: Final Evaluation
-        if ($targetIndex <= 6) {
+        // Deleting the record of the target stage itself clears the result that
+        // sent the applicant back, so that stage can be retaken.
+        // Stages <= 7 (returning to Final Evaluation or earlier): clean up Final Evaluation.
+        if ($targetIndex <= 7) {
             FinalEvaluation::where('applicant_id', $model->applicant_id)->delete();
         }
 
-        // Stages >= 5: Practical Test
-        if ($targetIndex <= 5) {
-            $model->practicalTests()->delete();
+        // Stages <= 6 (returning to Final Interview or earlier): clean up Final Interview assessment.
+        if ($targetIndex <= 6) {
+            ApplicantAssessment::where('applicant_id', $model->applicant_id)->where('round', 'Final')->delete();
+            if ($targetIndex === 6) {
+                // When returning to Final Interview, reset completed Final interview back to Scheduled
+                $model->interviews()->where('round', 'Final')->where('status', 'Completed')->update(['status' => 'Scheduled']);
+            }
         }
 
-        // Stages >= 4: Assessment Test & Invites
+        // Stages <= 5 (returning to Practical Test or earlier): clean up Practical Test.
+        if ($targetIndex <= 5) {
+            $model->practicalTests()->delete();
+            $model->interviews()->where('round', 'Final')->delete();
+        }
+
+        // Stages <= 4 (returning to Assessment Test or earlier): clean up Assessment Test & Invites.
         if ($targetIndex <= 4) {
             $model->assessmentTests()->delete();
             AssessmentInvite::where('applicant_id', $model->applicant_id)->delete();
         }
 
-        // Stages >= 3: Interview Assessment (Assessed verdict)
-        if ($targetIndex <= 3) {
+        // Stages <= 2 (returning to Interview Scheduled or earlier): clean up Interview Assessment.
+        if ($targetIndex <= 2) {
             $model->assessments()->delete();
             if ($targetIndex === 2) {
                 // When returning to Interview Scheduled, reset completed interview back to Scheduled
@@ -1263,6 +1322,8 @@ class ApplicantManagementController extends Controller
             }
         }
 
+        OfferService::withdrawPending($model);
+
         // The step is being redone: clear the rejection/cooldown anchors,
         // any active archive flag (since candidate returns to active pipeline),
         // and any offer reply trail so the pipeline starts clean at the
@@ -1284,6 +1345,7 @@ class ApplicantManagementController extends Controller
             'offer_response_note'        => null,
             'offer_responded_at'         => null,
             'offer_response_recorded_by' => null,
+            'offer_salary'               => null,
         ])->save();
     }
 
@@ -1301,7 +1363,7 @@ class ApplicantManagementController extends Controller
         }
 
         $validated = $request->validate([
-            'target_stage' => ['required', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation,Offer'],
+            'target_stage' => ['required', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation,Offer'],
             'reason'       => ['required', 'string', 'max:1000'],
         ]);
 
@@ -1371,13 +1433,13 @@ class ApplicantManagementController extends Controller
                 return response()->json(['message' => "Moving to {$targetStage} requires an interview."], 422);
             }
             if ($targetIndex >= 4) {
-                $latestAssessment = $model->assessments()->latest('assessment_id')->first();
+                $latestAssessment = $model->assessments()->latest('evaluation_id')->first();
                 if (! $latestAssessment || $latestAssessment->result !== 'Passed') {
                     return response()->json(['message' => "Moving to {$targetStage} requires a passed interview assessment."], 422);
                 }
             }
             if ($targetIndex >= 5) {
-                $latestTest = $model->assessmentTests()->latest('assessment_test_id')->first();
+                $latestTest = $model->assessmentTests()->latest('evaluation_id')->first();
                 if (! $latestTest || $latestTest->result !== 'Passed') {
                     return response()->json(['message' => "Moving to {$targetStage} requires a passed assessment test."], 422);
                 }
@@ -1389,14 +1451,30 @@ class ApplicantManagementController extends Controller
                     $model->jobPost?->position
                 );
                 if ($requiresPractical) {
-                    $latestPractical = $model->practicalTests()->latest('practical_test_id')->first();
+                    $latestPractical = $model->practicalTests()->latest('evaluation_id')->first();
                     if (! $latestPractical || $latestPractical->result !== 'Passed') {
                         return response()->json(['message' => "Moving to {$targetStage} requires a passed practical assessment."], 422);
                     }
                 }
             }
             if ($targetIndex >= 7) {
-                $final = $model->finalEvaluation()->latest('final_evaluation_id')->first();
+                $requiresFinal = FinalInterviewRequirement::required(
+                    $model->jobPost,
+                    $model->jobPost?->title,
+                    $model->jobPost?->position
+                );
+                if ($requiresFinal) {
+                    $latestFinalAssessment = $model->assessments()
+                        ->where('round', 'Final')
+                        ->latest('evaluation_id')
+                        ->first();
+                    if (! $latestFinalAssessment || $latestFinalAssessment->result !== 'Passed') {
+                        return response()->json(['message' => "Moving to {$targetStage} requires a passed final interview."], 422);
+                    }
+                }
+            }
+            if ($targetIndex >= 7) {
+                $final = $model->finalEvaluation()->latest('evaluation_id')->first();
                 if (! $final || $final->recommendation === 'Not Recommended') {
                     return response()->json(['message' => "Moving to {$targetStage} requires a passing final evaluation."], 422);
                 }
@@ -1454,7 +1532,7 @@ class ApplicantManagementController extends Controller
         }
 
         $validated = $request->validate([
-            'target_stage' => ['nullable', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Evaluation'],
+            'target_stage' => ['nullable', 'string', 'in:Screened,Accepted,Interview Scheduled,Assessed,Assessment Test,Practical Test,Final Interview,Final Evaluation'],
             'reason'       => ['required', 'string', 'max:1000'],
         ]);
 

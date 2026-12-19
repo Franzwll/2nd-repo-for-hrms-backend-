@@ -9,6 +9,7 @@ use Modules\CoreHCM\Http\Controllers\EmployeeController;
 use Modules\CoreHCM\Http\Controllers\HR3RecommendationController;
 use Modules\CoreHCM\Http\Controllers\OrgChartController;
 use Modules\CoreHCM\Http\Controllers\PositionController;
+use Modules\CoreHCM\Http\Controllers\PositionAssessmentQuestionController;
 use Modules\CoreHCM\Http\Controllers\PromotionRequestController;
 use Modules\CoreHCM\Http\Controllers\SalaryGradeController;
 
@@ -35,6 +36,9 @@ Route::middleware(['auth:sanctum', 'permission:Core HCM'])->prefix('v1')->group(
     Route::get('employees/{employee}', [EmployeeController::class, 'show']);
     Route::get('promotion-requests', [PromotionRequestController::class, 'index']);
     Route::get('promotion-requests/{promotionRequest}', [PromotionRequestController::class, 'show']);
+    
+    /* Position Assessment Questions - read */
+    Route::get('positions/{position}/assessment-questions', [PositionAssessmentQuestionController::class, 'index']);
 });
 
 Route::middleware(['auth:sanctum', 'permission:Core HCM:Edit'])->prefix('v1')->group(function () {
@@ -61,4 +65,11 @@ Route::middleware(['auth:sanctum', 'permission:Core HCM:Edit'])->prefix('v1')->g
     Route::post('promotion-requests/{promotionRequest}/review', [PromotionRequestController::class, 'review']);
     Route::post('promotion-requests/{promotionRequest}/forward-to-hr3', [PromotionRequestController::class, 'forwardToHr3']);
     Route::post('promotion-requests/{promotionRequest}/hr3-result', [PromotionRequestController::class, 'linkHr3Result']);
+    
+    /* Position Assessment Questions - mutate */
+    Route::post('positions/{position}/assessment-questions', [PositionAssessmentQuestionController::class, 'store']);
+    Route::post('positions/{position}/assessment-questions/bulk', [PositionAssessmentQuestionController::class, 'bulkStore']);
+    Route::post('positions/{position}/assessment-questions/generate', [PositionAssessmentQuestionController::class, 'generate']);
+    Route::put('assessment-questions/{question:question_id}', [PositionAssessmentQuestionController::class, 'update']);
+    Route::delete('assessment-questions/{question:question_id}', [PositionAssessmentQuestionController::class, 'destroy']);
 });

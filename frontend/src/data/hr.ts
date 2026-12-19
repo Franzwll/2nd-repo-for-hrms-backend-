@@ -84,6 +84,8 @@ export type Position = {
   requires_assessment?: boolean;
   /** Whether this position requires a practical test. */
   requires_practical?: boolean;
+  /** Whether this position requires a final interview. */
+  requires_final_interview?: boolean;
 };
 
 export const positions: Position[] = [
@@ -332,6 +334,9 @@ export type NewHire = {
   departmentId?: number | null;
   stage: "Pre-onboarding" | "Probationary" | "Regular";
   startDate: string;
+  /** Agreed Day 1 from the offer (applicant record). startDate becomes the
+   *  actual reporting day after promotion confirms it. */
+  agreedStartDate?: string | null;
   /** When HR requested the probationary performance evaluation (ISO timestamp
    *  or null) — persisted on the new hire record so every admin session and
    *  the DOLE auto-regularization rule share the same waiting state. */
@@ -348,6 +353,9 @@ export type NewHire = {
     templateItemId?: number | null;
     /** Which stage's checklist template the item belongs to. */
     phase?: "Pre-onboarding" | "Probationary";
+    /** Required before deployment (contract/medical/clearance). Other
+     *  incomplete items are to-follow and carry over to Probationary. */
+    blocking?: boolean;
   }[];
   email: string;
   phone: string;

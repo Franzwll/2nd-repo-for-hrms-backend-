@@ -65,7 +65,7 @@ class NlpService
             Log::warning("NLP extract service returned status {$response->status()}", [
                 'response' => Str::limit($response->body(), 500),
             ]);
-            return ['ok' => false, 'data' => null, 'error' => "NLP service returned status {$response->status()}"];
+            return ['ok' => false, 'data' => $response->json(), 'error' => "NLP service returned status {$response->status()}"];
         } catch (\Throwable $e) {
             Log::error("Failed to connect to NLP extract service: " . $e->getMessage());
             return ['ok' => false, 'data' => null, 'error' => $e->getMessage()];
@@ -99,7 +99,7 @@ class NlpService
 
             return [
                 'ok' => false,
-                'data' => null,
+                'data' => $body,
                 'error' => "NLP service returned HTTP {$response->status()}: "
                     . (is_string($detail) ? mb_substr($detail, 0, 500) : json_encode($detail)),
             ];
@@ -172,7 +172,7 @@ class NlpService
 
             return [
                 'ok' => false,
-                'data' => null,
+                'data' => $body,
                 'error' => "NLP service returned HTTP {$response->status()}: "
                     . (is_string($detail) ? mb_substr($detail, 0, 500) : json_encode($detail)),
             ];
@@ -210,7 +210,7 @@ class NlpService
 
             return [
                 'ok' => false,
-                'data' => null,
+                'data' => $body,
                 'error' => "NLP service returned HTTP {$response->status()}: "
                     . (is_string($detail) ? mb_substr($detail, 0, 500) : json_encode($detail)),
             ];
@@ -268,7 +268,7 @@ class NlpService
 
             return [
                 'ok' => false,
-                'data' => null,
+                'data' => $body,
                 'error' => "NLP service returned HTTP {$response->status()}: "
                     . (is_string($detail) ? mb_substr($detail, 0, 500) : json_encode($detail)),
             ];
@@ -307,7 +307,7 @@ class NlpService
                 return ['ok' => true, 'data' => $response->json(), 'error' => null];
             }
 
-            return ['ok' => false, 'data' => null, 'error' => "NLP service returned status {$response->status()}"];
+            return ['ok' => false, 'data' => $response->json(), 'error' => "NLP service returned status {$response->status()}"];
         } catch (\Throwable $e) {
             Log::error("Failed to connect to NLP classify service: " . $e->getMessage());
 

@@ -3,6 +3,7 @@
 namespace Modules\Settings\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Services\AiUsageTracker;
 use App\Services\SecurityPolicy;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,17 @@ class SettingsController extends Controller
             // Convenience map:  { "some_key": <value>, ... }
             'map'  => $settings->pluck('setting_value', 'setting_key'),
         ]);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* GET /api/v1/settings/ai-usage                                       */
+    /* Unified AI feature switches + usage for the Settings AI card.       */
+    /* Config itself is saved via PUT /settings/ai (permission Settings:Edit).*/
+    /* ------------------------------------------------------------------ */
+
+    public function aiUsage(AiUsageTracker $tracker): JsonResponse
+    {
+        return response()->json(['data' => $tracker->snapshot()]);
     }
 
     /* ------------------------------------------------------------------ */

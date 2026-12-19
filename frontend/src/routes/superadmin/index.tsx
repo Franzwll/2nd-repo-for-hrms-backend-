@@ -1,511 +1,907 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { formatDistanceToNow } from "date-fns";
 import {
-  Activity,
-  ArrowUpRight,
   Briefcase,
   Building2,
-  KeyRound,
-  Server,
+  ChevronDown,
+  Inbox,
+  LayoutDashboard,
+  Megaphone,
   ShieldCheck,
+  TrendingUp,
+  UserPlus,
   Users,
 } from "lucide-react";
+import {
+  Bar,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { AnnouncementsCard } from "@/components/portal/AnnouncementsCard";
-import { PageHeader } from "@/components/portal/PageHeader";
-import { StatCard } from "@/components/portal/StatCard";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { DashboardList } from "@/components/portal/DashboardList";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
-  CardSkeleton,
-  ListSkeleton,
-  Skeleton,
-  StatCardsSkeleton,
-} from "@/components/ui/loading-skeletons";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ListSkeleton, Skeleton, StatCardsSkeleton } from "@/components/ui/loading-skeletons";
+import { Progress } from "@/components/ui/progress";
 import { dashboardApi } from "@/lib/api";
 import type { ApiDashboardStats } from "@/lib/api";
-import { usePreferences } from "@/lib/preferences";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/superadmin/")({
   head: () => ({
     meta: [
-      { title: "System Dashboard — Oxford Suites Makati HRMS" },
+      { title: "System Overview — Oxford Suites Makati HRMS" },
       {
         name: "description",
-        content:
-          "Super Admin oversight: module health, access governance, staffing and audit activity.",
+        content: "Workforce health, system access, and audit activity for the Super Admin.",
       },
-      { property: "og:title", content: "System Dashboard — Oxford Suites Makati HRMS" },
+      { property: "og:title", content: "System Overview — Oxford Suites Makati HRMS" },
       {
         property: "og:description",
-        content: "Super Admin oversight across the whole Oxford Suites Makati HRMS.",
+        content: "Workforce health, system access, and audit activity for the Super Admin.",
       },
     ],
   }),
   component: SuperAdminDashboard,
 });
 
-const CHART = [
-  "var(--color-primary)",
-  "var(--color-gold)",
-  "var(--color-success)",
-  "var(--color-caution)",
-  "var(--color-muted-foreground)",
-];
+type TrendRange = "6m" | "ytd";
+type DashboardView = "dashboard" | "announcement";
+type SeriesKey = "headcount" | "hires" | "exits";
 
-const initials = (name: string | null | undefined) =>
-  (name ?? "")
-    .trim()
-    .split(" ")
-    .filter(Boolean)
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase() || "?";
+function EmptyNote({
+  icon: Icon,
+  title,
+  hint,
+}: {
+  icon: typeof Users;
+  title: string;
+  hint: string;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-dashed border-border/70 bg-muted/20 px-4 py-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+        <Icon className="h-4.5 w-4.5" />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-foreground">{title}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </div>
+  );
+}
 
-const accountStatusClass = (status: string) => {
-  switch (status) {
-    case "Active":
-      return "border-success/40 bg-success/10 text-success";
-    case "Suspended":
-      return "border-warning/40 bg-warning/20 text-warning-foreground";
-    case "Disabled":
-      return "border-destructive/40 bg-destructive/10 text-destructive";
-    default:
-      return "border-border text-muted-foreground";
-  }
-};
+function AuditChips({
+  options,
+  value,
+  onChange,
+}: {
+  options: string[];
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <div
+      className="mt-3 flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label="Filter audit by severity"
+    >
+      {["All", ...options].map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={value === option}
+          onClick={() => onChange(option)}
+          className={
+            value === option
+              ? "cursor-pointer rounded-full bg-primary-strong px-2.5 py-1 text-[11px] font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+              : "cursor-pointer rounded-full border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          }
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-const moduleToneClass: Record<string, string> = {
-  success: "border-success/40 bg-success/10 text-success",
-  primary: "border-primary/40 bg-primary/10 text-primary",
-  warning: "border-warning/40 bg-warning/20 text-warning-foreground",
-  destructive: "border-destructive/40 bg-destructive/10 text-destructive",
-  muted: "border-border text-muted-foreground",
-};
+function relativeTime(iso: string | null): string {
+  if (!iso) return "—";
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "—";
+  return formatDistanceToNow(then, { addSuffix: true });
+}
+
+function absoluteTime(iso: string | null): string | undefined {
+  if (!iso) return undefined;
+  const then = new Date(iso);
+  return Number.isNaN(then.getTime()) ? undefined : then.toLocaleString();
+}
+
+function severityDotClass(severity: string): string {
+  if (severity === "Critical") return "bg-destructive";
+  if (severity === "Warning") return "bg-warning";
+  return "bg-muted-foreground/50";
+}
+
+function severityBadgeClass(severity: string): string {
+  if (severity === "Critical")
+    return "border-destructive/30 bg-destructive/15 text-destructive text-[11px]";
+  if (severity === "Warning")
+    return "border-warning/40 bg-warning/20 text-warning-foreground text-[11px] dark:text-warning";
+  return "border-border text-muted-foreground text-[11px]";
+}
 
 function SuperAdminDashboard() {
   const [stats, setStats] = useState<ApiDashboardStats | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [range, setRange] = useState<TrendRange>("6m");
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState(currentYear);
+  const yearOptions = Array.from(
+    { length: Math.max(currentYear - 2015 + 1, 1) },
+    (_, i) => currentYear - i,
+  );
+  const [activeView, setActiveView] = useState<DashboardView>("dashboard");
+  const [hiddenSeries, setHiddenSeries] = useState<SeriesKey[]>([]);
+  const [auditFilter, setAuditFilter] = useState<string>("All");
+  const [mounted, setMounted] = useState(false);
 
-  // Last login / audit timestamps follow the user's saved portal preferences.
-  const { formatDateTime: fmtDateTime } = usePreferences();
-  const formatDateTime = (iso: string | null) => (iso ? fmtDateTime(iso) : "Never");
+  useEffect(() => {
+    if (!stats) return;
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, [stats]);
+
+  const toggleSeries = (key: SeriesKey) =>
+    setHiddenSeries((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    );
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(false);
     dashboardApi
-      .stats()
+      .stats(selectedYear)
       .then((res) => {
         if (!cancelled) setStats(res.data);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [selectedYear]);
 
-  const openJobs = stats?.job_posts.open ?? 0;
-  const totalApplicants = stats?.job_posts.total_applicants ?? 0;
-  const scheduledInterviews = stats?.interviews.scheduled ?? 0;
+  const s = stats;
+  const activeUsers = s?.system_users.by_status?.["Active"] ?? 0;
+  const notActiveUsers = Math.max((s?.system_users.total ?? 0) - activeUsers, 0);
+  const probationary = s?.new_hires.by_stage?.["Probationary"] ?? 0;
 
-  const deptData = [...(stats?.departments ?? [])]
-    .map((d) => ({ ...d, total: d.staff + d.open }))
-    .sort((a, b) => b.total - a.total || b.staff - a.staff || a.name.localeCompare(b.name));
-  const emptyDepts = deptData.filter((d) => d.total === 0);
-  const chartDepts = deptData.filter((d) => d.total > 0);
-  const roleData = Object.entries(stats?.system_users.by_role ?? {})
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
-  const statusData = Object.entries(stats?.system_users.by_status ?? {}).map(([name, value]) => ({
-    name,
-    value,
-  }));
-  const recentUsers = stats?.system_users.recent ?? [];
-  const recentAudit = stats?.audit.recent ?? [];
-  const suspendedAccounts = stats?.system_users.by_status["Suspended"] ?? 0;
-  const disabledAccounts = stats?.system_users.by_status["Disabled"] ?? 0;
-  const accessFlags = suspendedAccounts + disabledAccounts;
-  const criticalAudit = recentAudit.filter((a) => a.severity === "Critical").length;
-  const modulesFlagged = (accessFlags > 0 ? 1 : 0) + (criticalAudit > 0 ? 1 : 0);
-
-  const modules = [
+  const metrics = [
     {
-      name: "Core HR",
-      icon: Building2,
+      label: "Active employees",
+      value: s?.employees.active ?? 0,
+      hint:
+        (s?.employees.total ?? 0) === 0
+          ? "No employees on record yet"
+          : `of ${(s?.employees.total ?? 0).toLocaleString()} on record`,
+      icon: Users,
       to: "/superadmin/employees" as const,
-      value: stats?.employees.total ?? 0,
-      unit: "employees",
-      note: `${stats?.employees.active ?? 0} active · ${deptData.length} departments`,
-      status: "Healthy",
-      tone: "success",
     },
     {
-      name: "Recruitment",
+      label: "System users",
+      value: s?.system_users.total ?? 0,
+      hint:
+        (s?.system_users.total ?? 0) === 0
+          ? "No system accounts yet"
+          : `${notActiveUsers} not active`,
+      icon: ShieldCheck,
+      to: "/superadmin/users" as const,
+    },
+    {
+      label: "Open roles",
+      value: s?.job_posts.open ?? 0,
+      hint:
+        (s?.job_posts.total_applicants ?? 0) === 0
+          ? "No applicants in pipeline yet"
+          : `${(s?.job_posts.total_applicants ?? 0).toLocaleString()} applicants in pipeline`,
       icon: Briefcase,
       to: "/superadmin/recruitment" as const,
-      value: openJobs,
-      unit: "open vacancies",
-      note: `${totalApplicants} applicants · ${scheduledInterviews} interviews`,
-      status: openJobs > 0 ? "Active hiring" : "No open posts",
-      tone: openJobs > 0 ? "primary" : "muted",
     },
     {
-      name: "Portal Accounts",
-      icon: KeyRound,
-      to: "/superadmin/users" as const,
-      value: stats?.system_users.total ?? 0,
-      unit: "portal accounts",
-      note: `${suspendedAccounts} suspended · ${disabledAccounts} disabled`,
-      status: accessFlags > 0 ? `${accessFlags} to review` : "Healthy",
-      tone: accessFlags > 0 ? "warning" : "success",
-    },
-    {
-      name: "Audit Trail",
-      icon: Activity,
-      to: "/superadmin/audit" as const,
-      value: stats?.audit.total ?? 0,
-      unit: "events logged",
-      note: `${criticalAudit} critical in latest entries`,
-      status: criticalAudit > 0 ? `${criticalAudit} critical` : "Healthy",
-      tone: criticalAudit > 0 ? "destructive" : "success",
+      label: "In onboarding",
+      value: s?.new_hires.total ?? 0,
+      hint: (s?.new_hires.total ?? 0) === 0 ? "No new hires yet" : `${probationary} probationary`,
+      icon: UserPlus,
+      to: "/superadmin/onboarding" as const,
     },
   ];
 
-  /** True while the dashboard stats request is in flight. */
-  const loading = stats === null;
+  const loading = stats === null && !loadError;
+
+  const trendRows = (range === "6m" ? s?.employees.trend_6m : s?.employees.trend_ytd) ?? [];
+  const periodHires = trendRows.reduce((sum, row) => sum + row.hires, 0);
+  const periodExits = trendRows.reduce((sum, row) => sum + row.exits, 0);
+  const trendAllZero =
+    trendRows.length > 0 &&
+    trendRows.every((row) => row.hires === 0 && row.exits === 0 && row.headcount === 0);
+  const seriesLegend: { key: SeriesKey; name: string; color: string }[] = [
+    { key: "headcount", name: "Headcount", color: "var(--color-primary)" },
+    { key: "hires", name: "Hires", color: "var(--color-gold)" },
+    { key: "exits", name: "Exits", color: "var(--color-destructive)" },
+  ];
+  const auditRecent = s?.audit.recent ?? [];
+  const auditSeverities = ["Critical", "Warning", "Info"].filter((sev) =>
+    auditRecent.some((entry) => entry.severity === sev),
+  );
+  const filteredAudit =
+    auditFilter === "All"
+      ? auditRecent
+      : auditRecent.filter((entry) => entry.severity === auditFilter);
+  const tooltipStyle = {
+    background: "var(--color-card)",
+    border: "1px solid var(--color-border)",
+    borderRadius: 8,
+    fontSize: 12,
+  };
+
+  const roleRows = Object.entries(s?.system_users.by_role ?? {})
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+  const roleBase = roleRows.reduce((sum, role) => sum + role.count, 0) || 1;
+
+  const ROLE_COLORS = [
+    "var(--color-chart-1)",
+    "var(--color-chart-2)",
+    "var(--color-chart-3)",
+    "var(--color-chart-4)",
+    "var(--color-chart-5)",
+    "var(--color-gold)",
+    "var(--color-caution)",
+  ];
+  const netHires = periodHires - periodExits;
+
+  const departments = [...(s?.departments ?? [])].sort((a, b) => b.staff - a.staff);
+  const maxStaff = departments.reduce((max, dept) => Math.max(max, dept.staff), 0);
+  const totalStaff = departments.reduce((sum, dept) => sum + dept.staff, 0);
+  const totalOpen = departments.reduce((sum, dept) => sum + dept.open, 0);
 
   return (
-    <div>
-      <PageHeader
-        title="System Dashboard"
-        description="Whole-system oversight across property operations, users, and HRMS modules."
-      />
-
-      {loading ? (
-        <StatCardsSkeleton count={4} />
-      ) : (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Total Employees"
-          value={stats?.employees.total ?? 0}
-          icon={Building2}
-          tone="primary"
-          to="/superadmin/employees"
-        />
-        <StatCard
-          label="System Users"
-          value={stats?.system_users.total ?? 0}
-          hint="All portal accounts"
-          icon={ShieldCheck}
-          tone="gold"
-          to="/superadmin/users"
-        />
-        <StatCard
-          label="Open Vacancies"
-          value={openJobs}
-          hint="Published job posts"
-          icon={Briefcase}
-          tone="success"
-          to="/superadmin/recruitment"
-        />
-        <StatCard
-          label="Total Applicants"
-          value={totalApplicants}
-          hint="All-time submissions"
-          icon={Users}
-          to="/superadmin/applicants"
-        />
-        </div>
-      )}
-
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <Card className="border-border/70 shadow-sm">
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-4">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                  <Server className="h-5 w-5 text-primary" /> Module Health
-                </h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Record counts and flags across every HRMS module.
-                </p>
-              </div>
-              <Badge
-                variant="outline"
-                className={cn(
-                  "shrink-0 font-semibold",
-                  modulesFlagged > 0
-                    ? "border-warning/40 bg-warning/20 text-warning-foreground"
-                    : "border-success/40 bg-success/10 text-success",
-                )}
-              >
-                {modulesFlagged > 0 ? `${modulesFlagged} flagged` : "All clear"}
-              </Badge>
-            </div>
-
-            {loading ? (
-              <div
-                className="mt-4 grid gap-3 sm:grid-cols-2"
-                aria-busy="true"
-                aria-label="Loading module health"
-              >
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="rounded-xl border border-border/70 p-4">
-                    <Skeleton className="h-9 w-9 rounded-lg" />
-                    <Skeleton className="mt-3 h-3 w-20" />
-                    <Skeleton className="mt-2 h-7 w-16" />
-                    <Skeleton className="mt-3 h-5 w-24 rounded-full" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                {modules.map((m) => (
-                  <Link
-                    key={m.name}
-                    to={m.to}
-                    className="group rounded-xl border border-border/70 bg-card p-4 shadow-xs transition hover:border-primary/40 hover:bg-muted/30"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary">
-                        <m.icon className="h-4 w-4" />
-                      </span>
-                      <ArrowUpRight className="h-4 w-4 text-muted-foreground/50 transition group-hover:text-primary" />
-                    </div>
-                    <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      {m.name}
-                    </p>
-                    <p className="mt-1 flex items-baseline gap-1.5">
-                      <span className="font-display text-2xl font-bold text-foreground">
-                        {m.value}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">{m.unit}</span>
-                    </p>
-                    <p className="mt-1 truncate text-[11px] text-muted-foreground">{m.note}</p>
-                    <Badge
-                      variant="outline"
-                      className={cn("mt-3 text-[10px] font-semibold", moduleToneClass[m.tone])}
-                    >
-                      {m.status}
-                    </Badge>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/70">
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                  <KeyRound className="h-5 w-5 text-primary" /> Portal Accounts
-                </h2>
-              </div>
-              <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
-                {stats?.system_users.total ?? 0} accounts
-              </Badge>
-            </div>
-
-            {loading ? (
-              <CardSkeleton rows={3} className="mt-4" />
-            ) : (
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              {roleData.map((r, i) => (
-                <div
-                  key={r.name}
-                  className="rounded-xl border border-border/80 bg-card p-3 text-center shadow-xs"
-                >
-                  <p
-                    className="font-display text-2xl font-semibold"
-                    style={{ color: CHART[i % CHART.length] }}
-                  >
-                    {r.value}
-                  </p>
-                  <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {r.name}
-                  </p>
-                </div>
-              ))}
-            </div>
-            )}
-
-            {loading ? (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-busy="true">
-                <Skeleton className="h-5 w-16 rounded-full" />
-                <Skeleton className="h-5 w-20 rounded-full" />
-                <Skeleton className="h-5 w-14 rounded-full" />
-              </div>
-            ) : (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {statusData.map((s) => (
-                <Badge
-                  key={s.name}
-                  variant="outline"
-                  className={cn(accountStatusClass(s.name), "text-[10px]")}
-                >
-                  {s.value} {s.name}
-                </Badge>
-              ))}
-            </div>
-            )}
-
-            <div className="mt-4 border-t border-border/70 pt-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Recent sign-ins
+    <div className="space-y-4">
+      <div className="-mx-1 mb-2 px-1 pb-1 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center text-primary">
+              <svg viewBox="0 0 24 24" aria-hidden="true" className="h-11 w-11 fill-current">
+                <rect x="3" y="3" width="8" height="8" rx="1" />
+                <rect x="13" y="3" width="8" height="8" rx="1" />
+                <rect x="3" y="13" width="8" height="8" rx="1" />
+                <rect x="13" y="13" width="8" height="8" rx="1" />
+              </svg>
+            </span>
+            <div>
+              <h1 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-[32px]">
+                System Dashboard
+              </h1>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Workforce health, system access, and audit activity.
               </p>
-              <div className="mt-2 space-y-2">
-                {loading ? (
-                  <ListSkeleton items={3} />
-                ) : (
-                <>
-                {recentUsers.length === 0 && (
-                  <p className="text-xs text-muted-foreground">No sign-ins recorded yet.</p>
-                )}
-                {recentUsers.map((u) => (
-                  <div key={u.id} className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Avatar className="h-7 w-7">
-                        <AvatarFallback className="bg-secondary text-[0.6rem]">
-                          {initials(u.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium">{u.name ?? "Unlinked account"}</p>
-                        <p className="truncate text-[11px] text-muted-foreground">
-                          {u.department ?? "—"} · {formatDateTime(u.last_login_at)}
-                        </p>
-                      </div>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={cn("shrink-0 text-[10px]", accountStatusClass(u.status))}
-                    >
-                      {u.status}
-                    </Badge>
-                  </div>
-                ))}
-                </>
-                )}
-              </div>
             </div>
-          </CardContent>
-        </Card>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="System Dashboard view"
+            className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl border border-border/70 bg-card p-1 shadow-[0_1px_2px_rgba(16,24,40,0.04)] sm:mt-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "dashboard"}
+              onClick={() => setActiveView("dashboard")}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                activeView === "dashboard"
+                  ? "bg-primary-strong text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
+            >
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              Dashboard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeView === "announcement"}
+              onClick={() => setActiveView("announcement")}
+              className={cn(
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                activeView === "announcement"
+                  ? "bg-primary-strong text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              Announcement
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-        <Card className="border-border/70">
-          <CardContent className="p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                  <Building2 className="h-5 w-5 text-primary" /> Staffing by Department
-                </h2>
-              </div>
-              <Badge variant="outline" className="border-gold/40 bg-gold/10 text-gold-foreground dark:text-gold">
-                {deptData.reduce((sum, item) => sum + item.open, 0)} open roles
-              </Badge>
-            </div>
-
-            {loading ? (
-              <div className="mt-4 grid gap-6 lg:grid-cols-[1.4fr_1fr]" aria-busy="true" aria-label="Loading staffing chart">
-                <Skeleton className="h-60 rounded-xl" />
-                <ListSkeleton items={5} />
-              </div>
-            ) : (
-            <div className="mt-4 max-h-72 space-y-3 overflow-y-auto pr-1">
-              {chartDepts.map((d, i) => {
-                const pct = d.total > 0 ? Math.round((d.staff / d.total) * 100) : 0;
-                return (
-                  <div key={d.name} className="rounded-xl border border-border/70 bg-card p-3 shadow-xs">
-                    <div className="flex items-center justify-between gap-3 text-xs">
-                      <span className="flex min-w-0 items-center gap-2 font-semibold">
-                        <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary/10 text-[11px] font-bold text-primary">
-                          {i + 1}
-                        </span>
-                        <span className="truncate text-sm">{d.name}</span>
-                      </span>
-                      <span className="shrink-0 text-muted-foreground">
-                        <span className="font-display text-base font-bold text-foreground">{d.staff}</span>
-                        {"/"}{d.total} · {pct}% ·{" "}
-                        <span className="font-semibold text-gold-foreground dark:text-gold">{d.open} open</span>
-                      </span>
-                    </div>
-                    <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className="h-full rounded-l-full bg-primary"
-                        style={{ width: `${pct}%` }}
-                      />
-                      <div
-                        className="h-full rounded-r-full bg-gold"
-                        style={{ width: `${100 - pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              {emptyDepts.length > 0 && (
-                <p className="text-[11px] text-muted-foreground">
-                  {emptyDepts.length} department{emptyDepts.length !== 1 ? "s" : ""} with no
-                  staffing yet: {emptyDepts.map((d) => d.name).join(", ")}.
-                </p>
-              )}
-            </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/70">
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-display text-2xl font-semibold">
-                <Activity className="h-5 w-5 text-primary" /> Audit Activity
-              </h2>
-              <Button asChild size="sm" variant="outline">
-                <Link to="/superadmin/audit">View logs</Link>
-              </Button>
-            </div>
-            {loading ? (
-              <ListSkeleton items={4} className="mt-4" />
-            ) : (
-            <ul className="mt-4 space-y-3">
-              {recentAudit.length === 0 && (
-                <p className="text-xs text-muted-foreground">No audit activity recorded.</p>
-              )}
-              {recentAudit.map((a) => (
-                <li key={a.id} className="border-b border-border pb-3 last:border-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm text-foreground">{a.action}</p>
-                    <Badge
-                      variant="outline"
-                      className={
-                        a.severity === "Critical"
-                          ? "border-destructive/30 bg-destructive/10 text-destructive"
-                          : a.severity === "Warning"
-                            ? "border-warning/40 bg-warning/20 text-warning-foreground"
-                            : "border-border"
-                      }
-                    >
-                      {a.severity}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {a.user} · {formatDateTime(a.timestamp)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="mt-6">
+      {activeView === "announcement" ? (
         <AnnouncementsCard role="superadmin" />
-      </div>
+      ) : (
+        <>
+          {loading ? (
+            <StatCardsSkeleton count={4} />
+          ) : loadError ? (
+            <p className="text-sm text-muted-foreground">
+              Couldn't load dashboard data. Refresh to try again.
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {metrics.map((m) => (
+                <Link
+                  key={m.label}
+                  to={m.to}
+                  className="group flex w-full items-center gap-4 rounded-xl border border-border/60 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <m.icon className="h-6 w-6" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-xs font-medium text-muted-foreground">
+                      {m.label}
+                    </span>
+                    <span className="mt-1 block font-display text-2xl font-bold leading-none tabular-nums text-foreground">
+                      {m.value.toLocaleString()}
+                    </span>
+                    <span className="mt-1 block truncate text-[11px] text-muted-foreground">
+                      {m.hint}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-4 grid gap-4 xl:grid-cols-3">
+            <Card className="border-border/70 xl:col-span-2">
+              <CardContent className="flex h-full flex-col p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold">Workforce</h2>
+                    {!loading && !loadError && trendRows.length > 0 && (
+                      <p className="text-xs tabular-nums text-muted-foreground">
+                        {periodHires} hires · {periodExits} exits ·{" "}
+                        <span className="font-semibold text-foreground">
+                          {netHires >= 0 ? "+" : ""}
+                          {netHires} net
+                        </span>{" "}
+                        this period
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {range === "ytd" && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label="Select chart year"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border/70 bg-card px-2.5 py-1.5 text-xs font-semibold tabular-nums text-foreground transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                          >
+                            {selectedYear}
+                            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
+                          <DropdownMenuRadioGroup
+                            value={String(selectedYear)}
+                            onValueChange={(value) => setSelectedYear(Number(value))}
+                          >
+                            {yearOptions.map((year) => (
+                              <DropdownMenuRadioItem key={year} value={String(year)}>
+                                <span className="tabular-nums">
+                                  {year}
+                                  {year === currentYear ? " (current)" : ""}
+                                </span>
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                    <div
+                      role="group"
+                      aria-label="Trend period"
+                      className="inline-flex rounded-lg border border-border/70 p-0.5"
+                    >
+                      {(
+                        [
+                          { id: "6m", label: "6M" },
+                          { id: "ytd", label: "12M" },
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={range === option.id}
+                          onClick={() => setRange(option.id)}
+                          className={
+                            range === option.id
+                              ? "cursor-pointer rounded-md bg-primary-strong px-2.5 py-1 text-xs font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                              : "cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                          }
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load workforce data. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <Skeleton
+                    className="mt-4 h-64 rounded-xl"
+                    aria-busy="true"
+                    aria-label="Loading workforce chart"
+                  />
+                ) : trendRows.length === 0 ? (
+                  <div className="mt-4">
+                    <EmptyNote
+                      icon={TrendingUp}
+                      title="No workforce history yet"
+                      hint="Hires and exits will chart here month by month as your workforce grows."
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className="mt-4 min-h-56 flex-1"
+                      role="img"
+                      aria-label={`Headcount, hires and exits over the last ${range === "6m" ? 6 : 12} months`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <ComposedChart data={trendRows}>
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="var(--color-border)"
+                            vertical={false}
+                          />
+                          <XAxis
+                            dataKey="month"
+                            fontSize={12}
+                            stroke="var(--color-muted-foreground)"
+                            tickLine={false}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            domain={[0, (dataMax: number) => Math.max(dataMax, 1)]}
+                            fontSize={12}
+                            stroke="var(--color-muted-foreground)"
+                            tickLine={false}
+                            width={32}
+                          />
+                          <Tooltip contentStyle={tooltipStyle} />
+                          {!hiddenSeries.includes("hires") && (
+                            <Bar
+                              dataKey="hires"
+                              name="Hires"
+                              fill="var(--color-gold)"
+                              radius={[3, 3, 0, 0]}
+                              maxBarSize={18}
+                            />
+                          )}
+                          {!hiddenSeries.includes("exits") && (
+                            <Bar
+                              dataKey="exits"
+                              name="Exits"
+                              fill="var(--color-destructive)"
+                              radius={[3, 3, 0, 0]}
+                              maxBarSize={18}
+                            />
+                          )}
+                          {!hiddenSeries.includes("headcount") && (
+                            <Line
+                              type="monotone"
+                              dataKey="headcount"
+                              name="Headcount"
+                              stroke="var(--color-primary)"
+                              strokeWidth={2}
+                              dot={false}
+                            />
+                          )}
+                        </ComposedChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      {seriesLegend.map((item) => {
+                        const hidden = hiddenSeries.includes(item.key);
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            aria-pressed={!hidden}
+                            onClick={() => toggleSeries(item.key)}
+                            title={hidden ? `Show ${item.name}` : `Hide ${item.name}`}
+                            className={cn(
+                              "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+                              hidden && "opacity-45",
+                            )}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ background: item.color }}
+                            />
+                            {item.name}
+                          </button>
+                        );
+                      })}
+                      <span className="text-[11px] text-muted-foreground/70">
+                        Click to show or hide
+                      </span>
+                    </div>
+
+                    {trendAllZero && (
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        No hires or exits recorded in this period yet — activity will chart here as
+                        it happens.
+                      </p>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 xl:col-span-1">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="font-display text-base font-bold">System access</h2>
+                  <Link
+                    to="/superadmin/users"
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Manage users
+                  </Link>
+                </div>
+
+                <div className="mt-3 flex items-end gap-6">
+                  <div>
+                    <p className="font-display text-2xl font-bold tabular-nums">
+                      {(s?.system_users.total ?? 0).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Users</p>
+                  </div>
+                  <div>
+                    <p className="font-display text-2xl font-bold tabular-nums text-caution">
+                      {notActiveUsers}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">Not active</p>
+                  </div>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load system accounts. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 184 }} className="mt-4">
+                    <ListSkeleton items={4} />
+                  </div>
+                ) : roleRows.length === 0 ? (
+                  <div className="mt-4">
+                    <EmptyNote
+                      icon={ShieldCheck}
+                      title="No system accounts yet"
+                      hint="New user accounts and their roles will appear here."
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className="mt-2 h-28 shrink-0"
+                      role="img"
+                      aria-label={`System users by role. Total ${roleBase} users.`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={roleRows}
+                            dataKey="count"
+                            nameKey="name"
+                            innerRadius={34}
+                            outerRadius={50}
+                            paddingAngle={2}
+                            strokeWidth={0}
+                          >
+                            {roleRows.map((role, index) => (
+                              <Cell
+                                key={role.name}
+                                fill={ROLE_COLORS[index % ROLE_COLORS.length]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip contentStyle={tooltipStyle} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <DashboardList
+                      rowHeight={46}
+                      visibleRows={4}
+                      className="mt-4 overflow-x-hidden"
+                    >
+                      <ul className="space-y-3">
+                        {roleRows.map((role) => {
+                          const pct = Math.round((role.count / roleBase) * 100);
+                          return (
+                            <li
+                              key={role.name}
+                              className="-mx-2 rounded-md px-2 py-1 transition-colors hover:bg-muted/50"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-sm">
+                                <span className="truncate" title={role.name}>
+                                  {role.name}
+                                </span>
+                                <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                                  {role.count} · {pct}%
+                                </span>
+                              </div>
+                              <Progress
+                                value={mounted ? pct : 0}
+                                aria-label={`${role.name} share`}
+                                className="mt-1.5 h-1.5"
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </DashboardList>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="mt-4 grid gap-4 xl:grid-cols-3">
+            <Card className="border-border/70 xl:col-span-2">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold">Audit activity</h2>
+                    <p className="text-xs text-muted-foreground">
+                      {(s?.audit.total ?? 0).toLocaleString()} events recorded
+                    </p>
+                  </div>
+                  <Link
+                    to="/superadmin/audit"
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Open audit log
+                  </Link>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load audit activity. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 312 }} className="mt-4">
+                    <ListSkeleton items={5} />
+                  </div>
+                ) : auditRecent.length === 0 ? (
+                  <div className="mt-4">
+                    <EmptyNote
+                      icon={Inbox}
+                      title="No audit activity recorded yet"
+                      hint="User actions will appear here as they happen, newest first."
+                    />
+                  </div>
+                ) : filteredAudit.length === 0 ? (
+                  <>
+                    {auditSeverities.length >= 2 && (
+                      <AuditChips
+                        options={auditSeverities}
+                        value={auditFilter}
+                        onChange={setAuditFilter}
+                      />
+                    )}
+                    <div className="mt-4">
+                      <EmptyNote
+                        icon={Inbox}
+                        title={`No ${auditFilter} events yet`}
+                        hint="Nothing matches this filter right now. Switch back to All to see every event."
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {auditSeverities.length >= 2 && (
+                      <AuditChips
+                        options={auditSeverities}
+                        value={auditFilter}
+                        onChange={setAuditFilter}
+                      />
+                    )}
+                    <DashboardList
+                      rowHeight={52}
+                      visibleRows={6}
+                      className="mt-4 overflow-x-hidden"
+                    >
+                      <ul className="relative space-y-1 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-border">
+                        {filteredAudit.map((entry) => (
+                          <li
+                            key={entry.id}
+                            className="-mx-2 flex items-center gap-3 rounded-md px-2 py-1 transition-colors hover:bg-muted/50"
+                          >
+                            <span className="relative z-10 flex shrink-0 justify-center rounded-full bg-card px-1 py-1">
+                              <span
+                                className={`h-2 w-2 shrink-0 rounded-full ${severityDotClass(entry.severity)}`}
+                              />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <p className="truncate text-sm font-medium" title={entry.action}>
+                                  {entry.action}
+                                </p>
+                                <Badge
+                                  variant="outline"
+                                  className={severityBadgeClass(entry.severity)}
+                                >
+                                  {entry.severity}
+                                </Badge>
+                              </div>
+                              <p className="truncate text-xs text-muted-foreground">{entry.user}</p>
+                            </div>
+                            <span
+                              className="shrink-0 whitespace-nowrap text-xs text-muted-foreground"
+                              title={absoluteTime(entry.timestamp)}
+                            >
+                              {relativeTime(entry.timestamp)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </DashboardList>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70 xl:col-span-1">
+              <CardContent className="p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-bold">Departments</h2>
+                    {!loading && !loadError && departments.length > 0 && (
+                      <p className="text-xs tabular-nums text-muted-foreground">
+                        {totalStaff} staff · {totalOpen} open across {departments.length}{" "}
+                        {departments.length === 1 ? "department" : "departments"}
+                      </p>
+                    )}
+                  </div>
+                  <Link
+                    to="/superadmin/dept-pos"
+                    search={{ highlight: undefined }}
+                    className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  >
+                    Manage
+                  </Link>
+                </div>
+
+                {loadError ? (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    Couldn't load departments. Refresh to try again.
+                  </p>
+                ) : loading ? (
+                  <div style={{ height: 300 }} className="mt-4">
+                    <ListSkeleton items={4} />
+                  </div>
+                ) : departments.length === 0 ? (
+                  <div className="mt-4">
+                    <EmptyNote
+                      icon={Building2}
+                      title="No departments yet"
+                      hint="Add a department to start building your organization. Staff counts will appear here."
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <DashboardList
+                      rowHeight={100}
+                      visibleRows={3}
+                      className="mt-4 overflow-x-hidden"
+                    >
+                      <ul className="grid grid-cols-2 gap-2">
+                        {departments.map((dept, index) => (
+                          <li
+                            key={dept.name}
+                            className="rounded-xl border border-border/60 bg-muted/20 p-2.5 transition-colors hover:border-primary/40 hover:bg-muted/40"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={cn(
+                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums",
+                                  index === 0
+                                    ? "bg-gold text-gold-foreground"
+                                    : "bg-primary/10 text-primary",
+                                )}
+                              >
+                                {index + 1}
+                              </span>
+                              {dept.open > 0 ? (
+                                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-px text-[11px] font-semibold tabular-nums text-primary">
+                                  {dept.open} open
+                                </span>
+                              ) : (
+                                <span className="shrink-0 text-[11px] text-muted-foreground">
+                                  Fully staffed
+                                </span>
+                              )}
+                            </div>
+                            <p
+                              className="mt-1.5 truncate text-sm font-medium leading-tight"
+                              title={dept.name}
+                            >
+                              {dept.name}
+                            </p>
+                            <div className="mt-0.5 flex items-baseline gap-1">
+                              <span className="text-lg font-bold tabular-nums leading-none">
+                                {dept.staff}
+                              </span>
+                              <span className="text-[11px] text-muted-foreground">staff</span>
+                              {totalStaff > 0 && (
+                                <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
+                                  {Math.round((dept.staff / totalStaff) * 100)}%
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                              <div
+                                className="h-full rounded-full bg-gradient-to-r from-primary to-gold transition-[width] duration-700 ease-out motion-reduce:transition-none"
+                                style={{
+                                  width: `${
+                                    mounted && maxStaff > 0
+                                      ? Math.round((dept.staff / maxStaff) * 100)
+                                      : 0
+                                  }%`,
+                                }}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </DashboardList>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
     </div>
   );
 }

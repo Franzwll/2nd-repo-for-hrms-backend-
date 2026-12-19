@@ -21,6 +21,7 @@ class OfferNewJobMail extends Mailable
          *  offer requires a response — null for plain referral emails. */
         public ?string $responseDeadline = null,
         public ?int $responseWindowDays = null,
+        public ?string $monthlyWage = null,
     ) {
     }
 
@@ -41,6 +42,7 @@ class OfferNewJobMail extends Mailable
                 'details'            => $this->details,
                 'responseDeadline'   => $this->responseDeadline,
                 'responseWindowDays' => $this->responseWindowDays,
+                'monthlyWage'        => $this->monthlyWage,
             ],
         );
     }

@@ -361,7 +361,7 @@ export function EssRequestCenterTab() {
               <Input
                 type="file"
                 multiple
-                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+                accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.heic,.heif"
                 onChange={(e) => setAttachments(Array.from(e.target.files ?? []))}
               />
               <p className="text-[11px] text-muted-foreground">

@@ -9,11 +9,9 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from "@/components/portal/PageHeader";
+import { EssPageHeaderIcon } from "@/components/modules/ess/shared/essPageIcons";
 import { MY_REQUEST_MODULE_LIST, type MyRequestModuleId } from "./myRequestModules";
-import {
-  myRequestModulePath,
-  type EssBasePath,
-} from "@/components/modules/ess/EssPortalContext";
+import { myRequestModulePath, type EssBasePath } from "@/components/modules/ess/EssPortalContext";
 
 const MODULE_ICONS: Record<MyRequestModuleId, LucideIcon> = {
   payroll: Wallet,
@@ -32,6 +30,7 @@ export function MyRequestLanding({
   return (
     <div className="space-y-6">
       <PageHeader
+        icon={<EssPageHeaderIcon page="request" />}
         title="My Request"
         description="File and track your requests. Every submission routes directly to the right HR team."
       />

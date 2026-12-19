@@ -24,6 +24,7 @@ class EssRequest extends Model
         'status',
         'assigned_to_user_id',
         'details',
+        'details_meta',
         'review_note',
         'returned_count',
         'attachment_path',
@@ -46,6 +47,7 @@ class EssRequest extends Model
         'routed_at' => 'datetime',
         'module_responded_at' => 'datetime',
         'released_at' => 'datetime',
+        'details_meta' => 'array',
     ];
 
     public function employee(): BelongsTo
@@ -72,14 +74,14 @@ class EssRequest extends Model
     public function statusHistory(): HasMany
     {
         return $this->hasMany(EssRequestStatusHistory::class, 'ess_request_id', 'ess_request_id')
-            ->orderBy('ess_request_status_history_id');
+            ->orderBy('ess_request_event_id');
     }
 
     public function routings(): HasMany
     {
         return $this->hasMany(EssRequestRouting::class, 'ess_request_id', 'ess_request_id')
             ->orderBy('leg')
-            ->orderBy('ess_request_routing_id');
+            ->orderBy('ess_request_event_id');
     }
 
     public function releasedBy(): BelongsTo

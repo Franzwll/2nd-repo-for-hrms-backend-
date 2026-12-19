@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+evaluation_output*/
+fixtures_out/
+probe_out.txt
+quality_*.json
+*.log
+.env
+.env.*
+!.env.example

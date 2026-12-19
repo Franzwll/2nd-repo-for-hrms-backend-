@@ -103,4 +103,58 @@ class FinalEvaluationScoreServiceTest extends TestCase
         $screening = collect($calc['breakdown'])->firstWhere('key', 'screening');
         $this->assertTrue($screening['applied']);
     }
+
+    public function test_final_interview_required_splits_interview_weight_into_15_and_15(): void
+    {
+        // Screening (20) + Initial (15) + Final (15) + Assessment (25) + Practical (25) = 100
+        // (70*20 + 80*15 + 90*15 + 60*25 + 80*25) / 100 = (1400 + 1200 + 1350 + 1500 + 2000) / 100 = 74.5
+        $calc = FinalEvaluationScoreService::calculate(
+            screening: 70.0,
+            interview: 80.0,
+            assessment: 60.0,
+            practical: 80.0,
+            practicalRequired: true,
+            assessmentRequired: true,
+            screeningApplicable: true,
+            finalInterview: 90.0,
+            finalInterviewRequired: true,
+        );
+
+        $this->assertTrue($calc['complete']);
+        $this->assertSame(74.5, $calc['overall_score']);
+        $this->assertSame(100.0, $calc['applicable_weight']);
+
+        $initial = collect($calc['breakdown'])->firstWhere('key', 'interview');
+        $final   = collect($calc['breakdown'])->firstWhere('key', 'final_interview');
+
+        $this->assertSame(15.0, $initial['weight']);
+        $this->assertSame(80.0, $initial['score']);
+        $this->assertTrue($initial['applied']);
+
+        $this->assertSame(15.0, $final['weight']);
+        $this->assertSame(90.0, $final['score']);
+        $this->assertTrue($final['applied']);
+    }
+
+    public function test_missing_final_interview_blocks_overall_when_required(): void
+    {
+        $calc = FinalEvaluationScoreService::calculate(
+            screening: 80.0,
+            interview: 80.0,
+            assessment: null,
+            practical: null,
+            practicalRequired: false,
+            assessmentRequired: false,
+            screeningApplicable: true,
+            finalInterview: null,
+            finalInterviewRequired: true,
+        );
+
+        $this->assertFalse($calc['complete']);
+        $this->assertNull($calc['overall_score']);
+
+        $final = collect($calc['breakdown'])->firstWhere('key', 'final_interview');
+        $this->assertTrue($final['applied']);
+        $this->assertNull($final['score']);
+    }
 }

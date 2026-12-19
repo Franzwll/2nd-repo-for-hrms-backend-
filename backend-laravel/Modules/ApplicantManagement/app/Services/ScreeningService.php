@@ -229,51 +229,115 @@ class ScreeningService
      * }
      *
      * Disabled criteria keep their row but contribute 0 weight, so HR can
-     * switch a criterion off without losing its value. Returns null when
-     * nothing was configured yet — the NLP service then uses its documented
-     * defaults (40/30/20/10, passing 75%, coverage 60%).
+     * switch a criterion off without losing its value.
+     *
+     * Precedence: complete per-position override > general row > Laravel
+     * config defaults (`services.nlp.screening_defaults`, mirroring the NLP
+     * service's documented 40/30/20/10, passing 75%, coverage 60%). The
+     * config layer keeps a fresh install zero-config: screening works with
+     * no stored configuration at all.
      */
-    public static function screeningSettings(): ?array
+    public static function screeningSettings(?int $positionId = null): ?array
     {
         try {
-            $raw = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
-            if (! is_array($raw) || empty($raw)) {
-                return null;
-            }
+            $layers = [];
 
-            $criteria = $raw['criteria'] ?? [];
-            $weights = [];
-            $map = [
-                'Skills' => 'skills',
-                'Work Experience' => 'experience',
-                'Educational Background' => 'education',
-                'Certifications' => 'certifications',
-            ];
-            foreach ($map as $label => $key) {
-                $entry = $criteria[$label] ?? null;
-                if (! is_array($entry)) {
-                    continue; // incomplete config falls back to defaults
+            // A complete per-position override wins; roles without one inherit
+            // the general configuration so HR only configures what differs.
+            // Incomplete layers fall through to the next one instead of
+            // silently discarding every stored configuration.
+            if ($positionId !== null) {
+                $overrides = \Modules\Settings\Models\SystemSetting::where(
+                    'setting_key',
+                    'screening.position_configurations'
+                )->value('setting_value');
+                if (is_array($overrides) && isset($overrides[(string) $positionId])) {
+                    $layers[] = $overrides[(string) $positionId];
                 }
-                $weights[$key] = ($entry['enabled'] ?? true) ? (float) ($entry['weight'] ?? 0) : 0.0;
-            }
-            if (count($weights) !== 4) {
-                return null;
             }
 
-            $settings = ['weights' => $weights];
-            if (isset($raw['passing_score'])) {
-                $settings['passing_score'] = (float) $raw['passing_score'];
-            }
-            if (isset($raw['required_skills_coverage_min'])) {
-                $settings['required_skills_coverage_min'] = (float) $raw['required_skills_coverage_min'];
-            }
+            $layers[] = \Modules\Settings\Models\SystemSetting::where('setting_key', 'screening.configuration')->value('setting_value');
 
-            return $settings;
+            foreach ($layers as $raw) {
+                if (! is_array($raw) || empty($raw)) {
+                    continue;
+                }
+                $parsed = self::settingsFromConfiguration($raw);
+                if ($parsed !== null) {
+                    return $parsed;
+                }
+            }
         } catch (\Throwable $e) {
             Log::warning('Screening configuration unavailable, defaults will be used: ' . $e->getMessage());
+        }
 
+        // Zero-config layer: Laravel config defaults (mirrors of the Python
+        // documented defaults), so a fresh install screens correctly with
+        // no stored configuration at all.
+        return self::configDefaults();
+    }
+
+    /** Layer-3 zero-config defaults from config/services.php (`nlp`). */
+    public static function configDefaults(): array
+    {
+        $defaults = (array) config('services.nlp.screening_defaults', []);
+
+        return [
+            'weights' => [
+                'skills' => (float) ($defaults['weights']['skills'] ?? 40),
+                'experience' => (float) ($defaults['weights']['experience'] ?? 30),
+                'education' => (float) ($defaults['weights']['education'] ?? 20),
+                'certifications' => (float) ($defaults['weights']['certifications'] ?? 10),
+            ],
+            'passing_score' => (float) ($defaults['passing_score'] ?? 75),
+            'required_skills_coverage_min' => (float) ($defaults['required_skills_coverage_min'] ?? 0.6),
+        ];
+    }
+
+    /**
+     * Core HR position behind a job post — the key for a per-position
+     * screening override. Null when the post has no linked position.
+     */
+    private static function positionId(JobPost $jobPost): ?int
+    {
+        return $jobPost->position_id !== null ? (int) $jobPost->position_id : null;
+    }
+
+    /**
+     * Maps the stored HR configuration (criteria labels + thresholds) onto the
+     * NLP service payload. Returns null when the row set is incomplete
+     * (missing criteria OR thresholds) so the caller falls through to the
+     * next precedence layer instead of silently mixing layers.
+     */
+    private static function settingsFromConfiguration(array $raw): ?array
+    {
+        $criteria = $raw['criteria'] ?? [];
+        $weights = [];
+        $map = [
+            'Skills' => 'skills',
+            'Work Experience' => 'experience',
+            'Educational Background' => 'education',
+            'Certifications' => 'certifications',
+        ];
+        foreach ($map as $label => $key) {
+            $entry = $criteria[$label] ?? null;
+            if (! is_array($entry)) {
+                continue; // incomplete config falls back to defaults
+            }
+            $weights[$key] = ($entry['enabled'] ?? true) ? (float) ($entry['weight'] ?? 0) : 0.0;
+        }
+        if (count($weights) !== 4) {
             return null;
         }
+        if (! isset($raw['passing_score']) || ! isset($raw['required_skills_coverage_min'])) {
+            return null;
+        }
+
+        return [
+            'weights' => $weights,
+            'passing_score' => (float) $raw['passing_score'],
+            'required_skills_coverage_min' => (float) $raw['required_skills_coverage_min'],
+        ];
     }
 
     /* ------------------------------------------------------------------ */
@@ -320,7 +384,7 @@ class ScreeningService
                 $openJobs,
                 timeoutSeconds: self::scoreTimeout($deadline),
                 referenceData: $this->referenceData(),
-                screeningSettings: self::screeningSettings(),
+                screeningSettings: self::screeningSettings(self::positionId($jobPost)),
                 documentVerifications: $this->documentVerifications($applicant)
             );
 
@@ -372,14 +436,30 @@ class ScreeningService
             $this->buildOpenJobs($jobPost),
             timeoutSeconds: self::scoreTimeout($deadline),
             referenceData: $this->referenceData(),
-            screeningSettings: self::screeningSettings()
+            screeningSettings: self::screeningSettings(self::positionId($jobPost))
         );
 
         if (! $response['ok']) {
-            return ['success' => false, 'processing_status' => 'FAILED', 'error' => $response['error']];
+            return [
+                'success' => false,
+                'processing_status' => 'FAILED',
+                'error' => $response['error'],
+                'stage_events' => self::failureStageEvents($response['data'] ?? null),
+            ];
         }
 
         return $response['data'];
+    }
+
+    /** Stage events buried in an NLP failure payload (top-level or FastAPI `detail`). */
+    protected static function failureStageEvents(?array $data): array
+    {
+        if (! is_array($data)) {
+            return [];
+        }
+        $events = $data['stage_events'] ?? $data['detail']['stage_events'] ?? [];
+
+        return is_array($events) ? $events : [];
     }
 
     /**
@@ -416,11 +496,16 @@ class ScreeningService
             $this->buildOpenJobs($jobPost),
             timeoutSeconds: self::scoreTimeout($deadline),
             referenceData: $this->referenceData(),
-            screeningSettings: self::screeningSettings()
+            screeningSettings: self::screeningSettings(self::positionId($jobPost))
         );
 
         if (! $response['ok']) {
-            return ['success' => false, 'processing_status' => 'FAILED', 'error' => $response['error']];
+            return [
+                'success' => false,
+                'processing_status' => 'FAILED',
+                'error' => $response['error'],
+                'stage_events' => self::failureStageEvents($response['data'] ?? null),
+            ];
         }
 
         $result = $response['data'] ?? null;
@@ -453,6 +538,7 @@ class ScreeningService
             $checks = [];
             $summary = null;
             $extracted = null;
+            $data = null;
             $status = 'UNABLE_TO_VERIFY';
 
             try {
@@ -504,6 +590,7 @@ class ScreeningService
                     'verification_status' => $status,
                     'checks' => $checks,
                     'summary' => $summary,
+                    'stage_events' => $data['stage_events'] ?? [],
                 ],
                 'extracted_profile' => $extracted,
                 'verified_at' => null,
@@ -530,7 +617,7 @@ class ScreeningService
                     'requirements' => $this->buildRequirements($jobPost),
                     'open_jobs' => $this->buildOpenJobs($jobPost),
                     'document_verifications' => $docVerifications,
-                    'screening_settings' => self::screeningSettings(),
+                    'screening_settings' => self::screeningSettings(self::positionId($jobPost)),
                     'reference_data' => $referenceData,
                 ], self::reclassifyTimeout($deadline));
             $blended = ($re['ok'] ?? false) ? ($re['data'] ?? null) : null;
@@ -549,6 +636,29 @@ class ScreeningService
         } catch (\Throwable $e) {
             Log::warning('Preview ranking reclassify failed: ' . $e->getMessage());
         }
+
+        // Merge stage events with the same policy as the saved-screening
+        // recompute: keep original extract/entities, splice in this run's
+        // verify events, and use the blended match/score when reclassified.
+        $keptEvents = array_values(array_filter(
+            $result['stage_events'] ?? [],
+            fn ($event) => in_array($event['stage'] ?? null, ['extract', 'preprocess', 'entities'], true)
+        ));
+        $verifyEvents = [];
+        foreach ($previewDocs as $previewDoc) {
+            foreach (($previewDoc['verification_result']['stage_events'] ?? []) as $event) {
+                if (($event['stage'] ?? null) === 'verify') {
+                    $verifyEvents[] = $event;
+                }
+            }
+        }
+        $matchScoreEvents = is_array($blended['stage_events'] ?? null)
+            ? $blended['stage_events']
+            : array_values(array_filter(
+                $result['stage_events'] ?? [],
+                fn ($event) => in_array($event['stage'] ?? null, ['match', 'score'], true)
+            ));
+        $result['stage_events'] = self::mergeStageEvents($keptEvents, $verifyEvents, $matchScoreEvents);
 
         $result['preview_documents'] = $previewDocs;
 
@@ -655,6 +765,10 @@ class ScreeningService
         $official = $result['screening_status'] ?? null;
         $statusValue = self::STATUS_MAP[$official] ?? null;
 
+        $validation = is_array($result['validation'] ?? null) ? $result['validation'] : [];
+        $validation['stage_events'] = is_array($result['stage_events'] ?? null) ? $result['stage_events'] : [];
+        $validation['stage_recompute_count'] = 0;
+
         $screening = ApplicantScreening::create([
             'applicant_id' => $applicant->applicant_id,
             'job_post_id' => $jobPost->job_post_id,
@@ -668,7 +782,7 @@ class ScreeningService
             'profile_json' => $result['profile'] ?? null,
             'entities_json' => $result['entities'] ?? null,
             'missing_information_json' => $result['validation']['missing_information'] ?? [],
-            'validation_json' => $result['validation'] ?? null,
+            'validation_json' => $validation,
             'alternative_job_json' => $result['alternative_job'] ?? null,
             'document_verification_json' => $result['document_verification'] ?? null,
             'reasons_json' => $result['screening_reasons'] ?? [],
@@ -677,24 +791,8 @@ class ScreeningService
             'processed_at' => now(),
         ]);
 
-        // Refresh entity + score breakdown rows (existing tables, reused).
-        $applicant->screeningEntities()->delete();
-        foreach (($result['entities'] ?? []) as $entity) {
-            ApplicantScreeningEntity::create([
-                'applicant_id' => $applicant->applicant_id,
-                'label' => mb_substr((string) ($entity['label'] ?? ''), 0, 80),
-                'value' => (string) ($entity['value'] ?? ''),
-            ]);
-        }
-
-        $applicant->screeningScores()->delete();
-        foreach (($result['score_breakdown'] ?? []) as $criterion => $component) {
-            ApplicantScreeningScore::create([
-                'applicant_id' => $applicant->applicant_id,
-                'criterion' => ucfirst($criterion),
-                'score' => (float) ($component['earned'] ?? 0),
-            ]);
-        }
+        // Entities and score breakdown are stored directly in applicant_screenings
+        // (entities_json and score_breakdown_json) eliminating normalized child tables.
 
         // Update the applicant row itself (fit_score, status, summary, flags).
         $flags = [];
@@ -771,6 +869,34 @@ class ScreeningService
     }
 
     /**
+     * Stage-event merge policy for one saved screening run: the original
+     * extract/preprocess/entities events are kept verbatim, supporting-
+     * document verify events come from the documents' stored verification
+     * results, and match/score events are replaced by the latest
+     * reclassification — so the displayed stages always describe the
+     * numbers currently stored.
+     */
+    public static function mergeStageEvents(array $kept, array $verifyEvents, array $matchScoreEvents): array
+    {
+        return [...$kept, ...$verifyEvents, ...$matchScoreEvents];
+    }
+
+    /** Verify-stage events from the applicant's stored document verifications. */
+    protected function verifyStageEvents(Applicant $applicant): array
+    {
+        $events = [];
+        foreach ($applicant->documents()->whereNotNull('verification_status')->orderBy('applicant_document_id')->get() as $document) {
+            foreach (($document->verification_result_json['stage_events'] ?? []) as $event) {
+                if (($event['stage'] ?? null) === 'verify') {
+                    $events[] = $event;
+                }
+            }
+        }
+
+        return $events;
+    }
+
+    /**
      * Recomputes the applicant's latest screening result with the CURRENT
      * supporting-document evidence. Called after a document is uploaded,
      * re-verified or deleted, so the candidate's ranking percentage, rank
@@ -808,7 +934,7 @@ class ScreeningService
             'requirements' => $this->buildRequirements($jobPost),
             'open_jobs' => $this->buildOpenJobs($jobPost),
             'document_verifications' => $this->documentVerifications($applicant),
-            'screening_settings' => self::screeningSettings(),
+            'screening_settings' => self::screeningSettings(self::positionId($jobPost)),
             'reference_data' => $this->referenceData(),
         ], self::reclassifyTimeout($deadline));
 
@@ -826,7 +952,21 @@ class ScreeningService
 
         $statusValue = self::STATUS_MAP[$data['screening_status'] ?? ''] ?? null;
 
+        $oldValidation = is_array($screening->validation_json) ? $screening->validation_json : [];
+        $keptEvents = array_values(array_filter(
+            $oldValidation['stage_events'] ?? [],
+            fn ($event) => in_array($event['stage'] ?? null, ['extract', 'preprocess', 'entities'], true)
+        ));
+        $newValidation = $oldValidation;
+        $newValidation['stage_events'] = self::mergeStageEvents(
+            $keptEvents,
+            $this->verifyStageEvents($applicant),
+            is_array($data['stage_events'] ?? null) ? $data['stage_events'] : []
+        );
+        $newValidation['stage_recompute_count'] = (int) ($oldValidation['stage_recompute_count'] ?? 0) + 1;
+
         $screening->update([
+            'validation_json' => $newValidation,
             'screening_result' => $statusValue ?? $screening->screening_result,
             'match_score' => $data['match_score'] ?? $screening->match_score,
             'resume_match_score' => $data['resume_match_score'] ?? $screening->resume_match_score,

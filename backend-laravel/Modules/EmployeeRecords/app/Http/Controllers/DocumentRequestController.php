@@ -96,7 +96,7 @@ class DocumentRequestController extends Controller
         }
 
         $validated = $request->validate([
-            'file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,doc,docx', 'required_without:document_id'],
+            'file' => ['nullable', 'file', 'max:10240', 'mimes:pdf,png,jpg,jpeg,heic,heif,doc,docx,heic,heif', 'required_without:document_id'],
             'document_id' => ['nullable', 'integer', 'exists:employee_documents,document_id', 'required_without:file'],
             'note' => ['nullable', 'string', 'max:2000'],
         ]);

@@ -11,7 +11,7 @@ internally inconsistent, embellished, or potentially fabricated resumes:
 6. Education-Certification Prerequisites - Licensure certs (PRC, RN, CPA) without degree prerequisite
 7. Chronological Incoherence - Inverted date ranges or implausible career timelines
 """
-from datetime import date, datetime
+from datetime import date
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -74,15 +74,10 @@ def parse_date_range(period: Optional[str]) -> Dict[str, Any]:
         return empty_result
 
     p = period.strip()
-    match = refdata.DATE_RANGE_RE.search(p) if hasattr(refdata, "DATE_RANGE_RE") else None
-    if not match:
-        from app.services.entity_extraction import DATE_RANGE_RE
-        match = DATE_RANGE_RE.search(p)
+    from app.services.entity_extraction import DATE_RANGE_RE, MONTHS
 
-    months_map = getattr(refdata, "MONTHS", None)
-    if months_map is None:
-        from app.services.entity_extraction import MONTHS
-        months_map = MONTHS
+    match = DATE_RANGE_RE.search(p)
+    months_map = MONTHS
 
     if match:
         sy = int(match.group("sy"))
@@ -128,8 +123,8 @@ def parse_date_range(period: Optional[str]) -> Dict[str, Any]:
             "is_current": is_pres,
             "start_year": years[0],
             "start_month": 1,
-            "end_year": years[1],
-            "end_month": 12,
+            "end_year": date.today().year if is_pres else years[1],
+            "end_month": date.today().month if is_pres else 12,
             "explicit_start_month": False,
             "explicit_end_month": is_pres,
         }
@@ -370,7 +365,12 @@ def _check_seniority_experience_mismatch(profile: Dict, extraction: Dict) -> Lis
 
     # Collect all titles from profile job_roles, work_history, and raw extraction
     titles_to_check = set()
-    for role in profile.get("job_roles", []):
+    job_roles = profile.get("job_roles") or []
+    if isinstance(job_roles, dict):
+        # Real profiles carry {"recognized": [...], "unrecognized": [...]};
+        # only recognized roles are job titles. Older fixtures may pass a list.
+        job_roles = job_roles.get("recognized", [])
+    for role in job_roles:
         titles_to_check.add(str(role))
     for h in extraction.get("work_history", []):
         if h.get("job_title"):

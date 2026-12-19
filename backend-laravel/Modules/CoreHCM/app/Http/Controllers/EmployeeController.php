@@ -15,6 +15,7 @@ use App\Services\Hr3MockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Services\LearningAutoAssigner;
 use Modules\CoreHCM\Http\Controllers\Concerns\AppliesTableQuery;
 use Modules\CoreHCM\Http\Controllers\Concerns\HcmCache;
 use Modules\CoreHCM\Http\Requests\EmployeeLifecycleRequest;
@@ -100,6 +101,9 @@ class EmployeeController extends Controller
         });
         HcmCache::flush();
 
+        // Auto-assign learning courses based on the new employee's department/position.
+        app(LearningAutoAssigner::class)->assignForEmployee($employee->employee_id);
+
         return response()->json([
             'message' => 'Employee created successfully.',
             'data' => new EmployeeResource($employee->load('department', 'position')),
@@ -168,6 +172,12 @@ class EmployeeController extends Controller
         }
 
         HcmCache::flush();
+
+        // If the employee changed department or position, auto-assign any new
+        // learning courses applicable to their new role.
+        if ($positionChanged || $departmentChanged) {
+            app(LearningAutoAssigner::class)->reassignOnTransfer($employee->employee_id);
+        }
 
         return response()->json([
             'message' => 'Employee updated successfully.',
@@ -371,17 +381,8 @@ class EmployeeController extends Controller
             // Core HCM owns the status change; Employee Records owns the exit
             // paperwork (clearance / COE). ERM fills those in via its own
             // endpoint once it receives EmployeeStatusChanged.
-            EmployeeExitRecord::updateOrCreate(
-                ['employee_id' => $employee->employee_id],
-                [
-                    'exit_type' => $exitType,
-                    'exit_date' => $request->date('exit_date'),
-                    'clearance_status' => 'Pending',
-                    'coe_status' => 'Pending',
-                    'notes' => $request->string('notes'),
-                ]
-            );
-
+            // Phase 3g: exit facts live on the employees row itself, so the
+            // status change and the exit columns are written in one save.
             EmployeePositionHistory::create([
                 'employee_id' => $employee->employee_id,
                 'effective_date' => $request->date('effective_date')->toDateString(),
@@ -393,10 +394,25 @@ class EmployeeController extends Controller
 
             Position::where('position_id', $employee->position_id)->decrement('filled_count');
 
+            // Keep the per-cycle exit paperwork, not only the current cache.
+            EmployeeExitRecord::create([
+                'employee_id' => $employee->employee_id,
+                'exit_type' => $exitType,
+                'exit_date' => $request->date('exit_date')->toDateString(),
+                'clearance_status' => 'Pending',
+                'coe_status' => 'Pending',
+                'notes' => $request->string('notes')->toString() ?: null,
+            ]);
+
             ActivityObserver::withoutLogging(fn () => $employee->forceFill([
                 'status' => $exitType,
                 'supervisor_employee_id' => null,
                 'employee_record_last_updated_at' => now()->toDateString(),
+                'exit_type' => $exitType,
+                'exit_date' => $request->date('exit_date')->toDateString(),
+                'clearance_status' => 'Pending',
+                'coe_status' => 'Pending',
+                'exit_notes' => $request->string('notes')->toString(),
             ])->save());
         });
 
@@ -447,12 +463,22 @@ class EmployeeController extends Controller
 
             Position::where('position_id', $employee->position_id)->increment('filled_count');
 
-            $employee->exitRecord?->delete();
+            // Close the open separation cycle before clearing the cache columns.
+            EmployeeExitRecord::where('employee_id', $employee->employee_id)
+                ->whereNull('rehire_date')
+                ->orderByDesc('exit_date')
+                ->first()
+                ?->update(['rehire_date' => $request->date('effective_date')->toDateString()]);
 
             ActivityObserver::withoutLogging(fn () => $employee->forceFill([
                 'status' => 'Active',
                 'employment_type' => $employmentType,
                 'employee_record_last_updated_at' => now()->toDateString(),
+                'exit_type' => null,
+                'exit_date' => null,
+                'clearance_status' => null,
+                'coe_status' => null,
+                'exit_notes' => null,
             ])->save());
         });
 

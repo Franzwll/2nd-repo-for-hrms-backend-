@@ -1,0 +1,369 @@
+{
+  "stage_events": [
+    {
+      "stage": "extract",
+      "status": "ok",
+      "duration_ms": 179,
+      "detail": {
+        "method": "pypdfium2",
+        "pages": 1,
+        "extension": ".pdf",
+        "character_count": 807
+      }
+    },
+    {
+      "stage": "preprocess",
+      "status": "ok",
+      "duration_ms": 45,
+      "detail": {
+        "original_length": 807,
+        "cleaned_length": 807
+      }
+    },
+    {
+      "stage": "entities",
+      "status": "ok",
+      "duration_ms": 371,
+      "detail": {
+        "entity_counts": {
+          "PERSON": 1,
+          "EDUCATION": 1,
+          "JOB_TITLE": 1,
+          "SKILL": 8,
+          "CERTIFICATION": 1,
+          "ORGANIZATION": 1,
+          "EMAIL": 1,
+          "PHONE": 1
+        },
+        "sections_detected": [
+          "additional",
+          "certifications",
+          "contact",
+          "education",
+          "experience",
+          "skills"
+        ]
+      }
+    },
+    {
+      "stage": "match",
+      "status": "ok",
+      "duration_ms": 2,
+      "detail": {
+        "title": "Front Office Supervisor"
+      }
+    },
+    {
+      "stage": "score",
+      "status": "ok",
+      "duration_ms": 0,
+      "detail": {
+        "score": 10.0,
+        "screening_status": "NOT_FITTED_TO_JOB"
+      }
+    }
+  ],
+  "success": true,
+  "profile": {
+    "personal_information": {
+      "name": "Full Name: Valerie De Guzman",
+      "email": "valeriedeguzman560@example.com",
+      "phone": "0977-555-3613",
+      "address": "Zero-Incident Safety Commendation (2021)"
+    },
+    "education": [
+      "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent"
+    ],
+    "work_experience": [
+      {
+        "job_title": "Housekeeping Attendant",
+        "company": null,
+        "location": null,
+        "period": null,
+        "recognized_role": true
+      }
+    ],
+    "skills": [
+      "Chemical Safety",
+      "Cooking",
+      "Housekeeping Operations",
+      "Linen Handling",
+      "Public Area Cleaning",
+      "Room Turnover"
+    ],
+    "certifications": [
+      "TESDA Housekeeping NC II"
+    ],
+    "unrecognized_certifications": [],
+    "estimated_years_experience": 0.0,
+    "estimated_experience_months": 0,
+    "job_roles": {
+      "recognized": [
+        "Housekeeping Attendant"
+      ],
+      "unrecognized": []
+    },
+    "unrecognized_skills": [
+      "Breakfast Buffet Refill Pacing",
+      "Ice Machine Descaling"
+    ]
+  },
+  "entities": [
+    {
+      "label": "PERSON",
+      "value": "Full Name: Valerie De Guzman",
+      "source": "rule"
+    },
+    {
+      "label": "EDUCATION",
+      "value": "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent",
+      "source": "section_rule"
+    },
+    {
+      "label": "JOB_TITLE",
+      "value": "Housekeeping Attendant",
+      "source": "section_rule"
+    },
+    {
+      "label": "SKILL",
+      "value": "Room Turnover",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Linen Handling",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Public Area Cleaning",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Chemical Safety",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Housekeeping Operations",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Cooking",
+      "source": "reference_scan"
+    },
+    {
+      "label": "SKILL",
+      "value": "Ice Machine Descaling",
+      "source": "section_rule"
+    },
+    {
+      "label": "SKILL",
+      "value": "Breakfast Buffet Refill Pacing",
+      "source": "section_rule"
+    },
+    {
+      "label": "CERTIFICATION",
+      "value": "TESDA Housekeeping NC II",
+      "source": "section_rule"
+    },
+    {
+      "label": "ORGANIZATION",
+      "value": "Coordinated",
+      "source": "section_rule"
+    },
+    {
+      "label": "EMAIL",
+      "value": "valeriedeguzman560@example.com",
+      "source": "regex"
+    },
+    {
+      "label": "PHONE",
+      "value": "0977-555-3613",
+      "source": "regex"
+    }
+  ],
+  "sections_detected": [
+    "additional",
+    "certifications",
+    "contact",
+    "education",
+    "experience",
+    "skills"
+  ],
+  "estimated_years_experience": 0.0,
+  "validation": {
+    "missing_information": [],
+    "invalid_format": [],
+    "skill_analysis": {
+      "recognized": [
+        "Chemical Safety",
+        "Cooking",
+        "Housekeeping Operations",
+        "Linen Handling",
+        "Public Area Cleaning",
+        "Room Turnover"
+      ],
+      "unrecognized": [
+        "Breakfast Buffet Refill Pacing",
+        "Ice Machine Descaling"
+      ]
+    },
+    "job_role_analysis": {
+      "recognized": [
+        "Housekeeping Attendant"
+      ],
+      "unrecognized": []
+    },
+    "credential_analysis": [
+      {
+        "required": "TESDA Front Office NC II",
+        "status": "MISSING",
+        "matched_value": null,
+        "note": "Required certification not found in resume; treated as unmet qualification requirement."
+      }
+    ],
+    "credential_issues": [],
+    "credential_verification": {
+      "flags": [],
+      "warning_count": 0,
+      "info_count": 0,
+      "risk_level": "LOW",
+      "score_penalty": 0.0,
+      "escalate_invalid": false,
+      "summary": "All internal credential consistency checks passed. No timeline or credential anomalies detected.",
+      "checks_performed": [
+        "timeline_overlap",
+        "future_dates",
+        "experience_graduation_gap",
+        "seniority_experience_mismatch",
+        "excessive_job_hopping",
+        "education_cert_prerequisites",
+        "chronological_coherence"
+      ]
+    },
+    "review_flags": []
+  },
+  "requirements_applied": {
+    "job_post_id": null,
+    "title": "Front Office Supervisor",
+    "required_skills": [
+      "Front Office Operations",
+      "Reservations",
+      "Night Audit Procedures",
+      "Revenue Management Support",
+      "Team Leadership"
+    ],
+    "preferred_skills": [],
+    "education_level": "associate",
+    "experience_level": "3.0",
+    "min_years_experience": 3.0,
+    "required_certifications": [
+      "TESDA Front Office NC II"
+    ],
+    "required_information": [
+      "name",
+      "email",
+      "phone"
+    ]
+  },
+  "match_score": 10.0,
+  "resume_match_score": 10.0,
+  "document_verification": {
+    "status": "NOT_PROVIDED",
+    "weight": 0.15,
+    "documents_total": 0,
+    "decisive_count": 0,
+    "verified_count": 0,
+    "discrepancy_count": 0,
+    "unable_count": 0,
+    "pending_count": 0,
+    "ignored_count": 0,
+    "credit_ratio": null,
+    "documents_score": null,
+    "score_penalty": 0.0,
+    "score_bonus": 0.0,
+    "escalate_invalid": false,
+    "mismatched_fields": [],
+    "flags": [],
+    "per_document": []
+  },
+  "score_breakdown": {
+    "skills": {
+      "weight": 0.4,
+      "earned": 0.0,
+      "max": 40.0,
+      "matched_required": [],
+      "fuzzy_matched_required": {},
+      "missing_required": [
+        "Front Office Operations",
+        "Night Audit Procedures",
+        "Reservations",
+        "Revenue Management Support",
+        "Team Leadership"
+      ],
+      "matched_preferred": [],
+      "missing_preferred": [],
+      "required_coverage": 0.0,
+      "preferred_coverage": 1.0
+    },
+    "experience": {
+      "weight": 0.3,
+      "earned": 0.0,
+      "max": 30.0,
+      "estimated_years": 0.0,
+      "min_years_required": 3.0,
+      "requirement_met": false
+    },
+    "education": {
+      "weight": 0.2,
+      "earned": 10.0,
+      "max": 20.0,
+      "applicant_highest_level": [
+        "Diploma in Commercial Cookery & Stewarding, San Lorenzo Vocational Cent"
+      ],
+      "required_level": "associate",
+      "requirement_met": false
+    },
+    "certifications": {
+      "weight": 0.1,
+      "earned": 0.0,
+      "max": 10.0,
+      "matched": [],
+      "missing": [
+        "TESDA Front Office NC II"
+      ],
+      "no_requirements": false
+    }
+  },
+  "screening_status": "NOT_FITTED_TO_JOB",
+  "screening_reasons": [
+    "Education does not meet the requirement of the applied job.",
+    "Estimated experience 0.0 yrs is below the 3.0 yrs minimum.",
+    "Required-skills coverage 0% is below the 60% minimum. Missing: Front Office Operations, Night Audit Procedures, Reservations, Revenue Management Support, Team Leadership.",
+    "Overall score 10.0% is below the 75.0% threshold.",
+    "Lowest-scoring component: skills (0.0/40.0 pts).",
+    "No other open positions were supplied for alternative analysis."
+  ],
+  "matched_summary": "",
+  "alternative_job": null,
+  "mandatory_requirements_met": false,
+  "model_info": {
+    "base_model": "en_core_web_sm",
+    "custom_ner_loaded": true,
+    "custom_ner_path": "C:\\Users\\Windows 10 Lite\\Downloads\\MUNJOR\\4TH YR\\DEV\\LATEST CLONE\\v20\\2nd-repo-for-hrms-backend-\\nlp-service\\models_spacy\\role_specific_ner"
+  },
+  "_timing_seconds": 0.4195,
+  "processing_status": "PARTIALLY_PROCESSED",
+  "text_extraction": {
+    "method": "pypdfium2",
+    "pages": 1,
+    "extension": ".pdf",
+    "original_length": null,
+    "character_count": 807,
+    "warnings": []
+  },
+  "parsed_successfully": true
+}
