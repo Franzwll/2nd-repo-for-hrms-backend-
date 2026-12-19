@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 import json
@@ -25,6 +25,8 @@ class EvalDocument:
     claim_ref: dict | None
     file_format: str
     quality_applied: str
+    facts: dict = field(default_factory=dict)
+    resume_facts: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -200,6 +202,8 @@ def load_eval_cases(
                     quality_applied=str(
                         record.get("quality_level_applied") or plan_row.get("quality_level", "")
                     ),
+                    facts=dict(plan_row.get("facts") or {}),
+                    resume_facts=dict(plan_row.get("resume_facts") or {}),
                 )
             )
 
@@ -236,6 +240,8 @@ def load_eval_cases(
                 skills=skills,
                 facts={
                     "name": person.get("full_name", ""),
+                    "email": person.get("email", ""),
+                    "phone": person.get("phone", ""),
                     "education": profile.get("education") or [],
                     "job_titles": [
                         experience.get("title")

@@ -18,6 +18,7 @@ class FakeTransport(httpx.BaseTransport):
         self.requests: list[httpx.Request] = []
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        request.read()
         self.requests.append(request)
         item = self.responses.pop(0)
         if isinstance(item, Exception):
